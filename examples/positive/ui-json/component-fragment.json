@@ -1,0 +1,56 @@
+{
+  "name": "field-currency",
+  "description": "Reusable component fragment with typed inputs and a named slot fallback.",
+  "inputs": {
+    "label": { "type": "string", "required": true },
+    "currency": { "type": "string", "default": "USD" },
+    "value": { "type": "number", "required": false }
+  },
+  "slots": {
+    "hint": {
+      "required": false,
+      "fallback": [
+        {
+          "blockId": "ui.text",
+          "props": { "textKey": "ui.field.currency.hint" }
+        }
+      ]
+    }
+  },
+  "blocks": [
+    {
+      "blockId": "field.currency",
+      "props": { "labelKey": "ui.field.currency.label", "showHint": true },
+      "inputs": {
+        "value": { "kind": "path", "path": "values.value" },
+        "currency": { "kind": "path", "path": "values.currency" }
+      },
+      "bindings": {
+        "values": { "value": 0, "currency": "USD" },
+        "readOnly": {
+          "kind": "op",
+          "op": "eq",
+          "args": [
+            { "kind": "path", "path": "meta.readOnly" },
+            { "kind": "literal", "value": true }
+          ]
+        }
+      },
+      "actions": {
+        "change": {
+          "type": "local",
+          "effects": [
+            {
+              "type": "setValue",
+              "path": "values.value",
+              "value": { "kind": "path", "path": "args.value" }
+            },
+            { "type": "setMeta", "path": "touched", "meta": { "touched": true } },
+            { "type": "invalidateKey", "key": "quotes" }
+          ]
+        }
+      },
+      "children": [{ "slot": "hint" }]
+    }
+  ]
+}

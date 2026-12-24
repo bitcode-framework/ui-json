@@ -1,0 +1,23 @@
+{
+  "name": "inline-computed-callaction",
+  "description": "Invalid: Layer P computed body contains a callAction statement.",
+  "logic": {
+    "computed": {
+      "total": {
+        "params": ["prices"],
+        "returns": "number",
+        "body": [
+          {
+            "kind": "callAction",
+            "action": { "type": "operation", "name": "sales.placeOrder" },
+            "result": "placed"
+          },
+          { "kind": "return", "value": { "kind": "literal", "value": 0 } }
+        ]
+      }
+    }
+  },
+  "blocks": [
+    { "blockId": "ui.text", "props": { "textKey": "ui.total" } }
+  ]
+}

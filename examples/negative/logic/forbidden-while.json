@@ -1,0 +1,20 @@
+{
+  "version": "1.0.0",
+  "description": "Invalid: while is not a logic statement in v1.",
+  "exports": {
+    "countDown": {
+      "kind": "pure",
+      "params": ["start"],
+      "returns": "number",
+      "body": [
+        {
+          "kind": "while",
+          "test": { "kind": "literal", "value": true },
+          "then": [
+            { "kind": "return", "value": { "kind": "literal", "value": 0 } }
+          ]
+        }
+      ]
+    }
+  }
+}

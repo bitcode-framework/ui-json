@@ -1,0 +1,12 @@
+{
+  "specVersion": "v1",
+  "name": "bad-expect-kind",
+  "cases": [
+    {
+      "id": "bad-01",
+      "expr": { "kind": "literal", "value": 1 },
+      "scope": { "values": {}, "meta": {}, "data": {}, "services": {}, "permissions": {} },
+      "expect": { "kind": "maybe" }
+    }
+  ]
+}

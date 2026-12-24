@@ -1,0 +1,209 @@
+{
+  "name": "order-form",
+  "description": "Order entry page form exercising the ui-json v1 document surface.",
+  "inputs": {
+    "orderId": {
+      "type": "string",
+      "required": true,
+      "description": "Order identifier passed by the host route."
+    },
+    "mode": {
+      "type": "string",
+      "default": "create"
+    }
+  },
+  "slots": {
+    "header": {
+      "required": false,
+      "description": "Optional caller-provided page header content.",
+      "fallback": [
+        {
+          "blockId": "ui.heading",
+          "props": { "textKey": "sales.order.form.title", "headingLevel": 1 }
+        }
+      ]
+    }
+  },
+  "uses": {
+    "rules": { "path": "order-rules" }
+  },
+  "logic": {
+    "computed": {
+      "lineTotal": {
+        "params": ["line"],
+        "returns": "number",
+        "body": [
+          {
+            "kind": "return",
+            "value": {
+              "kind": "op",
+              "op": "mul",
+              "args": [
+                { "kind": "path", "path": "args.line.price" },
+                { "kind": "path", "path": "args.line.qty" }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "handlers": {
+      "submitOrder": {
+        "params": ["form"],
+        "returns": "object",
+        "body": [
+          { "kind": "let", "name": "payload", "value": { "kind": "path", "path": "args.form" } },
+          {
+            "kind": "callAction",
+            "action": {
+              "type": "operation",
+              "name": "sales.placeOrder",
+              "input": { "kind": "path", "path": "args.payload" }
+            },
+            "result": "placed"
+          },
+          {
+            "kind": "return",
+            "value": { "kind": "path", "path": "args.placed" }
+          }
+        ]
+      }
+    }
+  },
+  "blocks": [
+    {
+      "blockId": "page.form",
+      "props": { "titleKey": "sales.order.form.title" },
+      "bindings": {
+        "values": {
+          "status": "draft",
+          "lines": []
+        },
+        "disabled": {
+          "kind": "op",
+          "op": "eq",
+          "args": [
+            { "kind": "path", "path": "meta.mode" },
+            { "kind": "literal", "value": "view" }
+          ]
+        },
+        "readOnly": false
+      },
+      "actions": {
+        "submit": {
+          "type": "ref",
+          "ref": "submitOrder",
+          "onSuccess": [
+            { "type": "toast", "level": "success", "messageKey": "sales.order.saved", "fallbackMessage": "Order saved." },
+            { "type": "refreshDataSource", "key": "orders" },
+            { "type": "navigate", "to": "sales/order/list" }
+          ],
+          "onError": [
+            { "type": "setError", "path": "form", "error": { "kind": "path", "path": "data.error" } },
+            { "type": "toast", "level": "error", "messageKey": "sales.order.failed", "fallbackMessage": "Could not save the order." }
+          ]
+        },
+        "cancel": {
+          "type": "local",
+          "effects": [
+            { "type": "resetForm", "formId": "order-form" },
+            { "type": "closeOverlay", "overlayId": "order-form" },
+            { "type": "emit", "event": "sales.orderCancelled" }
+          ]
+        }
+      },
+      "slots": {
+        "header": [
+          {
+            "blockId": "ui.heading",
+            "props": { "textKey": "sales.order.form.title", "headingLevel": 1 }
+          }
+        ]
+      },
+      "children": [
+        {
+          "slot": "header"
+        },
+        {
+          "componentRef": "components@field/text",
+          "props": { "name": "customer", "labelKey": "sales.order.customer" },
+          "bindings": { "values": { "customer": "" } },
+          "visible": true
+        },
+        {
+          "blockId": "order.lines",
+          "repeat": {
+            "items": { "kind": "path", "path": "data.lines" },
+            "as": "line",
+            "index": "lineIndex",
+            "key": { "kind": "path", "path": "$self.id" },
+            "empty": [
+              {
+                "blockId": "ui.emptyState",
+                "props": { "messageKey": "sales.order.lines.empty" }
+              }
+            ]
+          },
+          "children": [
+            {
+              "componentRef": "components@field/number",
+              "props": { "name": "qty", "labelKey": "sales.order.qty" },
+              "inputs": { "value": { "kind": "path", "path": "$self.qty" } }
+            },
+            {
+              "componentRef": "components@field/currency",
+              "props": { "name": "subtotal", "labelKey": "sales.order.subtotal" },
+              "inputs": {
+                "value": {
+                  "kind": "call",
+                  "fn": "lineTotal",
+                  "args": [{ "kind": "path", "path": "$self" }]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "componentRef": "components@button/submit",
+          "props": { "labelKey": "sales.order.submit" },
+          "actions": {
+            "click": { "type": "ref", "ref": "submitOrder" }
+          }
+        },
+        {
+          "componentRef": "components@button/quote",
+          "props": { "labelKey": "sales.order.quote" },
+          "actions": {
+            "click": {
+              "type": "url",
+              "method": "POST",
+              "url": "https://example.invalid/sales/quote",
+              "body": { "kind": "path", "path": "values" },
+              "onSuccess": [{ "type": "emit", "event": "sales.quoteReady" }]
+            }
+          }
+        },
+        {
+          "componentRef": "components@button/save",
+          "props": { "labelKey": "sales.order.save" },
+          "actions": {
+            "click": {
+              "type": "model",
+              "model": "sales.order",
+              "operation": "update",
+              "id": { "kind": "path", "path": "args.orderId" },
+              "payload": { "kind": "path", "path": "values" }
+            }
+          }
+        },
+        {
+          "componentRef": "components@button/print",
+          "props": { "labelKey": "sales.order.print" },
+          "actions": {
+            "click": { "type": "handler", "handlerKey": "host.print" }
+          }
+        }
+      ]
+    }
+  ]
+}

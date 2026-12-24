@@ -1,0 +1,44 @@
+{
+  "specVersion": "v1",
+  "name": "expressions-sample",
+  "description": "Minimal expression conformance fixture illustrating the wrapper (specVersion belongs to the wrapper only).",
+  "suite": "expressions",
+  "category": "comparison",
+  "cases": [
+    {
+      "id": "sample-eq-01",
+      "description": "eq compares literal numbers",
+      "expr": {
+        "kind": "op",
+        "op": "eq",
+        "args": [
+          { "kind": "literal", "value": 1 },
+          { "kind": "literal", "value": 1 }
+        ]
+      },
+      "scope": { "values": {}, "meta": {}, "data": {}, "services": {}, "permissions": {} },
+      "expect": { "kind": "value", "value": true }
+    },
+    {
+      "id": "sample-perm-01",
+      "description": "unauthorized values field is denied before evaluation",
+      "expr": { "kind": "path", "path": "values.secret" },
+      "scope": {
+        "values": { "secret": "x" },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "permissions": { "allowedValueFields": ["public"] },
+      "expect": { "kind": "denied", "reason": "unauthorized-field" }
+    },
+    {
+      "id": "sample-err-01",
+      "description": "unknown node kind yields EXPR_NODE_INVALID",
+      "expr": { "kind": "unknown" },
+      "scope": { "values": {}, "meta": {}, "data": {}, "services": {}, "permissions": {} },
+      "expect": { "kind": "error", "code": "EXPR_NODE_INVALID" }
+    }
+  ]
+}

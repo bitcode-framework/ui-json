@@ -1,0 +1,9 @@
+{
+  "name": "profile-rawhtml-ssr-doc",
+  "blocks": [
+    {
+      "blockId": "rawHtml",
+      "props": { "html": "<b>Trusted marketing copy</b>" }
+    }
+  ]
+}

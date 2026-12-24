@@ -1,0 +1,22 @@
+{
+  "profile": "web-ssr",
+  "description": "Server-rendered public web profile: initial render only, no Layer H, no rawHtml.",
+  "capabilities": {
+    "blocks": [
+      "page.form",
+      "field.currency",
+      "order.lines",
+      "ui.heading",
+      "ui.text",
+      "ui.emptyState"
+    ],
+    "components": [
+      "components@field/text",
+      "components@field/number",
+      "components@field/currency"
+    ],
+    "rawHtml": false,
+    "layerH": false,
+    "actions": []
+  }
+}

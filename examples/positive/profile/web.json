@@ -1,0 +1,27 @@
+{
+  "profile": "web",
+  "description": "Interactive web SPA/DOM profile with the full action surface and opt-in rawHtml.",
+  "capabilities": {
+    "blocks": [
+      "page.form",
+      "field.currency",
+      "order.lines",
+      "ui.heading",
+      "ui.text",
+      "ui.emptyState",
+      "rawHtml"
+    ],
+    "components": [
+      "components@field/text",
+      "components@field/number",
+      "components@field/currency",
+      "components@button/submit",
+      "components@button/quote",
+      "components@button/save",
+      "components@button/print"
+    ],
+    "rawHtml": true,
+    "layerH": true,
+    "actions": ["local", "handler", "url", "model", "operation", "ref"]
+  }
+}

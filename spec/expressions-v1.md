@@ -1,0 +1,300 @@
+# ui-json expressions v1
+
+Normative rules for the canonical expression AST, its evaluation semantics, scope, permissions,
+budgets and error vocabulary. There is **no text/string grammar for expressions in v1**: the only
+expression representation is the JSON AST below. Hosts MAY offer authoring sugar that compiles to
+this AST; such sugar is not part of the language contract.
+
+Schema definitions live in [`../schema/v1/ui-json.schema.json`](../schema/v1/ui-json.schema.json)
+(`$defs.expression`, `$defs.jsonValue`).
+
+## 1. Node kinds
+
+An expression node is a JSON object with a string `kind`. Exactly **five** kinds exist; unknown
+kinds are `EXPR_NODE_INVALID`. No other fields are allowed on a node.
+
+### `literal`
+
+```json
+{ "kind": "literal", "value": 42 }
+```
+
+`value` MUST be a JSON primitive: string, number, boolean, or null. Objects/arrays are NOT
+literals (use `data`/`inputs` scope values). Non-finite numbers are invalid JSON and therefore
+invalid. A missing or non-primitive `value` is `EXPR_LITERAL_INVALID`.
+
+### `path`
+
+```json
+{ "kind": "path", "path": "values.customer.address.zip" }
+```
+
+`path` is a non-empty string conforming to §3. Invalid syntax is `EXPR_PATH_MALFORMED`.
+
+### `op`
+
+```json
+{ "kind": "op", "op": "mul", "args": [ { "kind": "path", "path": "args.price" }, { "kind": "literal", "value": 2 } ] }
+```
+
+`op` MUST be one of the 24 operators in §5. `args` MUST be an array of expression nodes. Unknown
+operator or wrong arity is `EXPR_OP_ARITY` (see §5 and the legacy compatibility table §9).
+Operand type failures at evaluation are `EXPR_OP_TYPE`; division by zero is `EXPR_OP_DIV_ZERO`.
+
+### `call`
+
+```json
+{ "kind": "call", "fn": "format.number", "args": [ { "kind": "path", "path": "values.total" }, { "kind": "literal", "value": "en" } ] }
+```
+
+`fn` matches `^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$` (one or more dot-separated
+segments, each starting with a letter). `fn` resolution order (§6):
+
+1. Builtin namespaces (`math.*`, `string.*`, `array.*`, `date.*`, `format.*`, `validate.*`) — a
+   canonical builtin from the builtin manifest (§7).
+2. `uses` alias: `<alias>.<export>` where `<alias>` is a document/module `uses` key — resolves to
+   an external logic export that MUST be `kind: "pure"` (Layer P). Missing export →
+   `LOGIC_REF_UNRESOLVED`; kind mismatch → `LOGIC_REF_KIND_MISMATCH`; static arity mismatch →
+   `LOGIC_ARITY_MISMATCH` ([logic-v1.md](logic-v1.md)).
+3. Inline `logic.computed.<name>` (bare single-segment `fn`) — resolves to an inline pure export.
+   Same resolution/arity rules.
+4. Anything else → `EXPR_CALL_UNKNOWN_FN`. An `fn` classified by the runtime as a host/platform
+   capability function (not builtin/computed/uses) called from a document expression is
+   `EXPR_CALL_FN_PLATFORM`; documents cannot call host functions (use an action/operation).
+
+Reserved/unsafe names (`eval`, `Function`, `constructor`, `__proto__`, `prototype`, host globals)
+are never resolvable in a document; calling them is `EXPR_CALL_UNKNOWN_FN`. A `fn` whose syntax is
+not the grammar above (e.g. empty string) is `EXPR_NODE_INVALID` (matches the legacy
+`err-call-fn-undefined` expectation).
+
+Argument evaluator errors propagate; wrong argument count/types for builtins are
+`EXPR_CALL_ARG_TYPE` (or `EXPR_OP_TYPE` where the builtin wraps an operator; implementations MUST
+document which; the canonical code for builtin argument type is `EXPR_CALL_ARG_TYPE`).
+
+### `if`
+
+```json
+{ "kind": "if", "test": <expr>, "then": <expr>, "else": <expr> }
+```
+
+`test` MUST evaluate to a boolean (no truthiness coercion; else `EXPR_OP_TYPE`). Only the selected
+branch is evaluated (short-circuit). Both `then` and `else` are REQUIRED.
+
+## 2. Scope roots
+
+An expression scope is an object with the fixed roots:
+
+| Root | Meaning | Permission-filtered |
+|---|---|---|
+| `values` | Form/page values for the current subtree. | Yes — `permissions.allowedValueFields` |
+| `meta` | UI/form metadata (touched, errors, mode, locale facts supplied by host). | No |
+| `data` | Data snapshots (records/lists). | Yes — `permissions.allowedDataKeys` |
+| `services` | Host-provided service values (read-only snapshots). | Yes — `permissions.allowedServices` |
+| `permissions` | Permission facts (`permissions.facts.<name>`). | No |
+| `args` | Caller-bound local values: document inputs, logic params, locals, repeat bindings, action event/value. | No (host pre-authorizes what it puts in `args`) |
+
+Plus sigils for nested/repeat scopes:
+
+| Sigil | Role |
+|---|---|
+| `$self` | Current item (inside `repeat`) or current context value. Usable as a path root and as a bracket index. |
+| `$parent` | Enclosing item/context value. Usable as a path root and as a bracket index. |
+| `$root` | Root scope value. Usable as a path root and as a bracket index. |
+| `$index` | Current repeat index (number). **Only** usable as a bracket index (`data.items[$index]`, `$parent[$index].name`); `$index` as a path root is malformed (`EXPR_PATH_MALFORMED`). |
+
+Local bindings (logic params, `let`, `callAction.result`, repeat `as`/`index`) are entries in
+`args` (`args.<name>`). The engine binds them; documents MUST NOT assume arbitrary `args` entries
+exist unless a declared input or binding provides them.
+
+## 3. Path grammar
+
+```ebnf
+path      := root ( "." segment | index )*
+root      := "values" | "meta" | "data" | "services" | "permissions" | "args"
+           | "$self" | "$parent" | "$root"
+segment   := name
+name      := [A-Za-z_$][A-Za-z0-9_$]*
+index     := "[" ( [0-9]+ | "$index" | "$self" | "$parent" | "$root" ) "]"
+```
+
+Rules:
+
+- Root is required; `$index` is not a valid root.
+- Array access is bracket-only; negative indices are rejected; indices are non-negative safe
+  integers.
+- `__proto__`, `constructor`, `prototype` are forbidden as segments.
+- No whitespace, no quoted keys, no wildcard, no function call syntax inside paths.
+- Any violation → `EXPR_PATH_MALFORMED`.
+- The JSON Schema `expression` definition carries the same regex for editor validation; the
+  evaluator is authoritative.
+
+## 4. Permission filtering
+
+The host builds the scope and a `PermissionSnapshot` **before** evaluation. The evaluator
+receives the already-filtered scope (ADR-018 S5/S7):
+
+```
+PermissionSnapshot = {
+  allowedValueFields?: string[],   // dot-notation top-level field names under values
+  allowedDataKeys?: string[],      // keys under data
+  allowedServices?: string[],      // names under services
+  facts?: Record<string, boolean>, // exposed at permissions.facts
+  superuser?: boolean              // host adapters ONLY; never in documents/catalogs
+}
+```
+
+- An **absent** allow-set means "deny all" for that namespace; a present-but-empty array also
+  denies all.
+- Reading a path whose first segment under `values`/`data`/`services` is not allowed is a
+  permission denial (conformance `expect.kind = "denied"`, reason `unauthorized-field` or
+  `unauthorized-service`; runtime code `EXPR_PATH_UNAUTHORIZED`).
+- `meta`, `permissions`, and `args` are not filtered; `args` is caller-controlled and always
+  readable (a path that resolves to nothing yields `EXPR_PATH_MISSING`, e.g. the legacy
+  `perm-args-always-readable` case).
+- `superuser` is reserved for host adapters; validators MUST reject documents whose evaluation
+  depends on it.
+- Scope roots are fixed; unknown roots are `EXPR_PATH_MALFORMED`.
+
+## 5. Operators
+
+Operators are a closed set of 24. `arity` is exact; variadic operators use `minArgs`/`maxArgs`.
+Unknown operators and arity violations are `EXPR_OP_ARITY` (arity is checked statically and at
+evaluation). Operand type mismatches are `EXPR_OP_TYPE`. There is **no implicit coercion**:
+strings are not numbers; numbers are not booleans; null is not zero/false. Only explicit operators
+change representation.
+
+| Op | Family | Arity | Operands | Semantics |
+|---|---|---|---|---|
+| `eq` | comparison | 2 | any | Deep equality (primitives by value; arrays/objects structurally; types must match, `1 != "1"`). |
+| `ne` | comparison | 2 | any | Negation of `eq`. |
+| `gt` | comparison | 2 | number | Numeric greater-than. |
+| `gte` | comparison | 2 | number | Numeric greater-or-equal. |
+| `lt` | comparison | 2 | number | Numeric less-than. |
+| `lte` | comparison | 2 | number | Numeric less-or-equal. |
+| `and` | boolean | ≥2 | boolean | Logical AND, left-to-right short-circuit; returns boolean. |
+| `or` | boolean | ≥2 | boolean | Logical OR, left-to-right short-circuit; returns boolean. |
+| `not` | boolean | 1 | boolean | Logical NOT. |
+| `add` | arithmetic | 2 | number | Numeric addition. |
+| `sub` | arithmetic | 2 | number | Numeric subtraction. |
+| `mul` | arithmetic | 2 | number | Numeric multiplication. |
+| `div` | arithmetic | 2 | number | Numeric division; divisor `0` → `EXPR_OP_DIV_ZERO`. |
+| `sum` | aggregation | ≥1 | list | Sum of all numbers across the given list args (empty total = 0). Non-number elements → `EXPR_OP_TYPE`. |
+| `count` | aggregation | ≥1 | list | Total number of elements across the given list args. |
+| `min` | aggregation | ≥1 | list | Minimum number across all elements. Empty → null. |
+| `max` | aggregation | ≥1 | list | Maximum number across all elements. Empty → null. |
+| `avg` | aggregation | ≥1 | list | Arithmetic mean across all elements. Empty → null. |
+| `concat` | string-list | ≥0 | any | Concatenate strings or lists of the same family; empty args → empty string. Mixed families → `EXPR_OP_TYPE`. |
+| `contains` | string-list | 2 | any | `(haystack, needle)`: string substring or array membership (deep equality). |
+| `startsWith` | string-list | 2 | string | String prefix test. |
+| `endsWith` | string-list | 2 | string | String suffix test. |
+| `isEmpty` | null-empty | 1 | any | True for `null`, `""`, `[]`, `{}`; false otherwise. |
+| `isNotEmpty` | null-empty | 1 | any | Negation of `isEmpty`. |
+| `coalesce` | null-empty | ≥2 | any | First non-null argument; `null` if all are null. |
+
+`if` (node, not operator) is the only conditional. There is no `&&`/`||` string syntax, no ternary
+operators, and no arithmetic on strings/dates (use builtins).
+
+## 6. Calls and builtins
+
+- Builtins are grouped by namespace: `math.*`, `string.*`, `array.*`, `date.*`, `format.*`,
+  `validate.*` (the canonical manifest is the `@bitcode/ui-schema` builtin manifest; its names and
+  argument shapes are part of this contract). Adding a builtin is additive only if every required
+  runtime implements it and conformance covers it.
+- `date.now` is the **only** non-deterministic builtin: it reads the injected clock (§8), never
+  the platform clock.
+- `date.*` functions take explicit timezone arguments; `format.*` take explicit locale arguments.
+  There is no ambient locale/timezone.
+- Higher-order `array.find/filter/map/reduce/sort` accept a lambda AST passed as a value (the
+  `args.fn` convention in the baseline contract): the lambda is an expression AST node (not a
+  closure) evaluated per element with `$self`/`$index`/`args` bound. v1 does not introduce a
+  separate lambda literal; the call's argument list carries the AST as a value-or-expression
+  object.
+- Platform/host functions are not callable from documents (§1 `call`).
+- Inline computed and external pure exports are called through the same `call` node; their
+  parameter count is checked (`LOGIC_ARITY_MISMATCH`).
+
+## 7. Budgets and determinism
+
+| Guard | Value | Error |
+|---|---|---|
+| AST nesting depth | 64 | `EXPR_DEPTH_EXCEEDED` |
+| Evaluation steps (one per node visit) | 10,000 | `EXPR_STEP_BUDGET_EXCEEDED` |
+| Computed/export recursion cycle | — | `EXPR_CYCLE` |
+
+- Evaluation is deterministic for a fixed scope, injected clock and injected locale.
+- Computed/export calls MUST be acyclic; recursive references (direct or indirect) are rejected at
+  validation time with `EXPR_CYCLE` (no recursion in v1).
+- No ambient globals (`window`, `document`, `process`, `globalThis`, `fetch`, filesystem) are
+  reachable from expressions. Any host value is explicit scope data.
+
+## 8. Injected clock, locale and host state
+
+- `date.now` and date defaults MUST use a host-injected clock value. SSR MUST inject a fixed
+  request clock; tests and conformance inject explicit clock/locale values.
+- Locale for `format.*`/`date.*` is always an explicit argument in v1; the host MAY expose the
+  current locale as `meta.locale` data for documents to pass explicitly.
+- Timezone is always explicit per `date.*` contract; no ambient timezone.
+- No randomness exists in v1.
+
+## 9. Error object and codes
+
+Error object shape (matches `@bitcode/ui-schema`'s `ExpressionError`):
+
+```json
+{
+  "code": "EXPR_PATH_MISSING",
+  "message": "Human-readable message.",
+  "nodePath": "op.args[1].call",
+  "path": "values.customer.name",
+  "suggestions": ["otherFn"]
+}
+```
+
+`code` and `message` are REQUIRED; `nodePath` (dotted AST node path), `path` (resolved data path)
+and `suggestions` (top-K similar names for typos) are optional. Diagnostics lifted into the
+general diagnostic shape keep the same `code` ([diagnostics-v1.md](diagnostics-v1.md)).
+
+Canonical `EXPR_*` vocabulary (14 codes):
+
+| Code | Trigger |
+|---|---|
+| `EXPR_PATH_MISSING` | Path is syntactically valid and authorized but the property/index does not exist or traverses `null`/primitive. |
+| `EXPR_PATH_UNAUTHORIZED` | Path reads a `values`/`data`/`services` entry denied by the permission snapshot. |
+| `EXPR_PATH_MALFORMED` | Path violates §3 grammar. |
+| `EXPR_OP_ARITY` | Unknown operator or wrong operator arity. |
+| `EXPR_OP_TYPE` | Operand type mismatch (including non-boolean `if.test`/`and`/`or`/`not`). |
+| `EXPR_OP_DIV_ZERO` | Division by zero. |
+| `EXPR_CALL_UNKNOWN_FN` | `call.fn` does not resolve to a builtin, inline computed, or `uses` pure export (includes forbidden names). |
+| `EXPR_CALL_FN_PLATFORM` | `call.fn` names a host/platform function that documents may not call. |
+| `EXPR_CALL_ARG_TYPE` | Builtin/export call argument type or count mismatch at evaluation. |
+| `EXPR_LITERAL_INVALID` | `literal.value` missing or not a JSON primitive. |
+| `EXPR_NODE_INVALID` | Node is not an object, lacks `kind`, has unknown kind, or malformed `fn` syntax. |
+| `EXPR_DEPTH_EXCEEDED` | AST nesting depth > 64. |
+| `EXPR_STEP_BUDGET_EXCEEDED` | Evaluation steps > 10,000. |
+| `EXPR_CYCLE` | Cyclic computed/export reference. |
+
+### 9.1 Legacy fixture compatibility (migration note)
+
+The 122 golden expression cases in `@bitcode/ui-schema/test/fixtures/expressions/*.json` are the
+canonical migration source. WP-UJ-01 does not copy or edit them; WP-UJ-02 brings them into
+`conformance/expressions/` unchanged. Their expected outcomes are authoritative. Known cases
+where the **current** `@bitcode/ui-schema` validator drifts and WP-UJ-02 MUST reconcile the
+validator to the fixture expectation (never weaken the fixture):
+
+| Legacy case id | Candidate | Canonical expectation | Current validator note |
+|---|---|---|---|
+| `err-op-unknown` | `op: "xor"` | `EXPR_OP_ARITY` | current validator emits `EXPR_NODE_INVALID`; reconcile validator to `EXPR_OP_ARITY` |
+| `err-call-fn-undefined` | `call.fn: ""` | `EXPR_NODE_INVALID` | matches |
+| `err-unknown-member-access` | `call.fn: "constructor"` | `EXPR_CALL_UNKNOWN_FN` | matches |
+| `err-eval-like-fn` | `call.fn: "eval"` | `EXPR_CALL_UNKNOWN_FN` | matches |
+| `perm-args-always-readable` | path `args.q` absent | `EXPR_PATH_MISSING` | matches |
+
+Conformance expression cases carry the candidate AST as an opaque object: invalid-on-purpose
+ASTs (unknown kinds, malformed paths, unsafe names) MUST remain valid fixture content.
+
+## 10. Serialization
+
+- Canonical serialization is plain JSON of the AST object; field order is insignificant.
+- No `$schema`/`schema_version`/`specVersion` marker is added to ASTs or documents.
+- Unknown fields on AST nodes are invalid; the canonical `expression` JSON Schema rejects them.
+- Canonical output MUST NOT include evaluated values, scope contents, or secrets.

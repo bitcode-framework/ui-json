@@ -1,0 +1,18 @@
+{
+  "name": "profile-action-unsupported-doc",
+  "blocks": [
+    {
+      "componentRef": "components@field/text",
+      "props": { "labelKey": "ui.label" },
+      "bindings": { "values": { "customer": "" } },
+      "actions": {
+        "change": {
+          "type": "local",
+          "effects": [
+            { "type": "setValue", "path": "values.customer", "value": "x" }
+          ]
+        }
+      }
+    }
+  ]
+}

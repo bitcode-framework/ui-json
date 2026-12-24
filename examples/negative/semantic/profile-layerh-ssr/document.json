@@ -1,0 +1,14 @@
+{
+  "name": "profile-layerh-ssr-doc",
+  "logic": {
+    "handlers": {
+      "refresh": {
+        "params": [],
+        "body": [{ "kind": "return", "value": { "kind": "literal", "value": null } }]
+      }
+    }
+  },
+  "blocks": [
+    { "blockId": "ui.text", "props": { "textKey": "ui.summary" } }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "profile": "web-ssr",
+  "description": "Invalid: web-ssr must declare layerH false.",
+  "capabilities": {
+    "blocks": ["ui.heading"],
+    "rawHtml": false,
+    "layerH": true,
+    "actions": []
+  }
+}

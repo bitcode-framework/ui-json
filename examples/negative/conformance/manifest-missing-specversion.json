@@ -1,0 +1,9 @@
+{
+  "name": "missing-specversion",
+  "suites": [
+    {
+      "suite": "expressions",
+      "fixtures": ["expressions/sample.json"]
+    }
+  ]
+}

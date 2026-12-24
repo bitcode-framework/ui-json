@@ -1,0 +1,13 @@
+{
+  "name": "uses-cross-module-missing-pin",
+  "description": "Invalid: cross-module uses entry must pin version and sha256.",
+  "uses": {
+    "pricing": { "path": "crm::pricing" }
+  },
+  "blocks": [
+    {
+      "blockId": "ui.text",
+      "inputs": { "value": { "kind": "call", "fn": "pricing.computeTotal", "args": [] } }
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "page.form:0",
+    "blockId": "page.form",
+    "values": { "status": "draft" },
+    "data": {},
+    "disabled": false,
+    "readOnly": true,
+    "a11y": { "headingLevel": 1 },
+    "actions": {
+      "submit": { "type": "ref", "ref": "submitOrder" }
+    },
+    "children": [
+      {
+        "kind": "slot",
+        "key": "slot:header",
+        "name": "header",
+        "children": [
+          {
+            "kind": "element",
+            "key": "ui.heading:1",
+            "blockId": "ui.heading",
+            "props": { "textKey": "sales.order.form.title", "headingLevel": 1 }
+          }
+        ]
+      },
+      {
+        "kind": "repeat",
+        "key": "order.lines:2",
+        "items": [
+          {
+            "key": "line-1",
+            "index": 0,
+            "node": {
+              "kind": "element",
+              "key": "components@field/number:2.0",
+              "componentRef": "components@field/number",
+              "props": { "name": "qty", "labelKey": "sales.order.qty" },
+              "values": { "value": 2 }
+            }
+          }
+        ],
+        "empty": [
+          {
+            "kind": "element",
+            "key": "ui.emptyState:2.empty",
+            "blockId": "ui.emptyState",
+            "props": { "messageKey": "sales.order.lines.empty" }
+          }
+        ]
+      },
+      {
+        "kind": "hidden",
+        "key": "components@button/submit:3",
+        "reason": "evaluated"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "UI_I18N_KEY_MISSING",
+      "message": "Translation key missing; renderer used the fallback.",
+      "severity": "warning",
+      "source": "runtime",
+      "path": "blocks[0].props.titleKey"
+    }
+  ]
+}

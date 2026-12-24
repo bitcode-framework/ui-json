@@ -1,0 +1,10 @@
+{
+  "name": "node-version-target-doc",
+  "blocks": [
+    {
+      "componentRef": "components@field/text",
+      "version": "1.0.0",
+      "props": { "labelKey": "ui.label" }
+    }
+  ]
+}

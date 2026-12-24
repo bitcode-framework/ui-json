@@ -182,6 +182,10 @@ the diagnostic (fail-loud; never silent empty output). Key derivation, node orde
 | `key` | no | Expression evaluated per item; result MUST be a string or a finite integer number (else `UI_REPEAT_KEY_INVALID`). Canonical conversion to the RenderPlan string key: string result is used as-is and MUST be non-empty; a finite **safe** integer number (`Number.isSafeInteger`, i.e. `±(2^53−1)`) becomes its decimal string with no exponent, no leading zeros (`0`, `-1`, `42`; `-0` → `"0"`); any other value (non-integer number, non-safe integer, boolean, null, object, array) is `UI_REPEAT_KEY_INVALID` — fail-loud, never a crash and never a coerced `"true"`/`"[object Object]"`. Keys MUST be unique within one repeat; duplicates are `UI_REPEAT_KEY_DUPLICATE`. When omitted, the canonical decimal string of the zero-based index (`"0"`, `"1"`, ...) is the key. |
 | `empty` | no | Array of block nodes compiled when `items` resolves to an empty array. `empty` is compiled in the **parent** scope (no item bindings). |
 
+`repeat` is allowed only on `blockId` and `componentRef` nodes. A `slot` outlet node MUST NOT carry
+`repeat` (`UI_SLOT_REPEAT_FORBIDDEN`; rejected structurally by `ui-json.schema.json`). `visible`
+on a `slot` outlet remains allowed.
+
 Item scope rules:
 
 - The current item is always available as the `$self` sigil and the numerical index as `$index`
@@ -210,6 +214,8 @@ Item scope rules:
   renders it. A slot outlet without matching content renders the document-declared `fallback`
   when present, otherwise nothing (unless the declared slot is `required`, which is
   `UI_SLOT_MISSING` at validation time).
+- A `slot` outlet node cannot carry `repeat` (`UI_SLOT_REPEAT_FORBIDDEN`); `visible` remains
+  allowed on a slot outlet.
 - Component references are path-like: `[<module>::][components@]<path>`. `components@` is an
   optional explicit keyword (folder implied); `module::` selects another module. No URLs, no
   `..`, no dynamic imports.
@@ -296,6 +302,7 @@ the listed code ([diagnostics-v1.md](diagnostics-v1.md)):
 |---|---|
 | Node has zero or multiple of `blockId`/`componentRef`/`slot` | `UI_NODE_VARIANT_INVALID` |
 | `version` on a non-`blockId` node | `UI_NODE_VERSION_TARGET` |
+| `repeat` on a `slot` outlet node (schema rejects; semantic validation reports this specific code; `visible` on a slot remains allowed) | `UI_SLOT_REPEAT_FORBIDDEN` |
 | `repeat.items` evaluates to non-array / key invalid or non-convertible / duplicate keys | `UI_REPEAT_ITEMS_NOT_ARRAY` / `UI_REPEAT_KEY_INVALID` / `UI_REPEAT_KEY_DUPLICATE` |
 | Component reference unresolved or invalid | `UI_COMPONENT_UNRESOLVED` / `UI_COMPONENT_INVALID` |
 | Slot required but missing | `UI_SLOT_MISSING` |

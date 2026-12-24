@@ -10,7 +10,7 @@
 //   LOGIC_CALLACTION_ACTION_INVALID, UI_NODE_VERSION_TARGET,
 //   PROFILE_RAWHTML_UNSUPPORTED, PROFILE_BLOCK_UNSUPPORTED,
 //   PROFILE_COMPONENT_UNSUPPORTED, PROFILE_ACTION_UNSUPPORTED,
-//   PROFILE_LAYER_H_UNSUPPORTED.
+//   PROFILE_LAYER_H_UNSUPPORTED, UI_SLOT_REPEAT_FORBIDDEN.
 
 const SCOPE_RESERVED = new Set([
   'values',
@@ -275,6 +275,9 @@ export function analyzeDocument(doc, { manifest = null, modules = {} } = {}) {
   const walkNode = (node, p) => {
     if (!node || typeof node !== 'object') return;
     if (node.version !== undefined && node.blockId === undefined) add('UI_NODE_VERSION_TARGET', `${p}.version`);
+    if (node.slot !== undefined && node.repeat !== undefined) {
+      add('UI_SLOT_REPEAT_FORBIDDEN', `${p}.repeat`);
+    }
     checkExpr(node.visible, `${p}.visible`, 'pure');
     if (node.bindings && typeof node.bindings === 'object') {
       checkExpr(node.bindings.disabled, `${p}.bindings.disabled`, 'pure');

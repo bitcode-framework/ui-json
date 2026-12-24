@@ -266,6 +266,19 @@ Examples for facts-only, mixed, bare-root and superuser snapshots are in
 [`../examples/positive/conformance/permissions-fixture.json`](../examples/positive/conformance/permissions-fixture.json)
 and tested by `test/permission.test.mjs`.
 
+### 4.5 Legacy helper reconciliation (`pathAuthorization()`)
+
+Normative behavior is the canonical evaluator `checkPathAuthorization` codified in §4.2; for host
+pre-filtering, `buildPermissionFilteredScope` (§4.3) is the documented builder. The standalone
+validator helper `pathAuthorization()` in `packages/ui-schema/src/expressions/permission-scope.ts`
+currently returns `'denied'` when a namespace allowlist is `undefined` ("absent allowlist = deny
+all"). For a facts-only/empty snapshot (no allowlist defined anywhere) that **contradicts** §4.2,
+where named fields are allowed; `EXPR_PATH_UNAUTHORIZED` must not be raised there. WP-UJ-02 MUST
+reconcile `pathAuthorization()` with §4.2 (allow named fields for facts-only/empty snapshots; deny
+an undefined namespace only in a mixed snapshot) and keep the evaluator, builder and validator
+aligned. Until then `pathAuthorization()` is not authoritative for facts-only snapshots;
+documents and conformance follow §4.2.
+
 ## 5. Operators
 
 Operators are a closed set of **25**. `arity` is exact; variadic operators use
@@ -402,6 +415,11 @@ validator to the fixture expectation (never weaken the fixture):
 | `err-unknown-member-access` | `call.fn: "constructor"` | `EXPR_CALL_UNKNOWN_FN` | matches |
 | `err-eval-like-fn` | `call.fn: "eval"` | `EXPR_CALL_UNKNOWN_FN` | matches |
 | `perm-args-always-readable` | path `args.q` absent | `EXPR_PATH_MISSING` | matches |
+
+Additional WP-UJ-02 reconciliation: `pathAuthorization()` in
+`packages/ui-schema/src/expressions/permission-scope.ts` returns `'denied'` for an `undefined`
+allowlist (facts-only snapshot), which contradicts §4.2; normative behavior is the evaluator
+`checkPathAuthorization` + §4.2 (see §4.5). `pathAuthorization()` must be reconciled in WP-UJ-02.
 
 Legacy `PortableExpressionEnvelope` (`{ "schemaVersion": 1, "expr": <AST> }`) is an
 `@bitcode/ui-schema` wrapper, **not** a ui-json expression node: it is not accepted by

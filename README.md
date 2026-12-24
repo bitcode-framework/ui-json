@@ -23,7 +23,7 @@ schema/v1/          JSON Schema draft 2020-12 (self-contained, local $refs, Ajv-
 conformance/        canonical conformance manifest + sample fixtures
 examples/           positive documents and negative (schema + semantic) examples
 scripts/            non-production validation script (schema compile + examples)
-test/               Node built-in test runner suites (schema, conformance, drift, semantics, operators, permissions, hygiene)
+test/               Node built-in test runner suites (schema, conformance, drift, semantics, operators, permissions, render-plan, hygiene)
 handoffs/           work-package handoff + Checklist A
 .github/workflows/  CI (Node 24, npm ci, validate:schema, npm test)
 ```
@@ -73,7 +73,7 @@ runtime validator).
 ```bash
 npm ci                    # install pinned devDependency (ajv 8.20.0, exact) from package-lock.json
 npm run validate:schema   # compile 5 schemas (draft 2020-12), validate positives, reject negatives
-npm test                  # node --test: schema, conformance, drift, semantics, operators, permissions, hygiene
+npm test                  # node --test: schema, conformance, drift, semantics, operators, permissions, render-plan, hygiene
 ```
 
 Node `>=22.18` is required. There are no runtime dependencies; `ajv` (pinned exact `8.20.0`) is a

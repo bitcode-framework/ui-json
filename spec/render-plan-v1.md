@@ -56,20 +56,28 @@ Exactly five node kinds exist (closed set). Every node has a non-empty `key` (§
 | `name` | identifier | Slot name from the `slot` outlet. |
 | `children` | array of nodes | Resolved slot content: nearest enclosing node's `slots[name]` content (compiled) or the document-declared `fallback` (compiled), in source order. Omitted when empty. |
 
+A `slot` outlet node cannot carry `repeat` (`UI_SLOT_REPEAT_FORBIDDEN`; rejected structurally by
+`ui-json.schema.json`). `visible` on a slot outlet remains allowed ([language-v1.md](language-v1.md)
+§4.2).
+
 ### 2.3 `repeat`
 
 | Field | Type | Rule |
 |---|---|---|
 | `kind` | `"repeat"` | — |
-| `key` | string | Key of the node carrying `repeat` (§3). |
+| `key` | string | Key of the node carrying `repeat` (§3). `repeat` is allowed only on `blockId`/`componentRef` nodes, never on a `slot` outlet ([language-v1.md](language-v1.md) §4.2). |
 | `items` | array of repeat items | One entry per element, index order. Each is `{ key, index, node }`. |
 | `empty` | array of nodes | Present only when `items` evaluated to an empty array and the document declares `repeat.empty`; compiled in the parent scope in source order. |
 
 `items[k].key` is the canonical string key (§4.2 of [language-v1.md](language-v1.md));
 `items[k].index` is the zero-based integer index; `items[k].node` is the compiled node for that
-item (element, nested repeat, hidden or error). An item whose `visible` resolves `false` emits a
-`hidden` node as `items[k].node` — the item entry is **never omitted**, so `index` and key stay
-stable (the subtree of that item is pruned).
+item: `element`, nested `repeat`, `hidden` or `error`. A `slot` node is **never** an item node:
+`repeat` is forbidden on a `slot` outlet (`UI_SLOT_REPEAT_FORBIDDEN`; rejected structurally by the
+schema, [language-v1.md](language-v1.md) §4.2), so the repeat-carrying node is always a
+`blockId`/`componentRef` node and its item compilation can only be `element`, `repeat`, `hidden`
+or `error`. An item whose `visible` resolves `false` emits a `hidden` node as `items[k].node` —
+the item entry is **never omitted**, so `index` and key stay stable (the subtree of that item is
+pruned).
 
 ### 2.4 `hidden`
 
@@ -106,7 +114,8 @@ time. Two compilers given the same document and profile MUST produce identical k
 
 - `blockId` node: `blockId`, or `<blockId>@<version>` when `version` is present;
 - `componentRef` node: `componentRef`;
-- `slot` outlet node (when it carries `repeat`, or is hidden/error): `slot:<slotName>`.
+- `slot` outlet node: `slot:<slotName>` (slot outlets carry no ordinal; they cannot carry
+  `repeat`, see [language-v1.md](language-v1.md) §4.2).
 
 ### 3.2 Ordinal path
 
@@ -117,7 +126,9 @@ still define where their resolved children are placed.
 - **Main frame.** A global integer counter `seq` starts at `0`. Each non-`slot` node compiled in
   the main frame takes the next `seq` (incremented by 1) as its ordinal path. A `slot` outlet
   does not consume `seq`; its resolved children are compiled in the main frame immediately at the
-  outlet position (each consumes the next `seq` in order).
+  outlet position (each consumes the next `seq` in order). If the document root is a `slot`
+  outlet, the root key is `slot:<name>` and its resolved children consume `seq` starting at `0` —
+  the same general rule, not an exception.
 - **Repeat frames.** For a repeat node with ordinal path `R`:
   - item `i` (`i` ≥ 0) compiles with ordinal path `R + "." + i`;
   - the item node's descendants use the relative rule below;
@@ -130,24 +141,32 @@ still define where their resolved children are placed.
 - **Nested repeats.** A repeat inside a relative frame takes its ordinal path from the frame rule
   (e.g. `R.0.2`), then its own items use `R.0.2.<i>` and empty `R.0.2.empty.<j>`. A nested
   repeat in the main frame consumes `seq` like any main-frame node.
-- **Slot outlets in the main frame.** Root is at `seq = 0`; a `slot` outlet as root emits
-  `slot:<name>`; its resolved children consume `seq` starting at `1`.
 
 An ordinal path segment is a decimal non-negative integer (`0`, `1`, `2`, ...) with no leading
 zeros. Ordinal paths are joined with `.` (e.g. `2.0`, `2.empty.0`, `2.0.1`).
 
 ### 3.3 Component / nested examples
 
-A component node inside a repeat item at item ordinal `2.0`:
+A component node inside a repeat item at item ordinal `2.0` (child position `0`):
 
 ```json
 { "kind": "element", "key": "components@field/number:2.0.0", "componentRef": "components@field/number" }
 ```
 
-A nested slot outlet inside that item at position `1`:
+A nested `slot` outlet inside that item at child position `1` (the slot outlet carries no ordinal;
+its resolved child at content index `0` uses `P.c.j` = `2.0.1.0`):
 
 ```json
-{ "kind": "element", "key": "components@field/currency:2.0.1", "componentRef": "components@field/currency" }
+{ "kind": "slot", "key": "slot:detail", "name": "detail" }
+{ "kind": "element", "key": "components@detail:2.0.1.0", "componentRef": "components@detail" }
+```
+
+A root `slot` outlet (no `seq` consumed by the outlet; first resolved child gets `seq = 0`):
+
+```json
+{ "kind": "slot", "key": "slot:main", "name": "main" }
+{ "kind": "element", "key": "ui.heading:0", "blockId": "ui.heading" }
+{ "kind": "element", "key": "components@field/text:1", "componentRef": "components@field/text" }
 ```
 
 Slot key collision rule: if the same slot `name` is resolved by more than one outlet in one plan,
@@ -189,11 +208,12 @@ the first (in plan order) is `slot:<name>` and later ones append `#<occurrence>`
 
 - A diagnostic has the shape in [diagnostics-v1.md](diagnostics-v1.md) §1: `code`, `message`,
   `severity`, optional `source`, `path`, `nodePath`, `suggestions`.
-- `root.diagnostics` lists every diagnostic produced by validation/compilation in discovery order
-  (§4), deduplicated by `(code, path, nodePath)` keeping the first occurrence. It is omitted when
-  empty. Warnings never change the success of a compile/render.
+- Plan-level `diagnostics` (the root object's `diagnostics` array) lists every diagnostic produced
+  by validation/compilation in discovery order (§4), deduplicated by `(code, path, nodePath)`
+  keeping the first occurrence. It is omitted when empty. Warnings never change the success of a
+  compile/render.
 - An `error` node's `diagnostics` holds the fatal diagnostic(s) for that node in discovery order
-  (the same diagnostic objects that also appear in `root.diagnostics` when present).
+  (the same diagnostic objects that also appear in the plan-level `diagnostics` when present).
 - Diagnostics MUST NOT contain secrets, tokens, PII, evaluated values or raw scope contents
   ([diagnostics-v1.md](diagnostics-v1.md) §8).
 - Validation order is: structural schema (Layer 1) → semantic validation (Layer 2: naming,

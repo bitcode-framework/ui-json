@@ -58,6 +58,7 @@ test('RenderPlan keys follow the deterministic ordinal algorithm and are unique 
       'slot:detail',
       'components@detail:2.0.1.0',
     ],
+    'root-slot-plan.json': ['slot:main', 'ui.heading:0', 'components@field/text:1'],
   };
   for (const [file, expected] of Object.entries(cases)) {
     const artifact = plan(file);
@@ -135,4 +136,19 @@ test('render-plan schema prunes unreachable definition and slot-on-element conte
     assert.equal(Object.hasOwn(schema.$defs, removed), false, `${removed} must stay pruned`);
   }
   assert.equal(Object.hasOwn(schema.$defs.elementPlan.properties, 'slots'), false);
+});
+
+test('render-plan spec examples match the ordinal rule and use plan-level diagnostics (N1, N2, N4, N6)', () => {
+  const spec = readFileSync(path.join(root, 'spec', 'render-plan-v1.md'), 'utf8');
+  assert.ok(spec.includes('"kind": "slot", "key": "slot:detail", "name": "detail"'));
+  assert.ok(spec.includes('"key": "components@detail:2.0.1.0"'));
+  assert.equal(spec.includes('"key": "components@field/currency:2.0.1"'), false);
+  assert.equal(spec.includes('starting at `1`'), false);
+  assert.ok(spec.includes('"key": "slot:main"'));
+  assert.ok(spec.includes('"key": "ui.heading:0"'));
+  assert.ok(spec.includes('"key": "components@field/text:1"'));
+  assert.equal(spec.includes('root.diagnostics'), false);
+  assert.ok(spec.includes('plan-level `diagnostics`'));
+  assert.ok(spec.includes('A `slot` node is **never** an item node'));
+  assert.ok(spec.includes('UI_SLOT_REPEAT_FORBIDDEN'));
 });

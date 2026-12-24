@@ -41,7 +41,10 @@ references.
   (`hidden` entry kept in `repeat.items`), keys `:0.0`/`:0.1`/`:0.2`.
 - `positive/render-plan/repeat-empty-plan.json` — repeat with empty items and `repeat.empty`
   nodes using `:1.empty.<j>` ordinals.
-- `positive/render-plan/slot-nested-plan.json` — slots, components and nested repeat inside a slot.
+- `positive/render-plan/slot-nested-plan.json` - slots, components and nested repeat inside a slot
+  (nested slot outlet `slot:detail` with resolved child `components@detail:2.0.1.0`).
+- `positive/render-plan/root-slot-plan.json` - document root is a slot outlet (`slot:main`); its
+  resolved children consume `seq` starting at `0` (`ui.heading:0`, `components@field/text:1`).
 - `positive/conformance/sample-fixture.json` — expression conformance wrapper with `value`,
   `denied` and `error` cases (including an intentionally invalid candidate AST).
 - `positive/conformance/permissions-fixture.json` — permission semantics cases (facts-only, empty
@@ -60,6 +63,7 @@ references.
 | `negative/ui-json/bindings-visible-legacy.json` | `visible` is node-level, not a bindings key |
 | `negative/ui-json/malformed-expression-like-input.json` | malformed expression-like object in a value-or-expression position (`inputs.*`) |
 | `negative/ui-json/malformed-expression-like-action-body.json` | malformed expression-like object in an action `body` |
+| `negative/ui-json/slot-repeat.json` | `repeat` is forbidden on a `slot` outlet (`UI_SLOT_REPEAT_FORBIDDEN`; `visible` remains allowed) |
 | `negative/logic/forbidden-while.json` | `while` is not a logic statement |
 | `negative/logic/forbidden-class.json` | `class` is not a logic statement |
 | `negative/logic/forbidden-try.json` | `try`/`catch` is not a logic statement |
@@ -109,5 +113,7 @@ The checker also runs over the positive documents (`page-form`, `component-fragm
 Additional lock tests:
 - `test/operators.test.mjs` — canonical 25 operator names/arities/families against the spec table;
   schema does not enumerate operators (unknown op is semantic `EXPR_OP_ARITY`).
-- `test/permission.test.mjs` — evaluator permission authorization rules and the 15 legacy
+- `test/permission.test.mjs` - evaluator permission authorization rules and the 15 legacy
   permission-focused cases + `permissions-fixture.json`.
+- `test/render-plan.test.mjs` - deterministic key algorithm (including root slot outlet), nested
+  slot example keys, `props`/`inputs` separation, pruned schema defs, plan-level diagnostics.

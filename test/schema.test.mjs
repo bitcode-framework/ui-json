@@ -301,3 +301,22 @@ test('legacy PortableExpressionEnvelope is not a v1 expression (m6) and logic mo
   const moduleWith = (kind, body) => ({ version: '1.0.0', exports: { x: { kind, params: [], body } } });
   assert.equal(validate('logic', moduleWith('handler', [{ kind: 'for', body: [] }])), false);
 });
+
+test('slot outlets allow visible but forbid repeat (N3)', () => {
+  const slotDoc = (node) => ({ name: 'slot-probe', blocks: [{ slot: 'main', ...node }] });
+  const repeat = { items: { kind: 'path', path: 'values.items' } };
+  assert.equal(validate('ui-json', slotDoc({})), true);
+  assert.equal(validate('ui-json', slotDoc({ visible: true })), true);
+  assert.equal(validate('ui-json', slotDoc({ visible: false })), true);
+  assert.equal(
+    validate('ui-json', slotDoc({ visible: { kind: 'literal', value: true } })),
+    true,
+    'visible expression on a slot outlet remains allowed',
+  );
+  assert.equal(validate('ui-json', slotDoc({ repeat })), false);
+  assert.equal(
+    validate('ui-json', { name: 'block-repeat-probe', blocks: [{ blockId: 'ui.text', repeat }] }),
+    true,
+    'repeat on blockId/componentRef stays valid',
+  );
+});

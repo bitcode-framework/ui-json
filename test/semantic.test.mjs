@@ -51,6 +51,17 @@ test('positive ui-json documents produce no semantic findings against the web pr
   }
 });
 
+test('semantic checker flags repeat on a slot outlet and allows visible on a slot (N3)', () => {
+  const bad = {
+    name: 'slot-repeat',
+    blocks: [{ slot: 'main', repeat: { items: { kind: 'path', path: 'values.items' } } }],
+  };
+  const badCodes = [...new Set(analyzeDocument(bad).map((f) => f.code))];
+  assert.deepEqual(badCodes, ['UI_SLOT_REPEAT_FORBIDDEN']);
+  const ok = { name: 'slot-visible', blocks: [{ slot: 'main', visible: { kind: 'literal', value: true } }] };
+  assert.deepEqual(analyzeDocument(ok), []);
+});
+
 test('semantic checker covers the Layer H profile capability contract', () => {
   const doc = readJson(path.join(positiveUiJson, 'page-form.json'));
   const webSsr = readJson(path.join(positiveProfiles, 'web-ssr.json'));

@@ -84,6 +84,7 @@ current validator emits `EXPR_NODE_INVALID`. Full table: [expressions-v1.md](exp
 | `UI_COMPONENT_UNRESOLVED` | error | `componentRef` does not resolve. |
 | `UI_COMPONENT_INVALID` | error | Resolved component document fails validation. |
 | `UI_SLOT_MISSING` | error | Required slot has no content and no fallback. |
+| `UI_SLOT_REPEAT_FORBIDDEN` | error | `repeat` present on a `slot` outlet node (slot outlets cannot repeat; rejected structurally by schema; `visible` remains allowed). |
 | `UI_LIMIT_EXCEEDED` | error | Document size, depth, children or repeat item limit exceeded ([language-v1.md](language-v1.md) §10). |
 | `UI_RAWHTML_INVALID` | error | `rawHtml` sanitizer rejected content or props/inputs invalid. |
 | `UI_A11Y_LABEL_MISSING` | error | Interactive node lacks an accessible name. |

@@ -233,11 +233,16 @@ A conforming runner (TS reference, Dart, Go SSR subset) MUST:
 4. Supply deterministic host inputs: fixed injected clock and locale (e.g.
    `2026-01-01T00:00:00.000Z` and `en`); cases that depend on time/locale pass explicit
    arguments. Runners MUST NOT read the machine clock, locale or timezone. The injected clock
-   option MUST be a full ISO-8601 instant string containing a date, a time with seconds, and a
-   `Z` or `±HH:MM`/`±HHMM` offset (for example `2026-01-01T00:00:00Z`); date-only strings such as
-   `2026-01-01`, local datetimes without offset, and invalid calendar/clock components are fatal
-   options errors. A runner validates case-level/scope `permissions` snapshots and suite-specific
-   `expect.kind` structurally per §3.1/§3.2 before executing any case.
+   option MUST be a full ISO-8601 instant string matching
+   `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:?\d{2})$`: 4-digit year, valid
+   calendar month/day (Gregorian leap rules), hour 00-23, minute 00-59, second 00-59, optional
+   fractional seconds of 1-9 digits, and a mandatory offset written as uppercase `Z` or
+   `±HH:MM`/`±HHMM` with offset hours 00-23 and minutes 00-59 (for example
+   `2026-01-01T00:00:00Z`, `2020-05-06T07:08:09.123Z`, `2026-01-01T00:00:00+07:00`); the string
+   must also parse to a finite instant. Date-only strings such as `2026-01-01`, local datetimes
+   without offset, invalid calendar/clock components, and malformed/out-of-range offsets are
+   fatal options errors. A runner validates case-level/scope `permissions` snapshots and
+   suite-specific `expect.kind` structurally per §3.1/§3.2 before executing any case.
 5. Normalize outcomes to `{ kind, value/code/reason/plan, ... }` and compare per §3.2.
 6. Report failures with: fixture path, suite, case id, expected vs actual outcome (code/kind and
    path for errors). Exit non-zero when any case fails or any fixture is invalid; exit zero only

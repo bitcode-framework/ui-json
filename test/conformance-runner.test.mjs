@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 205 expression cases and 1 skipped profile case', () => {
+test('runner passes the real manifest: 214 expression cases and 1 skipped profile case', () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = runConformance({ manifest, fixtures });
 
@@ -64,8 +64,8 @@ test('runner passes the real manifest: 205 expression cases and 1 skipped profil
   assert.equal(expressions.suite, 'expressions');
   assert.equal(expressions.status, 'implemented');
   assert.equal(expressions.fixtures.length, 13);
-  assert.equal(expressions.cases, 205);
-  assert.equal(expressions.passed, 205);
+  assert.equal(expressions.cases, 214);
+  assert.equal(expressions.passed, 214);
   assert.equal(expressions.failed, 0);
   assert.deepEqual(expressions.skippedCases, []);
 
@@ -80,8 +80,8 @@ test('runner passes the real manifest: 205 expression cases and 1 skipped profil
   assert.equal(typeof profiles.skippedCases[0].reason, 'string');
   assert.match(profiles.skippedCases[0].reason, /not implemented/);
 
-  assert.equal(report.totalCases, 206);
-  assert.equal(report.totalPassed, 205);
+  assert.equal(report.totalCases, 215);
+  assert.equal(report.totalPassed, 214);
   assert.equal(report.totalFailed, 0);
   assert.equal(report.totalSkipped, 1);
 });
@@ -98,7 +98,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   const onlyExpressions = runConformance({ manifest, fixtures }, { suites: ['expressions'] });
   assert.equal(onlyExpressions.ok, true);
   assert.deepEqual(onlyExpressions.suites.map((suite) => suite.suite), ['expressions']);
-  assert.equal(onlyExpressions.totalPassed, 205);
+  assert.equal(onlyExpressions.totalPassed, 214);
 
   const unsupported = runConformance({ manifest, fixtures }, { implementedSuites: ['profiles'] });
   assert.equal(unsupported.ok, false);
@@ -111,7 +111,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   const nothingImplemented = runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 206);
+  assert.equal(nothingImplemented.totalSkipped, 215);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = runConformance({ manifest, fixtures }, { suites: ['bogus'] });
@@ -459,10 +459,16 @@ test('clock must be a full ISO-8601 instant with time and Z/offset', () => {
     '2026-01-01T00:00:00',
     '2026-01-01 00:00:00Z',
     '2026-02-30T00:00:00Z',
+    '2025-02-29T00:00:00Z',
     '2026-13-01T00:00:00Z',
     '2026-01-01T25:00:00Z',
     '2026-01-01T00:00:61Z',
+    '2026-01-01T00:00:60Z',
     '2026-01-01T00:00:00+25:00',
+    '2026-01-01T00:00:00+24:00',
+    '2026-01-01T00:00:00+07:60',
+    '2026-01-01T00:00:00.1234567890Z',
+    '2026-01-01T00:00:00z',
     'not-a-date',
     '',
   ]) {
@@ -478,8 +484,11 @@ test('clock must be a full ISO-8601 instant with time and Z/offset', () => {
     '2026-01-01T00:00:00Z',
     '2026-01-01T00:00:00.123Z',
     '2026-01-01T00:00:00.123456Z',
+    '2026-01-01T00:00:00.123456789Z',
+    '2024-02-29T00:00:00Z',
     '2026-01-01T00:00:00+07:00',
     '2026-01-01T00:00:00-0530',
+    '2026-01-01T00:00:00+23:59',
   ]) {
     const report = runConformance({ manifest, fixtures }, { clock });
     assert.equal(report.ok, true, `${clock}: ${JSON.stringify({ fatal: report.fatal, failures: report.failures })}`);

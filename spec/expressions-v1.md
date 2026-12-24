@@ -359,13 +359,20 @@ remains `0`.
   numerically ascending and other arrays by UTF-16 code units, and all sorts are stable. Lambda
   evaluation shares the outer step budget and propagates errors unchanged.
 - Date/format pattern tokens (clarification, non-breaking): `date.format` and `format.date` accept
-  the tokens `yyyy` (4-digit zero-padded year), `yy` (last two digits of that 4-digit year), `MM`/`M`,
-  `dd`/`d`, `HH`/`H`, `mm`/`m`, `ss`/`s`, `SSS` (milliseconds), and localized `MMMM`/`MMM`/`EEEE`/
-  `EEE`; other characters pass through literally. Year padding is pinned as `padStart(4, '0')`
-  (ISO-8601 style): year 1 formats as `yyyy` → `0001`, `yy` → `01`. There is no single-`y` token
+  the tokens `yyyy` (zero-padded year), `yy` (absolute year modulo 100, two digits, zero-padded),
+  `MM`/`M`, `dd`/`d`, `HH`/`H`, `mm`/`m`, `ss`/`s`, `SSS` (milliseconds), and localized
+  `MMMM`/`MMM`/`EEEE`/`EEE`; other characters pass through literally. Year formatting follows the
+  year field of `date.toISO` (ISO-8601): years `0000`-`9999` format as exactly 4 zero-padded
+  digits (year 1 -> `yyyy` `0001`, `yy` `01`; year 0 -> `yyyy` `0000`, `yy` `00`); years outside
+  `0000`-`9999` (reachable through timezone-offset arithmetic, e.g. `0000-01-01T00:30:00+02:00`
+  in UTC is year -1) use the ISO-8601 expanded form, a sign `+`/`-` followed by 6 zero-padded
+  digits (`-000001`, `+010000`), identical to `date.toISO`; `yy` is `abs(year) mod 100`
+  zero-padded to 2 digits (`-000001` -> `01`, `+010000` -> `00`). There is no single-`y` token
   (a lone `y` is emitted literally). This is an **intentional, pinned drift** from the legacy
   `@bitcode/ui` formatter, whose `yyyy`/`yy` emit the platform `Intl` year string without 4-digit
-  padding (`1`/`1` for year 1); the legacy 122 fixtures never exercise years below 1000.
+  padding (`1`/`1` for year 1) and whose era-less `Intl` year misrenders astronomical year 0 as
+  `1` (`0001`/`01`); the legacy 122 fixtures never exercise years below 1000 or non-positive
+  years.
 - Platform/host functions are not callable from documents (§1 `call`).
 - Inline computed and external pure exports are called through the same `call` node; their
   parameter count is checked (`LOGIC_ARITY_MISMATCH`).

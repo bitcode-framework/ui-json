@@ -153,6 +153,7 @@ interface ZonedParts {
 function zonedParts(date: Date, tz: string): ZonedParts {
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
+    era: 'short',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -169,8 +170,11 @@ function zonedParts(date: Date, tz: string): ZonedParts {
     minute: 0,
     second: 0,
   };
+  let beforeCommonEra = false;
   for (const part of formatter.formatToParts(date)) {
-    if (
+    if (part.type === 'era') {
+      beforeCommonEra = part.value.startsWith('B');
+    } else if (
       part.type === 'year' ||
       part.type === 'month' ||
       part.type === 'day' ||
@@ -181,7 +185,14 @@ function zonedParts(date: Date, tz: string): ZonedParts {
       out[part.type] = Number(part.value);
     }
   }
+  if (beforeCommonEra) out.year = 1 - out.year;
   return out;
+}
+
+function formatYear(year: number): string {
+  if (year >= 0 && year <= 9999) return padNumber(year, 4);
+  const sign = year < 0 ? '-' : '+';
+  return `${sign}${String(Math.abs(year)).padStart(6, '0')}`;
 }
 
 function zonedOffsetMs(date: Date, tz: string): number {
@@ -270,7 +281,7 @@ function formatPattern(
       argError(fn, `invalid locale '${locale}'`);
     }
   }
-  const yearText = padNumber(parts.year, 4);
+  const yearText = formatYear(parts.year);
   const tokens: Record<string, string> = {
     MMMM: monthLong,
     MMM: monthShort,
@@ -278,7 +289,7 @@ function formatPattern(
     EEE: weekdayShort,
     SSS: padNumber(date.getUTCMilliseconds(), 3),
     yyyy: yearText,
-    yy: yearText.slice(-2),
+    yy: padNumber(Math.abs(parts.year) % 100, 2),
     MM: padNumber(parts.month, 2),
     M: String(parts.month),
     dd: padNumber(parts.day, 2),

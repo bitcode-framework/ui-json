@@ -87,8 +87,8 @@ drift test.
 Canonical manifest and fixtures live in [`conformance/README.md`](conformance/README.md):
 the 9 legacy expression fixtures (122 cases, migrated byte-identically, 9/9 sha256 parity),
 `expressions/sample.json`, new v1 fixtures `core-edge.json` (45), `core-lambda.json` (31) and
-`core-format.json` (4), and `profiles/sample.json`. The manifest registers 13 expression fixtures
-(205 cases).
+`core-format.json` (13), and `profiles/sample.json`. The manifest registers 13 expression fixtures
+(214 cases).
 
 Examples: [`examples/README.md`](examples/README.md) — positive documents/artifacts and negative
 examples (schema-level and semantic-level; the semantic checker is test-only and explicitly not a
@@ -100,7 +100,7 @@ runtime validator).
 npm ci                    # install pinned devDependency (ajv 8.20.0, exact) from package-lock.json
 npm run validate:schema   # compile 5 schemas (draft 2020-12), validate positives, reject negatives
 npm test                  # node --test: schema, conformance, drift, semantics, operators, permissions, render-plan, expressions, runner, legacy fixtures, hygiene
-npm run conformance       # reference runner: 205 expressions cases pass; profiles skipped explicitly
+npm run conformance       # reference runner: 214 expressions cases pass; profiles skipped explicitly
 ```
 
 Node `>=22.18` is required (tests and the reference core are imported as TypeScript via Node's

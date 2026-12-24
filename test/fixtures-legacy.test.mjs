@@ -112,7 +112,7 @@ test('new core fixtures are v1, schema-valid, and contain no legacy-only sentine
   const schema = readJson(path.join(root, 'schema', 'v1', 'conformance.schema.json'));
   const validate = ajv.compile(schema);
 
-  const expectedCounts = { 'core-edge.json': 45, 'core-lambda.json': 31, 'core-format.json': 4 };
+  const expectedCounts = { 'core-edge.json': 45, 'core-lambda.json': 31, 'core-format.json': 13 };
   for (const [name, count] of Object.entries(expectedCounts)) {
     const file = path.join(expressionsDir, name);
     const fixture = readJson(file);
@@ -139,7 +139,7 @@ test('core-edge keeps the negative host-global path case (window.location -> EXP
   assert.equal(caseItem.expect.code, 'EXPR_PATH_MALFORMED');
 });
 
-test('total expression conformance case count is 122 legacy + 3 sample + 45 core-edge + 31 core-lambda + 4 core-format', () => {
+test('total expression conformance case count is 122 legacy + 3 sample + 45 core-edge + 31 core-lambda + 13 core-format', () => {
   let total = 0;
   for (const name of [
     ...Object.keys(LEGACY_FIXTURES),
@@ -150,7 +150,7 @@ test('total expression conformance case count is 122 legacy + 3 sample + 45 core
   ]) {
     total += readJson(path.join(expressionsDir, name)).cases.length;
   }
-  assert.equal(total, 205);
+  assert.equal(total, 214);
 });
 
 test('.gitattributes accepts CRLF line endings in legacy expression fixtures for whitespace checks', () => {

@@ -226,6 +226,56 @@ test('date/format year tokens are 4-digit zero-padded (pinned drift from the leg
   assert.equal(evalCall('date.format', lit('2026-01-02T03:04:05Z'), lit('yy'), lit('UTC')), '26');
 });
 
+test('date/format year 0000 is not shifted by the Intl era-less year', () => {
+  const yearZero = '0000-01-02T00:00:00Z';
+  assert.equal(evalCall('date.parse', lit(yearZero)), '0000-01-02T00:00:00.000Z');
+  assert.equal(evalCall('date.toISO', lit(yearZero), lit('UTC')), '0000-01-02T00:00:00.000Z');
+  assert.equal(
+    evaluateExpression(call('date.format', lit(yearZero), lit('yyyy-MM-dd'), lit('UTC'), lit('en')), {}, host),
+    '0000-01-02',
+  );
+  assert.equal(
+    evaluateExpression(call('date.format', lit(yearZero), lit('yy-MM-dd'), lit('UTC'), lit('en')), {}, host),
+    '00-01-02',
+  );
+  assert.equal(
+    evaluateExpression(call('format.date', lit(yearZero), lit('yyyy/MM/dd yy'), lit('UTC'), lit('en')), {}, host),
+    '0000/01/02 00',
+  );
+  assert.equal(
+    evaluateExpression(call('date.format', lit(yearZero), lit('EEEE, MMMM d yyyy'), lit('UTC'), lit('en')), {}, host),
+    'Sunday, January 2 0000',
+  );
+});
+
+test('date/format year regressions 0001/0099/0999/1000/2026 and offset year boundaries', () => {
+  for (const [iso, expected] of [
+    ['0001-01-02T00:00:00Z', '0001-01-02 01'],
+    ['0099-01-02T00:00:00Z', '0099-01-02 99'],
+    ['0999-01-02T00:00:00Z', '0999-01-02 99'],
+    ['1000-01-02T00:00:00Z', '1000-01-02 00'],
+    ['2026-01-02T03:04:05Z', '2026-01-02 26'],
+  ]) {
+    assert.equal(
+      evaluateExpression(call('date.format', lit(iso), lit('yyyy-MM-dd yy'), lit('UTC'), lit('en')), {}, host),
+      expected,
+      iso,
+    );
+  }
+  const negative = '0000-01-01T00:30:00+02:00';
+  assert.equal(evalCall('date.toISO', lit(negative), lit('UTC')), '-000001-12-31T22:30:00.000Z');
+  assert.equal(
+    evaluateExpression(call('date.format', lit(negative), lit('yyyy-MM-dd HH:mm yy'), lit('UTC'), lit('en')), {}, host),
+    '-000001-12-31 22:30 01',
+  );
+  const expanded = '9999-12-31T23:30:00-02:00';
+  assert.equal(evalCall('date.toISO', lit(expanded), lit('UTC')), '+010000-01-01T01:30:00.000Z');
+  assert.equal(
+    evaluateExpression(call('date.format', lit(expanded), lit('yyyy-MM-dd HH:mm yy'), lit('UTC'), lit('en')), {}, host),
+    '+010000-01-01 01:30 00',
+  );
+});
+
 test('format builtins are locale-explicit or host-locale defaulted', () => {
   assert.equal(evalCall('format.number', lit(1234.56), lit(2)), '1,234.56');
   assert.equal(evalCall('format.number', lit(1234.56), lit(2), lit('de-DE')), '1.234,56');

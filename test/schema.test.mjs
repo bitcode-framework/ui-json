@@ -252,3 +252,52 @@ test('profile schema rejects rawHtml in blocks and handler/ref actions when laye
   assert.equal(validate('profile', manifest({ layerH: false, actions: ['ref'] })), false);
   assert.equal(validate('profile', manifest({ layerH: true, actions: ['handler', 'ref'] })), true);
 });
+
+test('path grammar schema probes match the evaluator roots/indices/forbidden segments (O4)', () => {
+  const docWithPath = (pathValue) => ({
+    name: 'path-probe',
+    blocks: [{ blockId: 'ui.text', visible: { kind: 'path', path: pathValue } }],
+  });
+  for (const okPath of [
+    'values.x',
+    'data.items[0].name',
+    'data.items[007].name',
+    '$parent[$index].name',
+    '$root.values.a',
+    'args.$label',
+    'permissions.facts.canApprove',
+    'services.currency',
+  ]) {
+    assert.equal(validate('ui-json', docWithPath(okPath)), true, `${okPath} should be valid`);
+  }
+  for (const badPath of [
+    '$index',
+    'values.',
+    'values[-1]',
+    'values[1.5]',
+    'values["x"]',
+    'values.__proto__',
+    'values.a.constructor',
+    'values.a.prototype',
+    'values..a',
+    ' values.x',
+    'window.x',
+  ]) {
+    assert.equal(validate('ui-json', docWithPath(badPath)), false, `${badPath} should be rejected`);
+  }
+});
+
+test('legacy PortableExpressionEnvelope is not a v1 expression (m6) and logic modules reject id (O2)', () => {
+  const envelopeDoc = {
+    name: 'envelope-probe',
+    blocks: [{ blockId: 'ui.text', visible: { schemaVersion: 1, expr: { kind: 'literal', value: 1 } } }],
+  };
+  assert.equal(validate('ui-json', envelopeDoc), false);
+
+  const logicMod = readJson(path.join(root, 'examples', 'positive', 'logic', 'order-rules.json'));
+  assert.equal(validate('logic', logicMod), true);
+  assert.equal(validate('logic', { ...logicMod, id: 'order-rules' }), false);
+
+  const moduleWith = (kind, body) => ({ version: '1.0.0', exports: { x: { kind, params: [], body } } });
+  assert.equal(validate('logic', moduleWith('handler', [{ kind: 'for', body: [] }])), false);
+});

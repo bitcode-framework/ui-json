@@ -88,6 +88,12 @@ All keys are optional; `permissions` carries the JSON form of the permission sna
 facts object, optional `superuser` boolean) as defined in
 [expressions-v1.md](expressions-v1.md) §4.1. Legacy fixtures place the same snapshot either in
 `scope.permissions` or at case level `permissions` (case-level wins for permission cases).
+When present in a fixture, a `permissions` value (case-level or `scope.permissions`) MUST be a
+JSON object containing only `allowedValueFields`/`allowedDataKeys`/`allowedServices` (arrays of
+strings), `facts` (object of booleans), and/or `superuser` (boolean); a non-object value (including
+`null`, arrays, strings, numbers) or malformed field is invalid fixture content reported as a
+fatal validation error. Omit the key to represent an absent snapshot in fixtures (the evaluator
+API still accepts a `null` snapshot per §4.2).
 Permission authorization follows [expressions-v1.md](expressions-v1.md) §4.2 exactly: only
 `values`/`data`/`services` are gated; `meta`/`permissions`/`args`/sigils are ungated; absent/null
 snapshot or `superuser: true` bypasses; bare namespace roots and non-property first accessors are
@@ -116,6 +122,21 @@ are rejected by schema.
 Runners MUST compare expected `value`/`plan` structurally (deep equality with exact number
 types: integers stay integers; no loose coercion) and MUST fail the case when the actual outcome
 has a different `kind`, a different `code`/`reason`, or an unexpected error.
+
+`expect.kind` is also constrained per suite; a well-formed kind that does not belong to the case's
+suite is invalid fixture content (fatal validation error, not a case failure):
+
+| Suite | Allowed `expect.kind` |
+|---|---|
+| `expressions` | `value`, `error`, `denied` (legacy golden cases use `denied`) |
+| `logic` | `value`, `error`, `denied` |
+| `document` | `valid`, `diagnostic` |
+| `render-plan` | `plan`, `diagnostic` |
+| `profiles` | `valid`, `diagnostic` |
+| `actions` (reserved) | not constrained until its contract/fixtures land |
+
+The wrapper schema (`conformance.schema.json`) still describes the generic discriminated object
+(WP-UJ-01 surface unchanged); runners and structural fixture validators MUST enforce the table.
 
 ### 3.3 Candidate ASTs are opaque
 
@@ -183,6 +204,13 @@ accepted by `$defs.expression`, and conformance v1 expression cases carry the ba
 envelope, it unwraps it (`schemaVersion` must equal `1`, then take `expr`) and stores the bare
 AST; the envelope is never written into v1 documents, conformance fixtures or RenderPlans.
 
+Legacy `__IGNORE__` sentinel: the legacy `dates.json` case `date-now-utc` uses
+`expect.kind = "value"` with value `"__IGNORE__"` because the legacy fixture predates the injected
+clock. It is a **legacy-only** sentinel: a runner MUST accept it only in a legacy fixture (a fixture
+that omits `specVersion`) and assert that the actual value is an ISO-8601 UTC instant matching
+`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`. `"__IGNORE__"` is forbidden in v1 fixtures (any
+fixture declaring `specVersion`) and a runner MUST reject such a fixture as invalid.
+
 Schema compatibility verification: the wrapper schema accepts the 9 legacy files' exact shape
 (`name`/`description`/`category`/`cases`, case keys `id`/`description`/`notes`/`expr`/`scope`/
 `permissions`/`expect`, scope keys `values`/`meta`/`data`/`services`/`args`/`permissions`, expect
@@ -204,7 +232,17 @@ A conforming runner (TS reference, Dart, Go SSR subset) MUST:
 3. Execute each case independently, with no shared mutable state between cases.
 4. Supply deterministic host inputs: fixed injected clock and locale (e.g.
    `2026-01-01T00:00:00.000Z` and `en`); cases that depend on time/locale pass explicit
-   arguments. Runners MUST NOT read the machine clock, locale or timezone.
+   arguments. Runners MUST NOT read the machine clock, locale or timezone. The injected clock
+   option MUST be a full ISO-8601 instant string matching
+   `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:?\d{2})$`: 4-digit year, valid
+   calendar month/day (Gregorian leap rules), hour 00-23, minute 00-59, second 00-59, optional
+   fractional seconds of 1-9 digits, and a mandatory offset written as uppercase `Z` or
+   `±HH:MM`/`±HHMM` with offset hours 00-23 and minutes 00-59 (for example
+   `2026-01-01T00:00:00Z`, `2020-05-06T07:08:09.123Z`, `2026-01-01T00:00:00+07:00`); the string
+   must also parse to a finite instant. Date-only strings such as `2026-01-01`, local datetimes
+   without offset, invalid calendar/clock components, and malformed/out-of-range offsets are
+   fatal options errors. A runner validates case-level/scope `permissions` snapshots and
+   suite-specific `expect.kind` structurally per §3.1/§3.2 before executing any case.
 5. Normalize outcomes to `{ kind, value/code/reason/plan, ... }` and compare per §3.2.
 6. Report failures with: fixture path, suite, case id, expected vs actual outcome (code/kind and
    path for errors). Exit non-zero when any case fails or any fixture is invalid; exit zero only
@@ -242,4 +280,10 @@ Go SSR subset: `expressions`, `document`, `render-plan` (SSR subset of plans: `e
   legacy permission cases plus the facts-only/mixed/bare-root/superuser fixture.
 - `test/operators.test.mjs` locks the 25 canonical operator names/arities in the spec table
   against the canonical explicit list.
-- The 122 legal golden cases are **not** copied in WP-UJ-01 (WP-UJ-02 owns the migration).
+- The 122 legal golden cases were migrated byte-identically into `conformance/expressions/` in
+  WP-UJ-02 (9 files, 122 cases, 9/9 sha256 parity) and are registered in `conformance/manifest.json`.
+- `scripts/run-conformance.mjs` (WP-UJ-02) loads the manifest and fixtures, validates wrappers with
+  Ajv, executes the `expressions` suite through the TypeScript reference core, reports
+  unimplemented suites (such as `profiles`) explicitly as skipped, and exits non-zero on any fatal
+  or failing case. `test/fixtures-legacy.test.mjs` locks legacy sha256 parity and case counts;
+  `test/conformance-runner.test.mjs` locks runner contract behavior.

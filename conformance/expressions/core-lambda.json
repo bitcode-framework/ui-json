@@ -1,0 +1,1989 @@
+{
+  "specVersion": "v1",
+  "name": "core-lambda",
+  "description": "Higher-order builtin lambda convention (args.fn AST values), lambda frame bindings and strictness rules (v1).",
+  "suite": "expressions",
+  "category": "function",
+  "cases": [
+    {
+      "id": "core-lambda-map-double",
+      "description": "map evaluates the lambda AST per element with $self bound",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2,
+            3
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "mul",
+            "args": [
+              {
+                "kind": "path",
+                "path": "$self"
+              },
+              {
+                "kind": "literal",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          2,
+          4,
+          6
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-map-index",
+      "description": "$index is the current element index, usable as a bracket index",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2,
+            3
+          ],
+          "labels": [
+            "x",
+            "y",
+            "z"
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "path",
+            "path": "data.labels[$index]"
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          "x",
+          "y",
+          "z"
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-map-args-array",
+      "description": "args.array exposes the array being processed",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2,
+            3
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "call",
+            "fn": "array.length",
+            "args": [
+              {
+                "kind": "path",
+                "path": "args.array"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          3,
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-filter-even",
+      "description": "filter keeps elements whose predicate returns true (strict boolean)",
+      "expr": {
+        "kind": "call",
+        "fn": "array.filter",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "eq",
+            "args": [
+              {
+                "kind": "call",
+                "fn": "math.mod",
+                "args": [
+                  {
+                    "kind": "path",
+                    "path": "$self"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "kind": "literal",
+                "value": 0
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          2,
+          4
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-filter-nonboolean",
+      "description": "filter predicate must return a boolean strictly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.filter",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "literal",
+            "value": 1
+          }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-find-first",
+      "description": "find returns the first matching element",
+      "expr": {
+        "kind": "call",
+        "fn": "array.find",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "gt",
+            "args": [
+              {
+                "kind": "path",
+                "path": "$self"
+              },
+              {
+                "kind": "literal",
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": 3
+      }
+    },
+    {
+      "id": "core-lambda-find-none",
+      "description": "find returns null when no element matches",
+      "expr": {
+        "kind": "call",
+        "fn": "array.find",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "gt",
+            "args": [
+              {
+                "kind": "path",
+                "path": "$self"
+              },
+              {
+                "kind": "literal",
+                "value": 9
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": null
+      }
+    },
+    {
+      "id": "core-lambda-reduce-sum",
+      "description": "reduce folds left to right with args.acc bound to the accumulator",
+      "expr": {
+        "kind": "call",
+        "fn": "array.reduce",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          },
+          {
+            "kind": "literal",
+            "value": 10
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2,
+            3
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "add",
+            "args": [
+              {
+                "kind": "path",
+                "path": "args.acc"
+              },
+              {
+                "kind": "path",
+                "path": "$self"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": 16
+      }
+    },
+    {
+      "id": "core-lambda-reduce-order",
+      "description": "reduce is left-to-right",
+      "expr": {
+        "kind": "call",
+        "fn": "array.reduce",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.items"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          },
+          {
+            "kind": "literal",
+            "value": ">"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "items": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "concat",
+            "args": [
+              {
+                "kind": "path",
+                "path": "args.acc"
+              },
+              {
+                "kind": "path",
+                "path": "$self"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": ">abc"
+      }
+    },
+    {
+      "id": "core-lambda-sort-default-numbers",
+      "description": "sort without a lambda orders all-number arrays numerically ascending",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            3,
+            1,
+            2
+          ]
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-sort-default-strings",
+      "description": "sort without a lambda orders non-number arrays by UTF-16 code units",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.items"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "items": [
+            "b",
+            "a",
+            "B",
+            "c"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          "B",
+          "a",
+          "b",
+          "c"
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-sort-comparator-desc",
+      "description": "sort comparator gets $self=a, args.other=b and returns a finite number",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            3,
+            2
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "sub",
+            "args": [
+              {
+                "kind": "path",
+                "path": "args.other"
+              },
+              {
+                "kind": "path",
+                "path": "$self"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          3,
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-sort-comparator-stable",
+      "description": "sort with a comparator is stable for equal keys",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.items"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "items": [
+            {
+              "k": 1,
+              "tag": "a"
+            },
+            {
+              "k": 2,
+              "tag": "b"
+            },
+            {
+              "k": 1,
+              "tag": "c"
+            }
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "sub",
+            "args": [
+              {
+                "kind": "path",
+                "path": "$self.k"
+              },
+              {
+                "kind": "path",
+                "path": "args.other.k"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          {
+            "k": 1,
+            "tag": "a"
+          },
+          {
+            "k": 1,
+            "tag": "c"
+          },
+          {
+            "k": 2,
+            "tag": "b"
+          }
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-sort-bad-comparator",
+      "description": "sort comparator must return a finite number",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "literal",
+            "value": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-invalid-ast",
+      "description": "the lambda argument must be a valid expression AST",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "path",
+            "path": "values..bad"
+          }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-non-ast",
+      "description": "a non-AST lambda value is EXPR_CALL_ARG_TYPE",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1
+          ]
+        },
+        "args": {
+          "fn": 42
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-empty-array",
+      "description": "map over an empty array returns an empty array",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": []
+        },
+        "args": {
+          "fn": {
+            "kind": "path",
+            "path": "$self"
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": []
+      }
+    },
+    {
+      "id": "core-lambda-nested-parent",
+      "description": "nested lambda frames bind $parent to the outer $self and copy outer args",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.groups"
+          },
+          {
+            "kind": "path",
+            "path": "args.outer"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "groups": [
+            {
+              "factor": 2,
+              "vals": [
+                1,
+                2
+              ]
+            },
+            {
+              "factor": 3,
+              "vals": [
+                3
+              ]
+            }
+          ]
+        },
+        "args": {
+          "outer": {
+            "kind": "call",
+            "fn": "array.map",
+            "args": [
+              {
+                "kind": "path",
+                "path": "$self.vals"
+              },
+              {
+                "kind": "path",
+                "path": "args.inner"
+              }
+            ]
+          },
+          "inner": {
+            "kind": "op",
+            "op": "mul",
+            "args": [
+              {
+                "kind": "path",
+                "path": "$parent.factor"
+              },
+              {
+                "kind": "path",
+                "path": "$self"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          [
+            2,
+            4
+          ],
+          [
+            9
+          ]
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-error-propagates",
+      "description": "runtime errors inside the lambda propagate unchanged",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "path",
+            "path": "$self.missing"
+          }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MISSING",
+        "pathPattern": "\\$self\\.missing"
+      }
+    },
+    {
+      "id": "core-lambda-args-inherited",
+      "description": "outer args entries are shallow-copied into the lambda frame",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.nums"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "nums": [
+            1,
+            2
+          ]
+        },
+        "args": {
+          "tag": "x",
+          "fn": {
+            "kind": "path",
+            "path": "args.tag"
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [
+          "x",
+          "x"
+        ]
+      }
+    },
+    {
+      "id": "core-lambda-step-budget",
+      "description": "lambda evaluation shares the 10,000-step budget with the outer expression",
+      "expr": {
+        "kind": "call",
+        "fn": "array.filter",
+        "args": [
+          {
+            "kind": "path",
+            "path": "data.items"
+          },
+          {
+            "kind": "path",
+            "path": "args.fn"
+          }
+        ]
+      },
+      "scope": {
+        "data": {
+          "items": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "args": {
+          "fn": {
+            "kind": "op",
+            "op": "and",
+            "args": [
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              },
+              {
+                "kind": "literal",
+                "value": true
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_STEP_BUDGET_EXCEEDED"
+      }
+    },
+    {
+      "id": "core-lambda-map-empty-invalid",
+      "description": "map over an empty array still validates the lambda eagerly at the call boundary",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": { "fn": 42 }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-filter-empty-invalid-ast",
+      "description": "filter over an empty array rejects a malformed lambda AST eagerly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.filter",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "path", "path": "values..bad" }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-find-empty-invalid-fn",
+      "description": "find over an empty array rejects a lambda calling an unknown builtin eagerly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.find",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "call", "fn": "math.nope", "args": [] }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-reduce-empty-invalid",
+      "description": "reduce over an empty array still validates the lambda before returning the initial accumulator",
+      "expr": {
+        "kind": "call",
+        "fn": "array.reduce",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" },
+          { "kind": "literal", "value": 7 }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": { "fn": 42 }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-sort-one-invalid",
+      "description": "sort with a single element still validates the comparator eagerly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [5] },
+        "args": { "fn": 42 }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-sort-empty-invalid",
+      "description": "sort with zero elements still validates the comparator eagerly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": { "fn": 42 }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-filter-empty-valid",
+      "description": "filter over an empty array with a valid lambda returns []",
+      "expr": {
+        "kind": "call",
+        "fn": "array.filter",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "op", "op": "gt", "args": [{ "kind": "path", "path": "$self" }, { "kind": "literal", "value": 0 }] }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": []
+      }
+    },
+    {
+      "id": "core-lambda-find-empty-valid",
+      "description": "find over an empty array with a valid predicate returns null",
+      "expr": {
+        "kind": "call",
+        "fn": "array.find",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "op", "op": "gt", "args": [{ "kind": "path", "path": "$self" }, { "kind": "literal", "value": 0 }] }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": null
+      }
+    },
+    {
+      "id": "core-lambda-reduce-empty-valid",
+      "description": "reduce over an empty array with a valid lambda returns the initial accumulator",
+      "expr": {
+        "kind": "call",
+        "fn": "array.reduce",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" },
+          { "kind": "literal", "value": 7 }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "op", "op": "add", "args": [{ "kind": "path", "path": "args.acc" }, { "kind": "path", "path": "$self" }] }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": 7
+      }
+    },
+    {
+      "id": "core-lambda-sort-one-valid",
+      "description": "sort with a single element and a valid comparator returns the element",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [5] },
+        "args": {
+          "fn": { "kind": "op", "op": "sub", "args": [{ "kind": "path", "path": "$self" }, { "kind": "path", "path": "args.other" }] }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [5]
+      }
+    }
+  ]
+}

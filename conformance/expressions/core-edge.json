@@ -1,0 +1,1544 @@
+{
+  "specVersion": "v1",
+  "name": "core-edge",
+  "description": "Reference-core edge cases: operator/call validation paths, short-circuiting, budgets, path grammar, permission rules (v1).",
+  "suite": "expressions",
+  "category": "error",
+  "cases": [
+    {
+      "id": "core-op-unknown",
+      "description": "unknown operator reports EXPR_OP_ARITY with canonical op node path",
+      "expr": {
+        "kind": "op",
+        "op": "xor",
+        "args": [
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": false
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_ARITY",
+        "pathPattern": "^op$"
+      }
+    },
+    {
+      "id": "core-op-arity-eq-one",
+      "description": "eq with one argument is EXPR_OP_ARITY",
+      "expr": {
+        "kind": "op",
+        "op": "eq",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_ARITY",
+        "pathPattern": "^op$"
+      }
+    },
+    {
+      "id": "core-op-arity-eq-three",
+      "description": "eq with three arguments is EXPR_OP_ARITY",
+      "expr": {
+        "kind": "op",
+        "op": "eq",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": 1
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_ARITY",
+        "pathPattern": "^op$"
+      }
+    },
+    {
+      "id": "core-op-args-not-array",
+      "description": "op.args that is not an array is EXPR_NODE_INVALID",
+      "expr": {
+        "kind": "op",
+        "op": "eq",
+        "args": "nope"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_NODE_INVALID",
+        "pathPattern": "^op\\.args$"
+      }
+    },
+    {
+      "id": "core-literal-missing-value",
+      "description": "literal without value is EXPR_LITERAL_INVALID",
+      "expr": {
+        "kind": "literal"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_LITERAL_INVALID",
+        "pathPattern": "^literal\\.value$"
+      }
+    },
+    {
+      "id": "core-literal-unknown-field",
+      "description": "unknown field on a literal node is EXPR_NODE_INVALID with the field path",
+      "expr": {
+        "kind": "literal",
+        "value": 1,
+        "extra": true
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_NODE_INVALID",
+        "pathPattern": "^literal\\.extra$"
+      }
+    },
+    {
+      "id": "core-call-malformed-fn",
+      "description": "call.fn that violates the fn grammar is EXPR_NODE_INVALID",
+      "expr": {
+        "kind": "call",
+        "fn": "1bad",
+        "args": []
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_NODE_INVALID",
+        "pathPattern": "^call\\.fn$"
+      }
+    },
+    {
+      "id": "core-call-missing-fn",
+      "description": "call without fn is EXPR_NODE_INVALID",
+      "expr": {
+        "kind": "call",
+        "args": []
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_NODE_INVALID",
+        "pathPattern": "^call\\.fn$"
+      }
+    },
+    {
+      "id": "core-call-unknown-fn",
+      "description": "unknown builtin namespace function is EXPR_CALL_UNKNOWN_FN",
+      "expr": {
+        "kind": "call",
+        "fn": "math.abz",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_UNKNOWN_FN",
+        "pathPattern": "^call\\.fn$"
+      }
+    },
+    {
+      "id": "core-call-args-not-array",
+      "description": "call.args that is not an array is EXPR_NODE_INVALID",
+      "expr": {
+        "kind": "call",
+        "fn": "math.abs",
+        "args": 4
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_NODE_INVALID",
+        "pathPattern": "^call\\.args$"
+      }
+    },
+    {
+      "id": "core-envelope-rejected",
+      "description": "legacy PortableExpressionEnvelope is not a v1 expression node",
+      "expr": {
+        "schemaVersion": 1,
+        "expr": {
+          "kind": "literal",
+          "value": 1
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_NODE_INVALID"
+      }
+    },
+    {
+      "id": "core-depth-exceeded",
+      "description": "AST nesting deeper than 64 is EXPR_DEPTH_EXCEEDED",
+      "expr": {
+        "kind": "op",
+        "op": "not",
+        "args": [
+          {
+            "kind": "op",
+            "op": "not",
+            "args": [
+              {
+                "kind": "op",
+                "op": "not",
+                "args": [
+                  {
+                    "kind": "op",
+                    "op": "not",
+                    "args": [
+                      {
+                        "kind": "op",
+                        "op": "not",
+                        "args": [
+                          {
+                            "kind": "op",
+                            "op": "not",
+                            "args": [
+                              {
+                                "kind": "op",
+                                "op": "not",
+                                "args": [
+                                  {
+                                    "kind": "op",
+                                    "op": "not",
+                                    "args": [
+                                      {
+                                        "kind": "op",
+                                        "op": "not",
+                                        "args": [
+                                          {
+                                            "kind": "op",
+                                            "op": "not",
+                                            "args": [
+                                              {
+                                                "kind": "op",
+                                                "op": "not",
+                                                "args": [
+                                                  {
+                                                    "kind": "op",
+                                                    "op": "not",
+                                                    "args": [
+                                                      {
+                                                        "kind": "op",
+                                                        "op": "not",
+                                                        "args": [
+                                                          {
+                                                            "kind": "op",
+                                                            "op": "not",
+                                                            "args": [
+                                                              {
+                                                                "kind": "op",
+                                                                "op": "not",
+                                                                "args": [
+                                                                  {
+                                                                    "kind": "op",
+                                                                    "op": "not",
+                                                                    "args": [
+                                                                      {
+                                                                        "kind": "op",
+                                                                        "op": "not",
+                                                                        "args": [
+                                                                          {
+                                                                            "kind": "op",
+                                                                            "op": "not",
+                                                                            "args": [
+                                                                              {
+                                                                                "kind": "op",
+                                                                                "op": "not",
+                                                                                "args": [
+                                                                                  {
+                                                                                    "kind": "op",
+                                                                                    "op": "not",
+                                                                                    "args": [
+                                                                                      {
+                                                                                        "kind": "op",
+                                                                                        "op": "not",
+                                                                                        "args": [
+                                                                                          {
+                                                                                            "kind": "op",
+                                                                                            "op": "not",
+                                                                                            "args": [
+                                                                                              {
+                                                                                                "kind": "op",
+                                                                                                "op": "not",
+                                                                                                "args": [
+                                                                                                  {
+                                                                                                    "kind": "op",
+                                                                                                    "op": "not",
+                                                                                                    "args": [
+                                                                                                      {
+                                                                                                        "kind": "op",
+                                                                                                        "op": "not",
+                                                                                                        "args": [
+                                                                                                          {
+                                                                                                            "kind": "op",
+                                                                                                            "op": "not",
+                                                                                                            "args": [
+                                                                                                              {
+                                                                                                                "kind": "op",
+                                                                                                                "op": "not",
+                                                                                                                "args": [
+                                                                                                                  {
+                                                                                                                    "kind": "op",
+                                                                                                                    "op": "not",
+                                                                                                                    "args": [
+                                                                                                                      {
+                                                                                                                        "kind": "op",
+                                                                                                                        "op": "not",
+                                                                                                                        "args": [
+                                                                                                                          {
+                                                                                                                            "kind": "op",
+                                                                                                                            "op": "not",
+                                                                                                                            "args": [
+                                                                                                                              {
+                                                                                                                                "kind": "op",
+                                                                                                                                "op": "not",
+                                                                                                                                "args": [
+                                                                                                                                  {
+                                                                                                                                    "kind": "op",
+                                                                                                                                    "op": "not",
+                                                                                                                                    "args": [
+                                                                                                                                      {
+                                                                                                                                        "kind": "op",
+                                                                                                                                        "op": "not",
+                                                                                                                                        "args": [
+                                                                                                                                          {
+                                                                                                                                            "kind": "op",
+                                                                                                                                            "op": "not",
+                                                                                                                                            "args": [
+                                                                                                                                              {
+                                                                                                                                                "kind": "op",
+                                                                                                                                                "op": "not",
+                                                                                                                                                "args": [
+                                                                                                                                                  {
+                                                                                                                                                    "kind": "op",
+                                                                                                                                                    "op": "not",
+                                                                                                                                                    "args": [
+                                                                                                                                                      {
+                                                                                                                                                        "kind": "op",
+                                                                                                                                                        "op": "not",
+                                                                                                                                                        "args": [
+                                                                                                                                                          {
+                                                                                                                                                            "kind": "op",
+                                                                                                                                                            "op": "not",
+                                                                                                                                                            "args": [
+                                                                                                                                                              {
+                                                                                                                                                                "kind": "op",
+                                                                                                                                                                "op": "not",
+                                                                                                                                                                "args": [
+                                                                                                                                                                  {
+                                                                                                                                                                    "kind": "op",
+                                                                                                                                                                    "op": "not",
+                                                                                                                                                                    "args": [
+                                                                                                                                                                      {
+                                                                                                                                                                        "kind": "op",
+                                                                                                                                                                        "op": "not",
+                                                                                                                                                                        "args": [
+                                                                                                                                                                          {
+                                                                                                                                                                            "kind": "op",
+                                                                                                                                                                            "op": "not",
+                                                                                                                                                                            "args": [
+                                                                                                                                                                              {
+                                                                                                                                                                                "kind": "op",
+                                                                                                                                                                                "op": "not",
+                                                                                                                                                                                "args": [
+                                                                                                                                                                                  {
+                                                                                                                                                                                    "kind": "op",
+                                                                                                                                                                                    "op": "not",
+                                                                                                                                                                                    "args": [
+                                                                                                                                                                                      {
+                                                                                                                                                                                        "kind": "op",
+                                                                                                                                                                                        "op": "not",
+                                                                                                                                                                                        "args": [
+                                                                                                                                                                                          {
+                                                                                                                                                                                            "kind": "op",
+                                                                                                                                                                                            "op": "not",
+                                                                                                                                                                                            "args": [
+                                                                                                                                                                                              {
+                                                                                                                                                                                                "kind": "op",
+                                                                                                                                                                                                "op": "not",
+                                                                                                                                                                                                "args": [
+                                                                                                                                                                                                  {
+                                                                                                                                                                                                    "kind": "op",
+                                                                                                                                                                                                    "op": "not",
+                                                                                                                                                                                                    "args": [
+                                                                                                                                                                                                      {
+                                                                                                                                                                                                        "kind": "op",
+                                                                                                                                                                                                        "op": "not",
+                                                                                                                                                                                                        "args": [
+                                                                                                                                                                                                          {
+                                                                                                                                                                                                            "kind": "op",
+                                                                                                                                                                                                            "op": "not",
+                                                                                                                                                                                                            "args": [
+                                                                                                                                                                                                              {
+                                                                                                                                                                                                                "kind": "op",
+                                                                                                                                                                                                                "op": "not",
+                                                                                                                                                                                                                "args": [
+                                                                                                                                                                                                                  {
+                                                                                                                                                                                                                    "kind": "op",
+                                                                                                                                                                                                                    "op": "not",
+                                                                                                                                                                                                                    "args": [
+                                                                                                                                                                                                                      {
+                                                                                                                                                                                                                        "kind": "op",
+                                                                                                                                                                                                                        "op": "not",
+                                                                                                                                                                                                                        "args": [
+                                                                                                                                                                                                                          {
+                                                                                                                                                                                                                            "kind": "op",
+                                                                                                                                                                                                                            "op": "not",
+                                                                                                                                                                                                                            "args": [
+                                                                                                                                                                                                                              {
+                                                                                                                                                                                                                                "kind": "op",
+                                                                                                                                                                                                                                "op": "not",
+                                                                                                                                                                                                                                "args": [
+                                                                                                                                                                                                                                  {
+                                                                                                                                                                                                                                    "kind": "op",
+                                                                                                                                                                                                                                    "op": "not",
+                                                                                                                                                                                                                                    "args": [
+                                                                                                                                                                                                                                      {
+                                                                                                                                                                                                                                        "kind": "op",
+                                                                                                                                                                                                                                        "op": "not",
+                                                                                                                                                                                                                                        "args": [
+                                                                                                                                                                                                                                          {
+                                                                                                                                                                                                                                            "kind": "op",
+                                                                                                                                                                                                                                            "op": "not",
+                                                                                                                                                                                                                                            "args": [
+                                                                                                                                                                                                                                              {
+                                                                                                                                                                                                                                                "kind": "op",
+                                                                                                                                                                                                                                                "op": "not",
+                                                                                                                                                                                                                                                "args": [
+                                                                                                                                                                                                                                                  {
+                                                                                                                                                                                                                                                    "kind": "op",
+                                                                                                                                                                                                                                                    "op": "not",
+                                                                                                                                                                                                                                                    "args": [
+                                                                                                                                                                                                                                                      {
+                                                                                                                                                                                                                                                        "kind": "op",
+                                                                                                                                                                                                                                                        "op": "not",
+                                                                                                                                                                                                                                                        "args": [
+                                                                                                                                                                                                                                                          {
+                                                                                                                                                                                                                                                            "kind": "op",
+                                                                                                                                                                                                                                                            "op": "not",
+                                                                                                                                                                                                                                                            "args": [
+                                                                                                                                                                                                                                                              {
+                                                                                                                                                                                                                                                                "kind": "op",
+                                                                                                                                                                                                                                                                "op": "not",
+                                                                                                                                                                                                                                                                "args": [
+                                                                                                                                                                                                                                                                  {
+                                                                                                                                                                                                                                                                    "kind": "op",
+                                                                                                                                                                                                                                                                    "op": "not",
+                                                                                                                                                                                                                                                                    "args": [
+                                                                                                                                                                                                                                                                      {
+                                                                                                                                                                                                                                                                        "kind": "op",
+                                                                                                                                                                                                                                                                        "op": "not",
+                                                                                                                                                                                                                                                                        "args": [
+                                                                                                                                                                                                                                                                          {
+                                                                                                                                                                                                                                                                            "kind": "op",
+                                                                                                                                                                                                                                                                            "op": "not",
+                                                                                                                                                                                                                                                                            "args": [
+                                                                                                                                                                                                                                                                              {
+                                                                                                                                                                                                                                                                                "kind": "literal",
+                                                                                                                                                                                                                                                                                "value": true
+                                                                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                                                                            ]
+                                                                                                                                                                                                                                                                          }
+                                                                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                                                                      }
+                                                                                                                                                                                                                                                                    ]
+                                                                                                                                                                                                                                                                  }
+                                                                                                                                                                                                                                                                ]
+                                                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                                                            ]
+                                                                                                                                                                                                                                                          }
+                                                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                                                      }
+                                                                                                                                                                                                                                                    ]
+                                                                                                                                                                                                                                                  }
+                                                                                                                                                                                                                                                ]
+                                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                                            ]
+                                                                                                                                                                                                                                          }
+                                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                                      }
+                                                                                                                                                                                                                                    ]
+                                                                                                                                                                                                                                  }
+                                                                                                                                                                                                                                ]
+                                                                                                                                                                                                                              }
+                                                                                                                                                                                                                            ]
+                                                                                                                                                                                                                          }
+                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                      }
+                                                                                                                                                                                                                    ]
+                                                                                                                                                                                                                  }
+                                                                                                                                                                                                                ]
+                                                                                                                                                                                                              }
+                                                                                                                                                                                                            ]
+                                                                                                                                                                                                          }
+                                                                                                                                                                                                        ]
+                                                                                                                                                                                                      }
+                                                                                                                                                                                                    ]
+                                                                                                                                                                                                  }
+                                                                                                                                                                                                ]
+                                                                                                                                                                                              }
+                                                                                                                                                                                            ]
+                                                                                                                                                                                          }
+                                                                                                                                                                                        ]
+                                                                                                                                                                                      }
+                                                                                                                                                                                    ]
+                                                                                                                                                                                  }
+                                                                                                                                                                                ]
+                                                                                                                                                                              }
+                                                                                                                                                                            ]
+                                                                                                                                                                          }
+                                                                                                                                                                        ]
+                                                                                                                                                                      }
+                                                                                                                                                                    ]
+                                                                                                                                                                  }
+                                                                                                                                                                ]
+                                                                                                                                                              }
+                                                                                                                                                            ]
+                                                                                                                                                          }
+                                                                                                                                                        ]
+                                                                                                                                                      }
+                                                                                                                                                    ]
+                                                                                                                                                  }
+                                                                                                                                                ]
+                                                                                                                                              }
+                                                                                                                                            ]
+                                                                                                                                          }
+                                                                                                                                        ]
+                                                                                                                                      }
+                                                                                                                                    ]
+                                                                                                                                  }
+                                                                                                                                ]
+                                                                                                                              }
+                                                                                                                            ]
+                                                                                                                          }
+                                                                                                                        ]
+                                                                                                                      }
+                                                                                                                    ]
+                                                                                                                  }
+                                                                                                                ]
+                                                                                                              }
+                                                                                                            ]
+                                                                                                          }
+                                                                                                        ]
+                                                                                                      }
+                                                                                                    ]
+                                                                                                  }
+                                                                                                ]
+                                                                                              }
+                                                                                            ]
+                                                                                          }
+                                                                                        ]
+                                                                                      }
+                                                                                    ]
+                                                                                  }
+                                                                                ]
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_DEPTH_EXCEEDED"
+      }
+    },
+    {
+      "id": "core-if-short-circuit-then",
+      "description": "if only evaluates the selected branch (then)",
+      "expr": {
+        "kind": "if",
+        "test": {
+          "kind": "literal",
+          "value": true
+        },
+        "then": {
+          "kind": "literal",
+          "value": 1
+        },
+        "else": {
+          "kind": "path",
+          "path": "values.missing"
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "value",
+        "value": 1
+      }
+    },
+    {
+      "id": "core-if-short-circuit-else",
+      "description": "if only evaluates the selected branch (else)",
+      "expr": {
+        "kind": "if",
+        "test": {
+          "kind": "literal",
+          "value": false
+        },
+        "then": {
+          "kind": "path",
+          "path": "values.missing"
+        },
+        "else": {
+          "kind": "literal",
+          "value": 2
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "value",
+        "value": 2
+      }
+    },
+    {
+      "id": "core-and-short-circuit",
+      "description": "and stops at the first false operand",
+      "expr": {
+        "kind": "op",
+        "op": "and",
+        "args": [
+          {
+            "kind": "literal",
+            "value": false
+          },
+          {
+            "kind": "path",
+            "path": "values.missing"
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    {
+      "id": "core-or-short-circuit",
+      "description": "or stops at the first true operand",
+      "expr": {
+        "kind": "op",
+        "op": "or",
+        "args": [
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "path",
+            "path": "values.missing"
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "value",
+        "value": true
+      }
+    },
+    {
+      "id": "core-coalesce-short-circuit",
+      "description": "coalesce stops at the first non-null operand",
+      "expr": {
+        "kind": "op",
+        "op": "coalesce",
+        "args": [
+          {
+            "kind": "literal",
+            "value": "x"
+          },
+          {
+            "kind": "path",
+            "path": "values.missing"
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "value",
+        "value": "x"
+      }
+    },
+    {
+      "id": "core-if-test-non-boolean",
+      "description": "if.test is strict boolean",
+      "expr": {
+        "kind": "if",
+        "test": {
+          "kind": "literal",
+          "value": 1
+        },
+        "then": {
+          "kind": "literal",
+          "value": "a"
+        },
+        "else": {
+          "kind": "literal",
+          "value": "b"
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_TYPE",
+        "pathPattern": "^if\\.test$"
+      }
+    },
+    {
+      "id": "core-if-test-missing-path",
+      "description": "path error inside if.test carries the kind-suffixed node path",
+      "expr": {
+        "kind": "if",
+        "test": {
+          "kind": "path",
+          "path": "values.flag"
+        },
+        "then": {
+          "kind": "literal",
+          "value": 1
+        },
+        "else": {
+          "kind": "literal",
+          "value": 2
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MISSING",
+        "pathPattern": "^if\\.test\\.path$"
+      }
+    },
+    {
+      "id": "core-if-then-malformed-path",
+      "description": "validation error inside if.then carries the kind-suffixed node path",
+      "expr": {
+        "kind": "if",
+        "test": {
+          "kind": "literal",
+          "value": true
+        },
+        "then": {
+          "kind": "path",
+          "path": "values..x"
+        },
+        "else": {
+          "kind": "literal",
+          "value": 0
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED",
+        "pathPattern": "^if\\.then\\.path$"
+      }
+    },
+    {
+      "id": "core-call-error-in-op-node-path",
+      "description": "nested call error carries op.args[i].call node path",
+      "expr": {
+        "kind": "op",
+        "op": "add",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "call",
+            "fn": "math.abs",
+            "args": [
+              {
+                "kind": "literal",
+                "value": "x"
+              }
+            ]
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE",
+        "pathPattern": "^op\\.args\\[1\\]\\.call$"
+      }
+    },
+    {
+      "id": "core-call-wrong-arity",
+      "description": "builtin argument count mismatch is EXPR_CALL_ARG_TYPE",
+      "expr": {
+        "kind": "call",
+        "fn": "math.abs",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": 2
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-op-not-non-boolean",
+      "description": "not requires a boolean operand",
+      "expr": {
+        "kind": "op",
+        "op": "not",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_TYPE"
+      }
+    },
+    {
+      "id": "core-op-and-non-boolean",
+      "description": "and requires boolean operands",
+      "expr": {
+        "kind": "op",
+        "op": "and",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": true
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_TYPE"
+      }
+    },
+    {
+      "id": "core-arith-add-string",
+      "description": "add has no implicit string coercion",
+      "expr": {
+        "kind": "op",
+        "op": "add",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": "2"
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_TYPE"
+      }
+    },
+    {
+      "id": "core-eq-null-operand",
+      "description": "eq with a null operand is EXPR_OP_TYPE (legacy-authoritative)",
+      "expr": {
+        "kind": "op",
+        "op": "eq",
+        "args": [
+          {
+            "kind": "literal",
+            "value": null
+          },
+          {
+            "kind": "literal",
+            "value": null
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_TYPE"
+      }
+    },
+    {
+      "id": "core-ne-null-operand",
+      "description": "ne with a null operand is EXPR_OP_TYPE (legacy-authoritative)",
+      "expr": {
+        "kind": "op",
+        "op": "ne",
+        "args": [
+          {
+            "kind": "literal",
+            "value": null
+          },
+          {
+            "kind": "literal",
+            "value": 1
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_TYPE"
+      }
+    },
+    {
+      "id": "core-eq-number-string",
+      "description": "eq is strict: 1 != \"1\"",
+      "expr": {
+        "kind": "op",
+        "op": "eq",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": "1"
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "value",
+        "value": false
+      }
+    },
+    {
+      "id": "core-min-empty-array",
+      "description": "min of an empty list is EXPR_OP_TYPE (legacy-authoritative)",
+      "expr": {
+        "kind": "op",
+        "op": "min",
+        "args": [
+          {
+            "kind": "call",
+            "fn": "array.from",
+            "args": []
+          }
+        ]
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_TYPE"
+      }
+    },
+    {
+      "id": "core-path-leading-zero-index",
+      "description": "leading zeros in an index are normalized to the numeric value",
+      "expr": {
+        "kind": "path",
+        "path": "data.items[007]"
+      },
+      "scope": {
+        "data": {
+          "items": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": 7
+      }
+    },
+    {
+      "id": "core-path-safe-integer-bound",
+      "description": "indices above 2^53-1 are rejected as malformed",
+      "expr": {
+        "kind": "path",
+        "path": "data.items[9007199254740992]"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED"
+      }
+    },
+    {
+      "id": "core-path-forbidden-segment",
+      "description": "__proto__ is a forbidden property segment at any depth",
+      "expr": {
+        "kind": "path",
+        "path": "data.items[0].__proto__"
+      },
+      "scope": {
+        "data": {
+          "items": [
+            {
+              "x": 1
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED"
+      }
+    },
+    {
+      "id": "core-path-index-root-rejected",
+      "description": "$index is index-only and not a valid path root",
+      "expr": {
+        "kind": "path",
+        "path": "$index"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED"
+      }
+    },
+    {
+      "id": "core-path-global-access",
+      "description": "host global roots are malformed paths (window.location)",
+      "expr": {
+        "kind": "path",
+        "path": "window.location"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED",
+        "pathPattern": "window\\.location"
+      }
+    },
+    {
+      "id": "core-path-missing-canonical",
+      "description": "missing path errors use canonical dot/bracket path notation",
+      "expr": {
+        "kind": "path",
+        "path": "data.items[5].price"
+      },
+      "scope": {
+        "data": {
+          "items": [
+            {
+              "price": 1
+            }
+          ]
+        },
+        "permissions": {
+          "allowedDataKeys": [
+            "items"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MISSING",
+        "pathPattern": "^data\\.items\\[5\\]\\.price$"
+      }
+    },
+    {
+      "id": "core-path-bare-values-denied",
+      "description": "bare namespace root is denied under an active snapshot",
+      "expr": {
+        "kind": "path",
+        "path": "values"
+      },
+      "scope": {
+        "values": {
+          "name": "A"
+        }
+      },
+      "permissions": {
+        "allowedValueFields": [
+          "name"
+        ]
+      },
+      "expect": {
+        "kind": "denied",
+        "reason": "unauthorized-field"
+      }
+    },
+    {
+      "id": "core-path-dynamic-index-denied",
+      "description": "bracket-index first accessor is denied under an active snapshot",
+      "expr": {
+        "kind": "path",
+        "path": "values[0].name"
+      },
+      "scope": {
+        "values": {
+          "0": {
+            "name": "x"
+          }
+        }
+      },
+      "permissions": {
+        "allowedValueFields": [
+          "0"
+        ]
+      },
+      "expect": {
+        "kind": "denied",
+        "reason": "unauthorized-field"
+      }
+    },
+    {
+      "id": "core-path-facts-only-named-allowed",
+      "description": "facts-only snapshot allows named fields",
+      "expr": {
+        "kind": "path",
+        "path": "values.name"
+      },
+      "scope": {
+        "values": {
+          "name": "Ada"
+        },
+        "permissions": {
+          "facts": {
+            "canRead": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": "Ada"
+      }
+    },
+    {
+      "id": "core-path-mixed-undefined-namespace-denied",
+      "description": "mixed snapshot denies the namespace whose allowlist is undefined",
+      "expr": {
+        "kind": "path",
+        "path": "data.items"
+      },
+      "scope": {
+        "data": {
+          "items": [
+            1
+          ]
+        },
+        "permissions": {
+          "allowedValueFields": [
+            "name"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "denied",
+        "reason": "unauthorized-field"
+      }
+    },
+    {
+      "id": "core-path-empty-allowlist-denied",
+      "description": "a present-but-empty allowlist denies every field",
+      "expr": {
+        "kind": "path",
+        "path": "values.name"
+      },
+      "scope": {
+        "values": {
+          "name": "Ada"
+        },
+        "permissions": {
+          "allowedValueFields": []
+        }
+      },
+      "expect": {
+        "kind": "denied",
+        "reason": "unauthorized-field"
+      }
+    },
+    {
+      "id": "core-path-service-denied-reason",
+      "description": "denied services path maps to unauthorized-service",
+      "expr": {
+        "kind": "path",
+        "path": "services.secret"
+      },
+      "scope": {
+        "services": {
+          "secret": "x"
+        },
+        "permissions": {
+          "allowedServices": [
+            "currency"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "denied",
+        "reason": "unauthorized-service"
+      }
+    },
+    {
+      "id": "core-path-superuser-bypass",
+      "description": "superuser snapshot bypasses allowlists",
+      "expr": {
+        "kind": "path",
+        "path": "values.salary"
+      },
+      "scope": {
+        "values": {
+          "salary": 5
+        },
+        "permissions": {
+          "allowedValueFields": [
+            "name"
+          ],
+          "superuser": true
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": 5
+      }
+    },
+    {
+      "id": "core-path-args-ungated",
+      "description": "args is ungated; an absent binding is missing rather than unauthorized",
+      "expr": {
+        "kind": "path",
+        "path": "args.q"
+      },
+      "scope": {
+        "values": {},
+        "permissions": {
+          "allowedValueFields": []
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MISSING"
+      }
+    },
+    {
+      "id": "core-path-permissions-ungated",
+      "description": "permissions root is always readable",
+      "expr": {
+        "kind": "path",
+        "path": "permissions.facts.x"
+      },
+      "scope": {
+        "permissions": {
+          "allowedValueFields": [
+            "name"
+          ],
+          "facts": {
+            "x": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": true
+      }
+    },
+    {
+      "id": "core-path-unauthorized-in-call",
+      "description": "unauthorized path nested in a call keeps EXPR_PATH_UNAUTHORIZED",
+      "expr": {
+        "kind": "call",
+        "fn": "math.abs",
+        "args": [
+          {
+            "kind": "path",
+            "path": "values.salary"
+          }
+        ]
+      },
+      "scope": {
+        "values": {
+          "salary": 5
+        },
+        "permissions": {
+          "allowedValueFields": [
+            "name"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_UNAUTHORIZED",
+        "pathPattern": "values\\.salary"
+      }
+    }
+  ]
+}

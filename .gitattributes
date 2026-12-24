@@ -1,0 +1,4 @@
+# Legacy expression fixtures are copied byte-identically from @bitcode/ui-schema
+# (four files end with CRLF). Accept CR at end of line for whitespace checks
+# without normalizing or modifying fixture bytes (sha256 parity is locked by tests).
+conformance/expressions/*.json whitespace=cr-at-eol

@@ -1,8 +1,11 @@
 # ui-json specification — edition v1
 
-Status: **normative, foundation**. This repository ships the v1 specification, JSON Schema
-(draft 2020-12), examples and the conformance contract. It does **not** ship a runtime
-evaluator/compiler yet (see [roadmap](#roadmap)).
+Status: **normative v1 specification + TypeScript reference core for expressions (WP-UJ-02)**. This
+repository ships the v1 specification, JSON Schema (draft 2020-12), examples, the conformance
+contract, and a zero-dependency TypeScript reference core for the expression language
+(`src/expressions/`) with a conformance runner (`src/conformance/`). Document validation,
+directives, the logic layer, the RenderPlan compiler and the Go module are not implemented yet
+(see [roadmap](#roadmap)).
 
 ## Normative language
 
@@ -100,14 +103,16 @@ MUST enforce them. Negative examples that require Layer 2 are verified by a test
 
 | Work package | Scope | Status |
 |---|---|---|
-| WP-UJ-01 | Specification + JSON Schema + conformance contract + examples/tests/CI (this repository state) | Done |
-| WP-UJ-02 | TypeScript reference core: expression evaluator/validator + expression conformance fixtures (122 legacy cases migrated without semantic change) | Planned |
-| WP-UJ-03 | Document validation, directives, logic layer, RenderPlan compiler, profiles | Planned |
-| WP-UJ-04 | Logic layer completion + handler conformance | Planned |
+| WP-UJ-01 | Specification + JSON Schema + conformance contract + examples/tests/CI | Done |
+| WP-UJ-02 | TypeScript reference core: expression evaluator/validator + 122 migrated conformance cases + runner | Done |
+| WP-UJ-03 | Document validation, directives, RenderPlan compiler, profiles | Planned |
+| WP-UJ-04 | Logic layer runtime (Layer P + Layer H) and logic/action conformance | Planned |
 | WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
 
-No file in this repository is a runtime API in WP-UJ-01. `scripts/` and `test/` are non-production
-checks; they validate schemas/examples and demonstrate the semantic checks.
+`src/expressions/` is the expression reference core (pure TypeScript, zero runtime dependencies,
+no host/Node access) and `src/conformance/` is the pure conformance runner module; `scripts/` and
+`test/` remain non-production checks. Only expressions are implemented in WP-UJ-02; document,
+logic, RenderPlan and Go runtimes land in WP-UJ-03..05.
 
 ## License
 

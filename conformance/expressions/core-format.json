@@ -1,0 +1,256 @@
+{
+  "specVersion": "v1",
+  "name": "core-format",
+  "description": "Date/format pattern year tokens: yyyy is zero-padded (4 digits for 0000-9999, ISO-8601 expanded +/-6 digits outside), yy is abs(year) mod 100, no single-y token (pinned drift from the legacy parent formatter).",
+  "suite": "expressions",
+  "category": "date",
+  "cases": [
+    {
+      "id": "core-date-format-year-0001",
+      "description": "date.format yyyy zero-pads years below 1000 to 4 digits",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "0001-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yyyy-MM-dd" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "0001-01-02"
+      }
+    },
+    {
+      "id": "core-date-format-year-two-digit",
+      "description": "date.format yy emits the last two digits of the zero-padded 4-digit year",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "0001-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yy-MM-dd" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "01-01-02"
+      }
+    },
+    {
+      "id": "core-date-format-year-single-y-literal",
+      "description": "a lone y is not a date format token and passes through literally",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "0001-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "y-MM-dd" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "y-01-02"
+      }
+    },
+    {
+      "id": "core-format-date-year-0001",
+      "description": "format.date uses the same 4-digit zero-padded yyyy rule",
+      "expr": {
+        "kind": "call",
+        "fn": "format.date",
+        "args": [
+          { "kind": "literal", "value": "0001-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yyyy/MM/dd" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "0001/01/02"
+      }
+    },
+    {
+      "id": "core-date-format-year-0000",
+      "description": "date.format yyyy renders astronomical year 0000 as 0000 (not 0001)",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "0000-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yyyy-MM-dd" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "0000-01-02"
+      }
+    },
+    {
+      "id": "core-date-format-year-0000-two-digit",
+      "description": "date.format yy renders year 0000 as 00",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "0000-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yy-MM-dd" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "00-01-02"
+      }
+    },
+    {
+      "id": "core-format-date-year-0000",
+      "description": "format.date renders year 0000 as yyyy 0000 and yy 00",
+      "expr": {
+        "kind": "call",
+        "fn": "format.date",
+        "args": [
+          { "kind": "literal", "value": "0000-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yyyy/MM/dd yy" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "0000/01/02 00"
+      }
+    },
+    {
+      "id": "core-date-format-year-0099",
+      "description": "date.format year regression: 0099 stays 0099",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "0099-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yyyy-MM-dd yy" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "0099-01-02 99"
+      }
+    },
+    {
+      "id": "core-date-format-year-0999",
+      "description": "date.format year regression: 0999 stays 0999",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "0999-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yyyy-MM-dd yy" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "0999-01-02 99"
+      }
+    },
+    {
+      "id": "core-date-format-year-1000",
+      "description": "date.format year regression: 1000 stays 1000",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "1000-01-02T00:00:00Z" },
+          { "kind": "literal", "value": "yyyy-MM-dd yy" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "1000-01-02 00"
+      }
+    },
+    {
+      "id": "core-date-format-year-2026",
+      "description": "date.format year regression: 2026 stays 2026 and yy 26",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "2026-01-02T03:04:05Z" },
+          { "kind": "literal", "value": "yyyy-MM-dd yy" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "2026-01-02 26"
+      }
+    },
+    {
+      "id": "core-date-format-year-negative-offset-boundary",
+      "description": "timezone offset crossing year 0000 backwards formats expanded ISO year -000001 (matches date.toISO) and yy 01",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "0000-01-01T00:30:00+02:00" },
+          { "kind": "literal", "value": "yyyy-MM-dd HH:mm yy" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "-000001-12-31 22:30 01"
+      }
+    },
+    {
+      "id": "core-date-format-year-expanded-positive",
+      "description": "timezone offset crossing year 9999 forwards formats expanded ISO year +010000 (matches date.toISO) and yy 00",
+      "expr": {
+        "kind": "call",
+        "fn": "date.format",
+        "args": [
+          { "kind": "literal", "value": "9999-12-31T23:30:00-02:00" },
+          { "kind": "literal", "value": "yyyy-MM-dd HH:mm yy" },
+          { "kind": "literal", "value": "UTC" },
+          { "kind": "literal", "value": "en" }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": "+010000-01-01 01:30 00"
+      }
+    }
+  ]
+}

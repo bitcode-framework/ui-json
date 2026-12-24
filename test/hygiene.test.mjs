@@ -58,6 +58,18 @@ test('package.json meets the pinned package contract', () => {
   }
 });
 
+test('package.json exports the reference core entry points (WP-UJ-02)', () => {
+  const pkg = readJson(path.join(root, 'package.json'));
+  assert.equal(pkg.types, 'src/index.ts');
+  assert.deepEqual(pkg.exports, {
+    '.': './src/index.ts',
+    './expressions': './src/expressions/index.ts',
+    './conformance': './src/conformance/index.ts',
+  });
+  assert.ok(pkg.files.includes('src'), 'npm files must include src');
+  assert.equal(pkg.scripts.conformance, 'node scripts/run-conformance.mjs');
+});
+
 test('lockfile exists, matches package.json, and pins devDependencies', () => {
   const lockFile = path.join(root, 'package-lock.json');
   assert.ok(existsSync(lockFile), 'package-lock.json must be committed');
@@ -81,17 +93,25 @@ test('LICENSE is MIT with the pinned copyright line', () => {
   assert.match(text, /Copyright \(c\) 2026 BitCode Framework/);
 });
 
-test('no src/, no go/, no empty directories, no runtime stubs', () => {
-  assert.equal(existsSync(path.join(root, 'src')), false, 'src/ must not exist in WP-UJ-01');
-  assert.equal(existsSync(path.join(root, 'go')), false, 'go/ must not exist in WP-UJ-01');
+test('repository layout: src exists, go absent, TypeScript only under src/, no empty directories', () => {
+  assert.equal(existsSync(path.join(root, 'src')), true, 'src/ must exist in WP-UJ-02');
+  assert.equal(existsSync(path.join(root, 'go')), false, 'go/ must not exist in WP-UJ-02');
   for (const dir of walkDirs(root)) {
     const entries = readdirSync(dir);
     assert.ok(entries.length > 0, `empty directory: ${path.relative(root, dir)}`);
   }
   const files = walkFiles(root);
+  const srcPrefix = `src${path.sep}`;
+  let tsCount = 0;
   for (const file of files) {
-    assert.ok(!/\.(ts|tsx|dart|go)$/.test(file), `unexpected implementation file: ${path.relative(root, file)}`);
+    const rel = path.relative(root, file);
+    assert.ok(!/\.(tsx|dart|go)$/.test(file), `unexpected implementation file: ${rel}`);
+    if (file.endsWith('.ts')) {
+      tsCount += 1;
+      assert.ok(rel.startsWith(srcPrefix), `TypeScript file outside src/: ${rel}`);
+    }
   }
+  assert.ok(tsCount >= 10, `src/ must contain the TypeScript reference core (found ${tsCount})`);
 });
 
 test('positive examples and conformance carry no in-document $schema/schema_version markers', () => {
@@ -121,11 +141,12 @@ test('schema files may carry $schema meta and use draft 2020-12', () => {
   }
 });
 
-test('examples/conformance do not reference engine internals, BcSetup, /api/v1 or host globals', () => {
+test('examples/conformance (excluding expression fixtures) do not reference engine internals, BcSetup, /api/v1 or host globals', () => {
+  const expressionsDir = path.join(root, 'conformance', 'expressions') + path.sep;
   const files = [
     ...walkFiles(path.join(root, 'examples')),
     ...walkFiles(path.join(root, 'conformance')),
-  ];
+  ].filter((file) => !file.startsWith(expressionsDir));
   const patterns = [
     /\/api\/v1/,
     /\bBcSetup\b/,
@@ -139,6 +160,47 @@ test('examples/conformance do not reference engine internals, BcSetup, /api/v1 o
     /\bglobalThis\b/,
     /\bfetch\s*\(/,
   ];
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    for (const pattern of patterns) {
+      assert.equal(pattern.test(text), false, `${path.relative(root, file)} matched ${pattern}`);
+    }
+  }
+});
+
+test('src/ is host-free, zero-dependency and free of dynamic code execution', () => {
+  const files = walkFiles(path.join(root, 'src')).filter((file) => file.endsWith('.ts'));
+  assert.ok(files.length >= 10);
+  const patterns = [
+    /\bwindow\s*\.\s*[A-Za-z_$]/,
+    /\bprocess\s*\.\s*[A-Za-z_$]/,
+    /\bdocument\s*\.\s*[A-Za-z_$]/,
+    /\bglobalThis\s*[.[]/,
+    /\beval\s*\(/,
+    /\bnew\s+Function\b/,
+    /\brequire\s*\(/,
+    /\bfetch\s*\(/,
+    /\bimport\s*\(/,
+    /from\s+['"](?!\.\.?\/)/,
+    /import\s+['"](?!\.\.?\/)/,
+  ];
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    for (const pattern of patterns) {
+      assert.equal(pattern.test(text), false, `${path.relative(root, file)} matched ${pattern}`);
+    }
+  }
+});
+
+test('src/, scripts/ and test/ contain no type suppressions', () => {
+  const files = [
+    ...walkFiles(path.join(root, 'src')),
+    ...walkFiles(path.join(root, 'scripts')),
+    ...walkFiles(path.join(root, 'test')),
+  ]
+    .filter((file) => /\.(ts|mjs|js)$/.test(file))
+    .filter((file) => !file.endsWith('hygiene.test.mjs'));
+  const patterns = [/\bas\s+any\b/, /@ts-ignore/, /@ts-expect-error/, /@ts-nocheck/, /\beslint-disable\b/];
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
     for (const pattern of patterns) {
@@ -208,19 +270,22 @@ test('spec and README contain no TBD/TODO placeholders', () => {
   }
 });
 
-test('README and CHANGELOG state foundation status without runtime claims', () => {
+test('README and CHANGELOG describe the reference core and its run commands', () => {
   const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
   assert.match(readme, /foundation/i);
   assert.match(readme, /WP-UJ-02/);
-  assert.equal(/\bsrc\/\b/.test(readme), false, 'README must not present a src/ runtime (none exists yet)');
+  assert.match(readme, /src\//);
+  assert.match(readme, /npm run conformance/);
   const changelog = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   assert.match(changelog, /0\.1\.0/);
+  assert.match(changelog, /## Unreleased/);
 });
 
-test('CI workflow runs on Node 24 with npm ci, validate:schema and npm test', () => {
+test('CI workflow runs on Node 24 with npm ci, validate:schema, npm test and npm run conformance', () => {
   const ci = readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(ci, /node-version: \[24\]/);
   assert.match(ci, /npm ci/);
   assert.match(ci, /npm run validate:schema/);
   assert.match(ci, /npm test/);
+  assert.match(ci, /npm run conformance/);
 });

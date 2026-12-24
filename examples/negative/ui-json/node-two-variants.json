@@ -1,0 +1,11 @@
+{
+  "name": "node-two-variants",
+  "description": "Invalid: a block node must be exactly one of blockId, componentRef, or slot.",
+  "blocks": [
+    {
+      "blockId": "ui.heading",
+      "componentRef": "components@heading",
+      "props": { "textKey": "ui.title" }
+    }
+  ]
+}

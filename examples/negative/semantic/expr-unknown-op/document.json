@@ -1,0 +1,22 @@
+{
+  "name": "expr-unknown-op",
+  "blocks": [
+    {
+      "blockId": "ui.text",
+      "visible": {
+        "kind": "op",
+        "op": "xor",
+        "args": [
+          {
+            "kind": "literal",
+            "value": true
+          },
+          {
+            "kind": "literal",
+            "value": false
+          }
+        ]
+      }
+    }
+  ]
+}

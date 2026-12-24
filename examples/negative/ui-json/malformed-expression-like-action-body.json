@@ -1,0 +1,19 @@
+{
+  "name": "bad-expr-body",
+  "blocks": [
+    {
+      "blockId": "ui.button",
+      "actions": {
+        "click": {
+          "type": "url",
+          "method": "POST",
+          "url": "https://example.invalid/x",
+          "body": {
+            "kind": "op",
+            "op": "add"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "specVersion": "v1",
+  "name": "uiJsonV1",
+  "description": "Canonical conformance manifest for ui-json edition v1.",
+  "suites": [
+    {
+      "suite": "expressions",
+      "fixtures": ["expressions/sample.json"]
+    },
+    {
+      "suite": "profiles",
+      "fixtures": ["profiles/sample.json"]
+    }
+  ]
+}

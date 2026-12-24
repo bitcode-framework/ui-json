@@ -1,0 +1,200 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "page.form:0",
+    "blockId": "page.form",
+    "props": {
+      "titleKey": "sales.order.form.title"
+    },
+    "values": {
+      "status": "draft",
+      "lines": []
+    },
+    "data": {},
+    "disabled": false,
+    "readOnly": true,
+    "a11y": {
+      "headingLevel": 1
+    },
+    "actions": {
+      "submit": {
+        "type": "ref",
+        "ref": "submitOrder"
+      },
+      "cancel": {
+        "type": "local",
+        "effects": [
+          {
+            "type": "resetForm",
+            "formId": "order-form"
+          },
+          {
+            "type": "closeOverlay",
+            "overlayId": "order-form"
+          },
+          {
+            "type": "emit",
+            "event": "sales.orderCancelled"
+          }
+        ]
+      }
+    },
+    "children": [
+      {
+        "kind": "slot",
+        "key": "slot:header",
+        "name": "header",
+        "children": [
+          {
+            "kind": "element",
+            "key": "ui.heading:1",
+            "blockId": "ui.heading",
+            "props": {
+              "textKey": "sales.order.form.title",
+              "headingLevel": 1
+            }
+          }
+        ]
+      },
+      {
+        "kind": "element",
+        "key": "components@field/text:2",
+        "componentRef": "components@field/text",
+        "props": {
+          "name": "customer",
+          "labelKey": "sales.order.customer"
+        },
+        "values": {
+          "customer": ""
+        }
+      },
+      {
+        "kind": "repeat",
+        "key": "order.lines:3",
+        "items": [
+          {
+            "key": "line-1",
+            "index": 0,
+            "node": {
+              "kind": "element",
+              "key": "order.lines:3.0",
+              "blockId": "order.lines",
+              "children": [
+                {
+                  "kind": "element",
+                  "key": "components@field/number:3.0.0",
+                  "componentRef": "components@field/number",
+                  "props": {
+                    "name": "qty",
+                    "labelKey": "sales.order.qty"
+                  },
+                  "inputs": {
+                    "value": 2
+                  }
+                },
+                {
+                  "kind": "element",
+                  "key": "components@field/currency:3.0.1",
+                  "componentRef": "components@field/currency",
+                  "props": {
+                    "name": "subtotal",
+                    "labelKey": "sales.order.subtotal"
+                  },
+                  "inputs": {
+                    "value": 20
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "kind": "element",
+        "key": "components@button/submit:4",
+        "componentRef": "components@button/submit",
+        "props": {
+          "labelKey": "sales.order.submit"
+        },
+        "actions": {
+          "click": {
+            "type": "ref",
+            "ref": "submitOrder"
+          }
+        }
+      },
+      {
+        "kind": "element",
+        "key": "components@button/quote:5",
+        "componentRef": "components@button/quote",
+        "props": {
+          "labelKey": "sales.order.quote"
+        },
+        "actions": {
+          "click": {
+            "type": "url",
+            "method": "POST",
+            "url": "https://example.invalid/sales/quote",
+            "body": {
+              "kind": "path",
+              "path": "values"
+            },
+            "onSuccess": [
+              {
+                "type": "emit",
+                "event": "sales.quoteReady"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "kind": "element",
+        "key": "components@button/save:6",
+        "componentRef": "components@button/save",
+        "props": {
+          "labelKey": "sales.order.save"
+        },
+        "actions": {
+          "click": {
+            "type": "model",
+            "model": "sales.order",
+            "operation": "update",
+            "id": {
+              "kind": "path",
+              "path": "args.orderId"
+            },
+            "payload": {
+              "kind": "path",
+              "path": "values"
+            }
+          }
+        }
+      },
+      {
+        "kind": "element",
+        "key": "components@button/print:7",
+        "componentRef": "components@button/print",
+        "props": {
+          "labelKey": "sales.order.print"
+        },
+        "actions": {
+          "click": {
+            "type": "handler",
+            "handlerKey": "host.print"
+          }
+        }
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "code": "UI_I18N_KEY_MISSING",
+      "message": "Translation key missing; renderer used the fallback.",
+      "severity": "warning",
+      "source": "runtime",
+      "path": "blocks[0].props.titleKey"
+    }
+  ]
+}

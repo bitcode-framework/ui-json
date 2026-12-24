@@ -1,0 +1,1327 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/ui-json.schema.json",
+  "title": "ui-json document v1",
+  "description": "Canonical ui-json document (BlockNode tree). Definition documents carry no $schema/schema_version markers; the edition is package/spec owned.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "blocks"
+  ],
+  "properties": {
+    "name": {
+      "$ref": "#/$defs/documentName"
+    },
+    "description": {
+      "type": "string"
+    },
+    "inputs": {
+      "$ref": "#/$defs/inputs"
+    },
+    "slots": {
+      "$ref": "#/$defs/slots"
+    },
+    "uses": {
+      "$ref": "#/$defs/uses"
+    },
+    "logic": {
+      "$ref": "#/$defs/inlineLogic"
+    },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/blockNode"
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    },
+    "documentName": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "logicPath": {
+      "type": "string",
+      "pattern": "^(?:[a-z][a-zA-Z0-9_-]*::)?(?:logic@)?[a-z0-9][a-z0-9/_-]*$"
+    },
+    "blockId": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)*$"
+    },
+    "componentRef": {
+      "type": "string",
+      "pattern": "^(?:[a-z][a-zA-Z0-9_-]*::)?(?:components@)?[a-z0-9][a-z0-9/_-]*$"
+    },
+    "triggerName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$"
+    },
+    "typeName": {
+      "enum": [
+        "any",
+        "string",
+        "number",
+        "boolean",
+        "null",
+        "object",
+        "array"
+      ]
+    },
+    "exportName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+      "not": {
+        "enum": [
+          "eval",
+          "Function",
+          "setTimeout",
+          "setInterval",
+          "setImmediate",
+          "require",
+          "process",
+          "globalThis",
+          "window",
+          "document",
+          "fetch",
+          "constructor",
+          "__proto__",
+          "prototype",
+          "reflect"
+        ]
+      }
+    },
+    "aliasName": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9]*$",
+      "not": {
+        "enum": [
+          "values",
+          "meta",
+          "data",
+          "services",
+          "permissions",
+          "args",
+          "eval",
+          "Function",
+          "setTimeout",
+          "setInterval",
+          "setImmediate",
+          "require",
+          "process",
+          "globalThis",
+          "window",
+          "document",
+          "fetch",
+          "constructor",
+          "__proto__",
+          "prototype",
+          "reflect",
+          "math",
+          "string",
+          "array",
+          "date",
+          "format",
+          "validate"
+        ]
+      }
+    },
+    "jsonValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        }
+      ]
+    },
+    "expressionOrBoolean": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/expression"
+        }
+      ]
+    },
+    "valueOrExpr": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/expression"
+        },
+        {
+          "$ref": "#/$defs/jsonValue"
+        }
+      ],
+      "if": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "literal",
+              "path",
+              "op",
+              "call",
+              "if"
+            ]
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/expression"
+      }
+    },
+    "expression": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "literal"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "const": "path"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!__proto__(?:[.\\[]|$)|constructor(?:[.\\[]|$)|prototype(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[(?:[0-9]+|\\$index|\\$self|\\$parent|\\$root)\\])*$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "op",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "op"
+            },
+            "op": {
+              "type": "string",
+              "minLength": 1
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fn",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "call"
+            },
+            "fn": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*(?:\\.[A-Za-z][A-Za-z0-9]*)*$"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "test",
+            "then",
+            "else"
+          ],
+          "properties": {
+            "kind": {
+              "const": "if"
+            },
+            "test": {
+              "$ref": "#/$defs/expression"
+            },
+            "then": {
+              "$ref": "#/$defs/expression"
+            },
+            "else": {
+              "$ref": "#/$defs/expression"
+            }
+          }
+        }
+      ]
+    },
+    "inputDecl": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/typeName"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "default": {
+          "$ref": "#/$defs/jsonValue"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/inputDecl"
+      }
+    },
+    "slotDecl": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "fallback": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blockNode"
+          }
+        }
+      }
+    },
+    "slots": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/slotDecl"
+      }
+    },
+    "usesEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/logicPath"
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "if": {
+        "properties": {
+          "path": {
+            "pattern": "::"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "then": {
+        "required": [
+          "version",
+          "sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "version": true,
+          "sha256": true
+        }
+      }
+    },
+    "uses": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/aliasName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/usesEntry"
+      }
+    },
+    "letStmt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "const": "let"
+        },
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "value": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "returnStmt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "const": "return"
+        },
+        "value": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "exprStmt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "const": "expr"
+        },
+        "value": {
+          "$ref": "#/$defs/expression"
+        }
+      }
+    },
+    "pureIfStmt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "test",
+        "then"
+      ],
+      "properties": {
+        "kind": {
+          "const": "if"
+        },
+        "test": {
+          "$ref": "#/$defs/expression"
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pureStatement"
+          }
+        },
+        "else": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pureStatement"
+          }
+        }
+      }
+    },
+    "handlerIfStmt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "test",
+        "then"
+      ],
+      "properties": {
+        "kind": {
+          "const": "if"
+        },
+        "test": {
+          "$ref": "#/$defs/expression"
+        },
+        "then": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/handlerStatement"
+          }
+        },
+        "else": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/handlerStatement"
+          }
+        }
+      }
+    },
+    "callActionStmt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "action"
+      ],
+      "properties": {
+        "kind": {
+          "const": "callAction"
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        },
+        "input": {
+          "$ref": "#/$defs/valueOrExpr"
+        },
+        "result": {
+          "$ref": "#/$defs/identifier"
+        }
+      }
+    },
+    "pureStatement": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/letStmt"
+        },
+        {
+          "$ref": "#/$defs/pureIfStmt"
+        },
+        {
+          "$ref": "#/$defs/returnStmt"
+        },
+        {
+          "$ref": "#/$defs/exprStmt"
+        }
+      ]
+    },
+    "handlerStatement": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/letStmt"
+        },
+        {
+          "$ref": "#/$defs/handlerIfStmt"
+        },
+        {
+          "$ref": "#/$defs/returnStmt"
+        },
+        {
+          "$ref": "#/$defs/exprStmt"
+        },
+        {
+          "$ref": "#/$defs/callActionStmt"
+        }
+      ]
+    },
+    "pureBody": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/pureStatement"
+      }
+    },
+    "handlerBody": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/handlerStatement"
+      }
+    },
+    "inlinePureExport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "body"
+      ],
+      "properties": {
+        "params": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "returns": {
+          "$ref": "#/$defs/typeName"
+        },
+        "body": {
+          "$ref": "#/$defs/pureBody"
+        }
+      }
+    },
+    "inlineHandlerExport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "body"
+      ],
+      "properties": {
+        "params": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "returns": {
+          "$ref": "#/$defs/typeName"
+        },
+        "body": {
+          "$ref": "#/$defs/handlerBody"
+        }
+      }
+    },
+    "inlineLogic": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "computed": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/exportName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/inlinePureExport"
+          }
+        },
+        "handlers": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/exportName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/inlineHandlerExport"
+          }
+        }
+      }
+    },
+    "actionEffect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "path",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "setValue"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "$ref": "#/$defs/valueOrExpr"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "path",
+            "meta"
+          ],
+          "properties": {
+            "type": {
+              "const": "setMeta"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "meta": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/jsonValue"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "path",
+            "error"
+          ],
+          "properties": {
+            "type": {
+              "const": "setError"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/$defs/expression"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "key"
+          ],
+          "properties": {
+            "type": {
+              "const": "refreshDataSource"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "key"
+          ],
+          "properties": {
+            "type": {
+              "const": "invalidateKey"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "level",
+            "fallbackMessage"
+          ],
+          "properties": {
+            "type": {
+              "const": "toast"
+            },
+            "level": {
+              "enum": [
+                "info",
+                "success",
+                "warning",
+                "error"
+              ]
+            },
+            "messageKey": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fallbackMessage": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "to"
+          ],
+          "properties": {
+            "type": {
+              "const": "navigate"
+            },
+            "to": {
+              "type": "string",
+              "minLength": 1
+            },
+            "replace": {
+              "type": "boolean"
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/jsonValue"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "closeOverlay"
+            },
+            "overlayId": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "resetForm"
+            },
+            "formId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scope": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "event"
+          ],
+          "properties": {
+            "type": {
+              "const": "emit"
+            },
+            "event": {
+              "type": "string",
+              "minLength": 1
+            },
+            "payload": {
+              "$ref": "#/$defs/jsonValue"
+            }
+          }
+        }
+      ]
+    },
+    "localAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "effects"
+      ],
+      "properties": {
+        "type": {
+          "const": "local"
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        },
+        "onSuccess": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        },
+        "onError": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        }
+      }
+    },
+    "handlerAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "handlerKey"
+      ],
+      "properties": {
+        "type": {
+          "const": "handler"
+        },
+        "handlerKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "onSuccess": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        },
+        "onError": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        }
+      }
+    },
+    "urlAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "method",
+        "url"
+      ],
+      "properties": {
+        "type": {
+          "const": "url"
+        },
+        "method": {
+          "enum": [
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "body": {
+          "$ref": "#/$defs/valueOrExpr"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "onSuccess": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        },
+        "onError": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        }
+      }
+    },
+    "modelAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "model",
+        "operation"
+      ],
+      "properties": {
+        "type": {
+          "const": "model"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operation": {
+          "enum": [
+            "create",
+            "update",
+            "delete",
+            "upsert",
+            "restore",
+            "custom"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/expression"
+        },
+        "payload": {
+          "$ref": "#/$defs/valueOrExpr"
+        },
+        "adapter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "customOperation": {
+          "type": "string",
+          "minLength": 1
+        },
+        "onSuccess": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        },
+        "onError": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "custom"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "type": "object"
+      },
+      "then": {
+        "required": [
+          "customOperation"
+        ],
+        "type": "object",
+        "properties": {
+          "customOperation": true
+        }
+      }
+    },
+    "operationAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name"
+      ],
+      "properties": {
+        "type": {
+          "const": "operation"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)*$"
+        },
+        "input": {
+          "$ref": "#/$defs/valueOrExpr"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "idempotent": {
+          "type": "boolean"
+        },
+        "onSuccess": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        },
+        "onError": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        }
+      }
+    },
+    "refAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "ref"
+      ],
+      "properties": {
+        "type": {
+          "const": "ref"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^(?:[a-z][a-zA-Z0-9]*\\.)?[a-zA-Z_][a-zA-Z0-9_]*$"
+        },
+        "input": {
+          "$ref": "#/$defs/valueOrExpr"
+        },
+        "onSuccess": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        },
+        "onError": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/actionEffect"
+          }
+        }
+      }
+    },
+    "action": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/localAction"
+        },
+        {
+          "$ref": "#/$defs/handlerAction"
+        },
+        {
+          "$ref": "#/$defs/urlAction"
+        },
+        {
+          "$ref": "#/$defs/modelAction"
+        },
+        {
+          "$ref": "#/$defs/operationAction"
+        },
+        {
+          "$ref": "#/$defs/refAction"
+        }
+      ]
+    },
+    "repeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "$ref": "#/$defs/expression"
+        },
+        "as": {
+          "$ref": "#/$defs/identifier"
+        },
+        "index": {
+          "$ref": "#/$defs/identifier"
+        },
+        "key": {
+          "$ref": "#/$defs/expression"
+        },
+        "empty": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blockNode"
+          }
+        }
+      }
+    },
+    "bindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "disabled": {
+          "$ref": "#/$defs/expressionOrBoolean"
+        },
+        "readOnly": {
+          "$ref": "#/$defs/expressionOrBoolean"
+        }
+      }
+    },
+    "nodeBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blockId": {
+          "$ref": "#/$defs/blockId"
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "componentRef": {
+          "$ref": "#/$defs/componentRef"
+        },
+        "slot": {
+          "$ref": "#/$defs/identifier"
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "bindings": {
+          "$ref": "#/$defs/bindings"
+        },
+        "visible": {
+          "$ref": "#/$defs/expressionOrBoolean"
+        },
+        "repeat": {
+          "$ref": "#/$defs/repeat"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/blockNode"
+          }
+        },
+        "slots": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/blockNode"
+            }
+          }
+        },
+        "actions": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/triggerName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/action"
+          }
+        }
+      }
+    },
+    "blockNode": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/nodeBase",
+          "required": [
+            "blockId"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/nodeBase",
+          "required": [
+            "componentRef"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/nodeBase",
+          "required": [
+            "slot"
+          ],
+          "type": "object",
+          "not": {
+            "required": [
+              "repeat"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

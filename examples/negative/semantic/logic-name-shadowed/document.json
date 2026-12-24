@@ -1,0 +1,18 @@
+{
+  "name": "logic-name-shadowed-doc",
+  "uses": {
+    "rules": { "path": "order-rules" }
+  },
+  "logic": {
+    "computed": {
+      "rules": {
+        "params": [],
+        "returns": "number",
+        "body": [{ "kind": "return", "value": { "kind": "literal", "value": 1 } }]
+      }
+    }
+  },
+  "blocks": [
+    { "blockId": "ui.text", "props": { "textKey": "ui.total" } }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "specVersion": "v1",
+  "name": "profiles-sample",
+  "description": "Minimal profile capability fixture: rawHtml is rejected by the web-ssr profile.",
+  "suite": "profiles",
+  "cases": [
+    {
+      "id": "profile-rawhtml-ssr-01",
+      "description": "rawHtml block requires capabilities.rawHtml true",
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "blocks": ["ui.text"],
+          "rawHtml": false,
+          "layerH": false,
+          "actions": []
+        }
+      },
+      "document": {
+        "name": "rawhtml-page",
+        "blocks": [
+          { "blockId": "rawHtml", "props": { "html": "<b>Trusted copy</b>" } }
+        ]
+      },
+      "expect": { "kind": "diagnostic", "code": "PROFILE_RAWHTML_UNSUPPORTED" }
+    }
+  ]
+}

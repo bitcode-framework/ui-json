@@ -1,0 +1,84 @@
+{
+  "version": "1.0.0",
+  "label": "Order pricing rules",
+  "description": "Pure pricing logic and the order submit handler shared by order documents.",
+  "exports": {
+    "lineSubtotal": {
+      "kind": "pure",
+      "params": ["line"],
+      "returns": "number",
+      "body": [
+        {
+          "kind": "let",
+          "name": "price",
+          "value": { "kind": "path", "path": "args.line.price" }
+        },
+        {
+          "kind": "let",
+          "name": "qty",
+          "value": { "kind": "path", "path": "args.line.qty" }
+        },
+        {
+          "kind": "return",
+          "value": {
+            "kind": "op",
+            "op": "mul",
+            "args": [
+              { "kind": "path", "path": "args.price" },
+              { "kind": "path", "path": "args.qty" }
+            ]
+          }
+        }
+      ]
+    },
+    "computeTotal": {
+      "kind": "pure",
+      "params": ["prices"],
+      "returns": "number",
+      "body": [
+        {
+          "kind": "return",
+          "value": {
+            "kind": "op",
+            "op": "sum",
+            "args": [{ "kind": "path", "path": "args.prices" }]
+          }
+        }
+      ]
+    },
+    "submitOrder": {
+      "kind": "handler",
+      "params": ["draft"],
+      "returns": "object",
+      "body": [
+        {
+          "kind": "if",
+          "test": {
+            "kind": "op",
+            "op": "isEmpty",
+            "args": [{ "kind": "path", "path": "args.draft" }]
+          },
+          "then": [
+            {
+              "kind": "return",
+              "value": { "kind": "literal", "value": null }
+            }
+          ]
+        },
+        {
+          "kind": "callAction",
+          "action": {
+            "type": "operation",
+            "name": "sales.placeOrder",
+            "input": { "kind": "path", "path": "args.draft" }
+          },
+          "result": "placed"
+        },
+        {
+          "kind": "return",
+          "value": { "kind": "path", "path": "args.placed" }
+        }
+      ]
+    }
+  }
+}

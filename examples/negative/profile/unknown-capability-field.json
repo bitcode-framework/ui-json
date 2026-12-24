@@ -1,0 +1,11 @@
+{
+  "profile": "web",
+  "description": "Invalid: unknown capability field.",
+  "capabilities": {
+    "blocks": ["ui.heading"],
+    "rawHtml": false,
+    "layerH": true,
+    "actions": ["local"],
+    "animation": true
+  }
+}

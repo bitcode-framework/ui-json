@@ -1,0 +1,8 @@
+{
+  "name": "unknown-top-level",
+  "description": "Invalid: 'profile' is not part of a ui-json definition document.",
+  "profile": "web",
+  "blocks": [
+    { "blockId": "ui.heading", "props": { "textKey": "ui.title" } }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "logic-ref-missing-export",
+  "description": "Semantic: a uses alias reference must resolve to an existing export.",
+  "document": "document.json",
+  "profile": "web",
+  "modules": { "logic/order-rules": "order-rules.json" },
+  "expect": ["LOGIC_REF_UNRESOLVED"]
+}

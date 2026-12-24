@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/profile.schema.json",
+  "title": "ui-json output profile capability manifest v1",
+  "description": "Capability declaration for a ui-json output profile. Capability mismatches are fail-loud (PROFILE_*): a renderer or compiler MUST NOT silently fall back.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile",
+    "capabilities"
+  ],
+  "properties": {
+    "profile": {
+      "$ref": "#/$defs/profileId"
+    },
+    "description": {
+      "type": "string"
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "blocks",
+        "rawHtml",
+        "layerH",
+        "actions"
+      ],
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/blockId",
+            "not": {
+              "const": "rawHtml"
+            }
+          }
+        },
+        "components": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/componentRef"
+          }
+        },
+        "rawHtml": {
+          "type": "boolean"
+        },
+        "layerH": {
+          "type": "boolean"
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "local",
+              "handler",
+              "url",
+              "model",
+              "operation",
+              "ref"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "web-ssr"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "layerH": {
+                "const": false
+              },
+              "rawHtml": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "const": "flutter"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "rawHtml": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "capabilities"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "required": [
+              "layerH"
+            ],
+            "properties": {
+              "layerH": {
+                "const": false
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "actions": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "local",
+                    "url",
+                    "model",
+                    "operation"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "profileId": {
+      "enum": [
+        "web",
+        "web-ssr",
+        "flutter"
+      ]
+    },
+    "blockId": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)*$"
+    },
+    "componentRef": {
+      "type": "string",
+      "pattern": "^(?:[a-z][a-zA-Z0-9_-]*::)?(?:components@)?[a-z0-9][a-z0-9/_-]*$"
+    }
+  }
+}

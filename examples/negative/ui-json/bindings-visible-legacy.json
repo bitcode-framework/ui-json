@@ -1,0 +1,13 @@
+{
+  "name": "bindings-visible-legacy",
+  "description": "Invalid: visible is a node-level directive, never a bindings key.",
+  "blocks": [
+    {
+      "blockId": "ui.heading",
+      "bindings": {
+        "visible": { "kind": "literal", "value": true }
+      },
+      "props": { "textKey": "ui.title" }
+    }
+  ]
+}

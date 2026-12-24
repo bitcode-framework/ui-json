@@ -1,0 +1,10 @@
+{
+  "profile": "flutter",
+  "description": "Invalid: flutter must declare rawHtml false.",
+  "capabilities": {
+    "blocks": ["ui.heading"],
+    "rawHtml": true,
+    "layerH": true,
+    "actions": ["local"]
+  }
+}

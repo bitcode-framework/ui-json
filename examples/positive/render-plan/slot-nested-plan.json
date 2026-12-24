@@ -1,0 +1,71 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "page.card:0",
+    "blockId": "page.card",
+    "children": [
+      {
+        "kind": "slot",
+        "key": "slot:header",
+        "name": "header",
+        "children": [
+          {
+            "kind": "element",
+            "key": "components@badge:1",
+            "componentRef": "components@badge",
+            "props": {
+              "labelKey": "card.badge"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "repeat",
+        "key": "components@list/rows:2",
+        "items": [
+          {
+            "key": "r1",
+            "index": 0,
+            "node": {
+              "kind": "element",
+              "key": "components@list/rows:2.0",
+              "componentRef": "components@list/rows",
+              "children": [
+                {
+                  "kind": "element",
+                  "key": "components@field/text:2.0.0",
+                  "componentRef": "components@field/text",
+                  "props": {
+                    "name": "title",
+                    "labelKey": "rows.title"
+                  },
+                  "inputs": {
+                    "value": "First"
+                  }
+                },
+                {
+                  "kind": "slot",
+                  "key": "slot:detail",
+                  "name": "detail",
+                  "children": [
+                    {
+                      "kind": "element",
+                      "key": "components@detail:2.0.1.0",
+                      "componentRef": "components@detail",
+                      "inputs": {
+                        "row": {
+                          "id": 1
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

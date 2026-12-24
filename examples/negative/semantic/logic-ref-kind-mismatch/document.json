@@ -1,0 +1,15 @@
+{
+  "name": "logic-ref-kind-mismatch-doc",
+  "uses": {
+    "rules": { "path": "order-rules" }
+  },
+  "blocks": [
+    {
+      "componentRef": "components@button/submit",
+      "props": { "labelKey": "ui.submit" },
+      "actions": {
+        "click": { "type": "ref", "ref": "rules.lineSubtotal" }
+      }
+    }
+  ]
+}

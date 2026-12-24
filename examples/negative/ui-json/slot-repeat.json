@@ -1,0 +1,14 @@
+{
+  "name": "slot-repeat",
+  "blocks": [
+    {
+      "slot": "main",
+      "repeat": {
+        "items": {
+          "kind": "path",
+          "path": "values.items"
+        }
+      }
+    }
+  ]
+}

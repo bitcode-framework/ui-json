@@ -1,0 +1,547 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/conformance.schema.json",
+  "title": "ui-json conformance wrapper v1",
+  "description": "Language-neutral conformance manifest and fixture wrapper. specVersion is wrapper metadata only; ui-json definition documents MUST NOT carry it. Expression cases carry candidate ASTs verbatim (they may be invalid on purpose). Legacy GoldenFixture case ids (e.g. AGG-001, sl-startsWith) are accepted; the 9 legacy files (122 cases) were verified unchanged in WP-UJ-01 and are migrated/validated automatically in WP-UJ-02.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/manifest"
+    },
+    {
+      "$ref": "#/$defs/fixture"
+    }
+  ],
+  "$defs": {
+    "suiteName": {
+      "enum": [
+        "expressions",
+        "logic",
+        "document",
+        "render-plan",
+        "profiles",
+        "actions"
+      ]
+    },
+    "category": {
+      "enum": [
+        "comparison",
+        "path",
+        "null",
+        "aggregation",
+        "string-list",
+        "date",
+        "function",
+        "error",
+        "permission"
+      ]
+    },
+    "profileId": {
+      "enum": [
+        "web",
+        "web-ssr",
+        "flutter"
+      ]
+    },
+    "fixturePath": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9/_.-]*\\.json$"
+    },
+    "caseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    },
+    "exportName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+      "not": {
+        "enum": [
+          "eval",
+          "Function",
+          "setTimeout",
+          "setInterval",
+          "setImmediate",
+          "require",
+          "process",
+          "globalThis",
+          "window",
+          "document",
+          "fetch",
+          "constructor",
+          "__proto__",
+          "prototype",
+          "reflect"
+        ]
+      }
+    },
+    "jsonValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        }
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "meta": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "services": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "permissions": {
+          "$ref": "#/$defs/jsonValue"
+        }
+      }
+    },
+    "expect": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "value"
+            },
+            "value": {
+              "$ref": "#/$defs/jsonValue"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "code"
+          ],
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]+$"
+            },
+            "pathPattern": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "properties": {
+            "kind": {
+              "const": "denied"
+            },
+            "reason": {
+              "enum": [
+                "unauthorized-field",
+                "unauthorized-service"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "valid"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "code"
+          ],
+          "properties": {
+            "kind": {
+              "const": "diagnostic"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]+$"
+            },
+            "pathPattern": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "plan"
+          ],
+          "properties": {
+            "kind": {
+              "const": "plan"
+            },
+            "plan": {
+              "$ref": "#/$defs/jsonValue"
+            }
+          }
+        }
+      ]
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "specVersion",
+        "name",
+        "suites"
+      ],
+      "properties": {
+        "specVersion": {
+          "const": "v1"
+        },
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "description": {
+          "type": "string"
+        },
+        "suites": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "suite",
+              "fixtures"
+            ],
+            "properties": {
+              "suite": {
+                "$ref": "#/$defs/suiteName"
+              },
+              "fixtures": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/fixturePath"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "fixture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "cases"
+      ],
+      "properties": {
+        "specVersion": {
+          "const": "v1"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+        },
+        "description": {
+          "type": "string"
+        },
+        "suite": {
+          "$ref": "#/$defs/suiteName"
+        },
+        "category": {
+          "$ref": "#/$defs/category"
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/case"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": [
+              "specVersion"
+            ],
+            "properties": {
+              "specVersion": {
+                "const": "v1"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "required": [
+              "suite"
+            ],
+            "properties": {
+              "suite": true
+            }
+          }
+        }
+      ]
+    },
+    "case": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/expressionCase"
+        },
+        {
+          "$ref": "#/$defs/logicCase"
+        },
+        {
+          "$ref": "#/$defs/documentCase"
+        },
+        {
+          "$ref": "#/$defs/renderPlanCase"
+        },
+        {
+          "$ref": "#/$defs/profileCase"
+        }
+      ]
+    },
+    "expressionCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "expr",
+        "scope",
+        "expect"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "description": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "expr": {
+          "type": "object",
+          "minProperties": 1
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "permissions": {
+          "$ref": "#/$defs/jsonValue"
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        }
+      }
+    },
+    "logicCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "target",
+        "modules",
+        "export",
+        "expect"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "description": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/fixturePath"
+        },
+        "modules": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "export": {
+          "$ref": "#/$defs/exportName"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        }
+      }
+    },
+    "documentCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "document",
+        "expect"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "description": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "document": {
+          "type": "object",
+          "minProperties": 1
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        }
+      }
+    },
+    "renderPlanCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "document",
+        "profile",
+        "expect"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "description": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "document": {
+          "type": "object",
+          "minProperties": 1
+        },
+        "profile": {
+          "$ref": "#/$defs/profileId"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        }
+      }
+    },
+    "profileCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "manifest",
+        "document",
+        "expect"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "description": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "manifest": {
+          "type": "object",
+          "minProperties": 1
+        },
+        "document": {
+          "type": "object",
+          "minProperties": 1
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        }
+      }
+    }
+  }
+}

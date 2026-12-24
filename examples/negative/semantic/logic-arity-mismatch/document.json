@@ -1,0 +1,40 @@
+{
+  "name": "logic-arity-mismatch-doc",
+  "logic": {
+    "computed": {
+      "lineTotal": {
+        "params": ["line"],
+        "returns": "number",
+        "body": [
+          {
+            "kind": "return",
+            "value": {
+              "kind": "op",
+              "op": "mul",
+              "args": [
+                { "kind": "path", "path": "args.line.price" },
+                { "kind": "path", "path": "args.line.qty" }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "blocks": [
+    {
+      "blockId": "ui.text",
+      "props": { "textKey": "ui.total" },
+      "inputs": {
+        "value": {
+          "kind": "call",
+          "fn": "lineTotal",
+          "args": [
+            { "kind": "literal", "value": 1 },
+            { "kind": "literal", "value": 2 }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "profile-block-unsupported",
+  "description": "Semantic: a blockId must be listed in the profile capabilities blocks list.",
+  "document": "document.json",
+  "profile": "web-ssr",
+  "expect": ["PROFILE_BLOCK_UNSUPPORTED"]
+}

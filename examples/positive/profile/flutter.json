@@ -1,0 +1,26 @@
+{
+  "profile": "flutter",
+  "description": "Flutter interactive profile: Layer H allowed, rawHtml never supported.",
+  "capabilities": {
+    "blocks": [
+      "page.form",
+      "field.currency",
+      "order.lines",
+      "ui.heading",
+      "ui.text",
+      "ui.emptyState"
+    ],
+    "components": [
+      "components@field/text",
+      "components@field/number",
+      "components@field/currency",
+      "components@button/submit",
+      "components@button/quote",
+      "components@button/save",
+      "components@button/print"
+    ],
+    "rawHtml": false,
+    "layerH": true,
+    "actions": ["local", "handler", "url", "model", "operation", "ref"]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "profile-action-unsupported",
+  "description": "Semantic: an action type requires it in the profile capabilities actions list.",
+  "document": "document.json",
+  "profile": "web-ssr",
+  "expect": ["PROFILE_ACTION_UNSUPPORTED"]
+}

@@ -1,0 +1,12 @@
+{
+  "profile": "web",
+  "capabilities": {
+    "blocks": [
+      "ui.text",
+      "rawHtml"
+    ],
+    "rawHtml": true,
+    "layerH": true,
+    "actions": []
+  }
+}

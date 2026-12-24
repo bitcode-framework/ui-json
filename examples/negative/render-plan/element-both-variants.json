@@ -1,0 +1,9 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "ui.text:0",
+    "blockId": "ui.text",
+    "componentRef": "components@field/text"
+  }
+}

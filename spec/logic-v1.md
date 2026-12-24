@@ -26,7 +26,10 @@ Hard rules (ADR-025 D18–D21):
 
 ## 2. External logic module (`logic/**/*.json`)
 
-An external logic module is a JSON object with only:
+An external logic module is a JSON object with only (path-identified — there is **no** `id` field;
+its identity is its file path under the module's `logic/` folder, e.g.
+`logic/order-rules.json` is referenced as `order-rules` and the `logic/` folder is implied by
+host convention, with optional `logic@` keyword accepted in `uses.path`):
 
 | Field | Required | Rule |
 |---|---|---|
@@ -105,6 +108,13 @@ kind → structural schema error; semantic validators report `LOGIC_STATEMENT_NO
 recursion (cyclic computed/export references → `EXPR_CYCLE`), assignment/mutation statements.
 Error handling is result-driven: action failures return an `ActionResult` with `ok: false` and
 errors; branch on it with `if`.
+
+Loop policy (v1): there is no loop statement at all. `for` (including bounded `for`) is
+explicitly deferred to a later edition after ADR-025 D20 review; it is not part of v1 and is
+rejected as an unknown statement kind (`LOGIC_FORBIDDEN_CONSTRUCT`/structural schema error). This
+does not reintroduce arbitrary iteration: UI list iteration is the bounded `repeat` directive
+(max 1000 items, [language-v1.md](language-v1.md) §4.2) and logic is straight-line/`if`-branching
+only. Determinism and step budgets still apply.
 
 ## 5. References and resolution
 

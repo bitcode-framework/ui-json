@@ -162,3 +162,93 @@ test('conformance wrapper rejects malformed expectations', () => {
   assert.equal(validate('conformance', { name: 'bad', cases: [] }), false);
   assert.equal(validate('conformance', { name: 'bad', cases: [{ id: 'x', expr: { kind: 'literal', value: 1 }, scope: {}, expect: { kind: 'value' } }] }), false);
 });
+
+test('render-plan elementPlan keeps props and inputs separate and requires exactly one variant (B3, m1)', () => {
+  const baseNode = {
+    kind: 'element',
+    key: 'ui.text:0',
+    blockId: 'ui.text',
+    props: { value: 'static', labelKey: 'ui.label' },
+    inputs: { value: 'evaluated' },
+  };
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: baseNode }),
+    true,
+    ajv.errorsText(validators['render-plan'].errors),
+  );
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: { kind: 'element', key: 'k', blockId: 'ui.text', componentRef: 'components@field/text' },
+    }),
+    false,
+  );
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: { kind: 'element', key: 'k' } }),
+    false,
+    'neither blockId nor componentRef is rejected',
+  );
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: { ...baseNode, inputs: [] } }),
+    false,
+    'inputs must be an object',
+  );
+});
+
+test('render-plan repeatItem.key is a non-empty string (M4)', () => {
+  const planWithKey = (key) => ({
+    profile: 'web',
+    root: {
+      kind: 'repeat',
+      key: 'r:0',
+      items: [{ key, index: 0, node: { kind: 'hidden', key: 'r:0.0', reason: 'literal' } }],
+    },
+  });
+  assert.equal(validate('render-plan', planWithKey('row-1')), true);
+  assert.equal(validate('render-plan', planWithKey('0')), true);
+  assert.equal(validate('render-plan', planWithKey(1)), false);
+  assert.equal(validate('render-plan', planWithKey('')), false);
+});
+
+test('value-or-expression rejects malformed expression-like objects while literal positions stay literal (M5, O1)', () => {
+  const doc = (node, extra = {}) => ({ name: 'vexpr-probe', blocks: [{ blockId: 'ui.text', ...node }], ...extra });
+  assert.equal(validate('ui-json', doc({ inputs: { value: { kind: 'path' } } })), false);
+  assert.equal(validate('ui-json', doc({ inputs: { value: { kind: 'op', op: 'add' } } })), false);
+  assert.equal(validate('ui-json', doc({ inputs: { value: { kind: 'path', path: 'values.x' } } })), true);
+  assert.equal(validate('ui-json', doc({ props: { value: { kind: 'path' } } })), true);
+  assert.equal(
+    validate('ui-json', doc({ bindings: { values: { a: { kind: 'path' } }, data: { b: { kind: 'op', op: 'add' } } } })),
+    true,
+  );
+  assert.equal(
+    validate('ui-json', {
+      name: 'vexpr-probe',
+      inputs: { value: { type: 'string', default: { kind: 'path' } } },
+      blocks: [{ blockId: 'ui.text' }],
+    }),
+    true,
+  );
+  assert.equal(
+    validate('ui-json', doc({ visible: { kind: 'path' } })),
+    false,
+    'visible is an expression position, not literal JSON',
+  );
+  assert.equal(
+    validate('ui-json', doc({ visible: { kind: 'op', op: 'xor', args: [] } })),
+    true,
+    'operator membership is semantic, not schema-enumerated (O1)',
+  );
+});
+
+test('profile schema rejects rawHtml in blocks and handler/ref actions when layerH is false (m2)', () => {
+  const manifest = (overrides = {}) => ({
+    profile: 'web',
+    capabilities: { blocks: ['ui.text'], rawHtml: false, layerH: true, actions: [], ...overrides },
+  });
+  assert.equal(validate('profile', manifest({ rawHtml: true })), true);
+  assert.equal(validate('profile', manifest({ blocks: ['ui.text', 'rawHtml'], rawHtml: true })), false);
+  assert.equal(validate('profile', manifest({ layerH: false, actions: ['local', 'url', 'model', 'operation'] })), true);
+  assert.equal(validate('profile', manifest({ layerH: false, actions: ['handler'] })), false);
+  assert.equal(validate('profile', manifest({ layerH: false, actions: ['ref'] })), false);
+  assert.equal(validate('profile', manifest({ layerH: true, actions: ['handler', 'ref'] })), true);
+});

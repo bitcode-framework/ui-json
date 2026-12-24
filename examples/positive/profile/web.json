@@ -8,8 +8,7 @@
       "order.lines",
       "ui.heading",
       "ui.text",
-      "ui.emptyState",
-      "rawHtml"
+      "ui.emptyState"
     ],
     "components": [
       "components@field/text",

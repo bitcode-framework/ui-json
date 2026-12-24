@@ -106,7 +106,8 @@ test('positive examples and conformance carry no in-document $schema/schema_vers
     assert.deepEqual(deepKeys(doc, '$schema'), [], `${rel}: $schema is not allowed`);
     assert.deepEqual(deepKeys(doc, 'schema_version'), [], `${rel}: schema_version is not allowed`);
     for (const hit of deepKeys(doc, 'specVersion')) {
-      assert.ok(rel.startsWith('examples') ? rel.includes('conformance') || true : true);
+      const isWrapper = rel.startsWith(`conformance${path.sep}`) || rel.startsWith(`examples${path.sep}positive${path.sep}conformance${path.sep}`);
+      assert.ok(isWrapper, `${rel}: specVersion is allowed only in conformance wrapper roots`);
       assert.equal(hit.atRoot, true, `${rel}: specVersion must only appear at the wrapper root`);
       assert.equal(hit.value, 'v1');
     }
@@ -157,6 +158,7 @@ test('spec map lists existing non-empty spec files and internal links resolve', 
     'language-v1.md',
     'logic-v1.md',
     'profiles-v1.md',
+    'render-plan-v1.md',
     'runtime-v1.md',
   ];
   for (const f of expected) {

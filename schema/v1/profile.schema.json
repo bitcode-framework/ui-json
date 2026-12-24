@@ -30,7 +30,10 @@
           "type": "array",
           "uniqueItems": true,
           "items": {
-            "$ref": "#/$defs/blockId"
+            "$ref": "#/$defs/blockId",
+            "not": {
+              "const": "rawHtml"
+            }
           }
         },
         "components": {
@@ -109,6 +112,48 @@
             "properties": {
               "rawHtml": {
                 "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "capabilities"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "required": [
+              "layerH"
+            ],
+            "properties": {
+              "layerH": {
+                "const": false
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "actions": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "local",
+                    "url",
+                    "model",
+                    "operation"
+                  ]
+                }
               }
             }
           }

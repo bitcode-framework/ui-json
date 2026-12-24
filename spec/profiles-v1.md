@@ -46,16 +46,19 @@ A profile manifest is a JSON object with only:
 |---|---|---|
 | `profile` | yes | enum `web`, `web-ssr`, `flutter`. |
 | `description` | no | string. |
-| `capabilities.blocks` | yes | array of unique block ids (`^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$`). Catalog block ids supported by the profile. `rawHtml` is NOT listed here (gated by the `rawHtml` flag). |
+| `capabilities.blocks` | yes | array of unique block ids (`^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$`). Catalog block ids supported by the profile. `rawHtml` is NOT listed here (gated by the `rawHtml` flag); the schema rejects `"rawHtml"` in this array (`not: {const: "rawHtml"}`). |
 | `capabilities.components` | no | array of unique component refs (`[<module>::][components@]<path>`). Component documents supported by the profile. |
 | `capabilities.rawHtml` | yes | boolean. `web` may be `true`; schema forces `false` for `web-ssr` and `flutter`. |
 | `capabilities.layerH` | yes | boolean. Schema forces `false` for `web-ssr`. |
-| `capabilities.actions` | yes | array of unique action types from `local`, `handler`, `url`, `model`, `operation`, `ref`. Types the profile can execute. `web-ssr` normally declares `[]`. |
+| `capabilities.actions` | yes | array of unique action types from `local`, `handler`, `url`, `model`, `operation`, `ref`. Types the profile can execute. Schema enforces that when `layerH` is `false` the array cannot contain `handler`/`ref` (only `local`, `url`, `model`, `operation`); `web-ssr` normally declares `[]`. The schema does not inspect documents; missing action support for a document action is the semantic check below (`PROFILE_ACTION_UNSUPPORTED`). |
 
-Schema conditionals enforce the matrix in §1. An internally inconsistent manifest (e.g.
-`web-ssr` with `layerH: true`) is structurally invalid (`PROFILE_MANIFEST_INVALID` for runtime
-validators loading it). No manifest field defaults silently; a missing/invalid manifest is a hard
-error (`PROFILE_MANIFEST_INVALID` / `PROFILE_UNKNOWN`).
+Schema conditionals enforce the matrix in §1 (web-ssr `layerH:false`/`rawHtml:false`, flutter
+`rawHtml:false`, `layerH:false` forbids `handler`/`ref` in `capabilities.actions`, `blocks`
+rejects `rawHtml`). The schema validates the manifest only; it does not inspect a document (that
+is the semantic capability check in §3). An internally inconsistent manifest (e.g. `web-ssr` with
+`layerH: true`) is structurally invalid (`PROFILE_MANIFEST_INVALID` for runtime validators
+loading it). No manifest field defaults silently; a missing/invalid manifest is a hard error
+(`PROFILE_MANIFEST_INVALID` / `PROFILE_UNKNOWN`).
 
 ## 3. Capability validation contract
 

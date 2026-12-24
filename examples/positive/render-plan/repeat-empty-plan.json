@@ -1,0 +1,40 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "page.empty:0",
+    "blockId": "page.empty",
+    "children": [
+      {
+        "kind": "repeat",
+        "key": "order.lines:1",
+        "items": [],
+        "empty": [
+          {
+            "kind": "element",
+            "key": "ui.emptyState:1.empty.0",
+            "blockId": "ui.emptyState",
+            "props": {
+              "messageKey": "sales.order.lines.empty"
+            }
+          },
+          {
+            "kind": "slot",
+            "key": "slot:emptyHint",
+            "name": "emptyHint",
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui.text:1.empty.1.0",
+                "blockId": "ui.text",
+                "props": {
+                  "textKey": "sales.order.lines.hint"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

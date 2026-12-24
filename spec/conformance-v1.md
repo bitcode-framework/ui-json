@@ -12,7 +12,8 @@ Canonical files: [`../conformance/`](../conformance/README.md).
 
 - A **manifest** (`conformance/manifest.json` or any equivalent file) and a **fixture file** are
   **wrappers**. `specVersion: "v1"` is REQUIRED at the manifest root and ALLOWED at the fixture
-  root (legacy fixture files omit it and are treated as v1).
+  root. Legacy fixture files omit `specVersion` (implicitly `v1`); when a fixture declares
+  `specVersion`, it MUST also declare `suite` (enforced by `conformance.schema.json`).
 - `specVersion` is the **only** version marker in conformance wrappers, and wrappers MUST NOT
   appear as definition documents. ui-json documents/logic/RenderPlan/profile manifests carry no
   `$schema`/`schema_version`/`specVersion` ([spec/README.md](README.md)).
@@ -51,7 +52,7 @@ Common fields:
 | `specVersion` | no (legacy) / yes (canonical) | `"v1"` when present. |
 | `name` | yes | `^[a-z][a-zA-Z0-9_-]*$`. |
 | `description` | no | string. |
-| `suite` | no | One of the suite names; REQUIRED in canonical v1 fixtures, omitted in legacy expression files (implicitly `expressions`). |
+| `suite` | required when `specVersion` is present | One of the suite names; omitted in legacy expression files (implicitly `expressions`). |
 | `category` | no | Legacy expression category (`comparison`, `path`, `null`, `aggregation`, `string-list`, `date`, `function`, `error`, `permission`). |
 | `cases` | yes | Non-empty array of cases. |
 
@@ -60,8 +61,11 @@ form below and MUST reject unknown case shapes rather than skipping them.
 
 ### 3.1 Case forms
 
-All cases have `id` (`^[a-z0-9][a-z0-9-]*$`, unique within the fixture), optional `description`
-and `notes`, and `expect`.
+All cases have `id` (`^[A-Za-z0-9][A-Za-z0-9_-]*$`, unique within the fixture), optional
+`description` and `notes`, and `expect`. The id pattern accepts legacy shapes unchanged
+(`AGG-001`, `sl-startsWith`, `sl-endsWith`, `sl-startsWith-list-error`, `path-01`, `perm-*`).
+New cases SHOULD use lowercase-hyphen ids (e.g. `ui-repeat-visible-01`) for consistency; case
+ids are stable forever and never renamed.
 
 | Case form | Required fields | Purpose |
 |---|---|---|
@@ -81,19 +85,33 @@ Scope object shape (expression/logic/render-plan cases):
 ```
 
 All keys are optional; `permissions` carries the JSON form of the permission snapshot (arrays,
-facts object) and is passed through as-is. Legacy fixtures place the same snapshot either in
+facts object, optional `superuser` boolean) as defined in
+[expressions-v1.md](expressions-v1.md) §4.1. Legacy fixtures place the same snapshot either in
 `scope.permissions` or at case level `permissions` (case-level wins for permission cases).
+Permission authorization follows [expressions-v1.md](expressions-v1.md) §4.2 exactly: only
+`values`/`data`/`services` are gated; `meta`/`permissions`/`args`/sigils are ungated; absent/null
+snapshot or `superuser: true` bypasses; bare namespace roots and non-property first accessors are
+denied under an active snapshot; an undefined allowlist allows named fields when no allowlist at
+all is defined (facts-only/empty) and denies the namespace when any other allowlist is defined
+(mixed); defined allowlists check membership (array `includes` or Set `has`, empty array denies
+all). Runners apply these evaluator rules directly to the case scope + snapshot; the legacy
+harness additionally runs the host pre-filter builder for case-level `permissions`, with
+identical outcomes on the fixture suite.
 
 ### 3.2 Expected outcomes (`expect`)
 
-| `kind` | Required | Meaning |
-|---|---|---|
-| `value` | `value` | Evaluation succeeds and deep-equals `value`. |
-| `error` | `code` | Evaluation/validation fails with that code; optional `pathPattern` is a regex matched against the error's `nodePath` or `path`. |
-| `denied` | `reason` (`unauthorized-field` or `unauthorized-service`) | The scope builder rejects the read before evaluation. |
-| `valid` | — | Document/manifest/case is valid (no `error` diagnostics). |
-| `diagnostic` | `code` | Validation/compilation reports that diagnostic code; optional `pathPattern`. |
-| `plan` | `plan` | Compiled RenderPlan deep-equals `plan` (canonical JSON). |
+`expect` is a strict discriminated object: only the fields listed for its `kind` are allowed
+(`conformance.schema.json` uses `oneOf` with closed objects). Fields belonging to another kind
+are rejected by schema.
+
+| `kind` | Required | Allowed fields | Meaning |
+|---|---|---|---|
+| `value` | `value` | `kind`, `value` | Evaluation succeeds and deep-equals `value`. |
+| `error` | `code` | `kind`, `code`, `pathPattern` | Evaluation/validation fails with that code; optional `pathPattern` is a regex matched against the error's `nodePath` or `path`. |
+| `denied` | `reason` (`unauthorized-field` or `unauthorized-service`) | `kind`, `reason` | The evaluator/scope builder rejects the read with `EXPR_PATH_UNAUTHORIZED`. |
+| `valid` | — | `kind` | Document/manifest/case is valid (no `error` diagnostics). |
+| `diagnostic` | `code` | `kind`, `code`, `pathPattern` | Validation/compilation reports that diagnostic code; optional `pathPattern`. |
+| `plan` | `plan` | `kind`, `plan` | Compiled RenderPlan deep-equals `plan` (canonical JSON). |
 
 Runners MUST compare expected `value`/`plan` structurally (deep equality with exact number
 types: integers stay integers; no loose coercion) and MUST fail the case when the actual outcome
@@ -114,7 +132,7 @@ validator is what is under test.
 | `expressions` | expression | The 122 golden cases from `@bitcode/ui-schema` (see §5). Categories follow the legacy `category` enum. |
 | `logic` | logic | Layer P pure exports first; Layer H handler cases (actions/operations) are added with the Layer H runtime (WP-UJ-04) using the same case form and `expect` kinds. |
 | `document` | document | Structural + document-level semantic checks against `expect: valid | diagnostic`. |
-| `render-plan` | render-plan | Canonical RenderPlan output per profile, including `visible` -> `hidden`, `repeat` -> `repeat`, diagnostics -> `error` nodes. |
+| `render-plan` | render-plan | Canonical RenderPlan output per profile, including `visible` -> `hidden`, `repeat` -> `repeat` (per-item `visible`; item entries kept), deterministic keys and `inputs`; see [render-plan-v1.md](render-plan-v1.md). |
 | `profiles` | profile | Capability manifest + document checks (`PROFILE_*`). |
 | `actions` | reserved | Action/effect runtime conformance (ActionRunner); schema reserves the suite name; fixtures added with the runtime work packages. |
 
@@ -137,9 +155,9 @@ Mapping to the v1 wrapper (no field renamed, no semantics changed):
 |---|---|
 | fixture `name`, `description` | same |
 | fixture `category` | same; one of the 9 expression categories |
-| fixture absence of `specVersion` | implicit `v1` (legacy files validate unchanged) |
+| fixture absence of `specVersion` | implicit `v1` (legacy files omit the marker; still schema-valid) |
 | fixture absence of `suite` | implicit `expressions` |
-| `cases[].id` | stable case id; unique per fixture; never renamed |
+| `cases[].id` | stable case id; unique per fixture; legacy forms (`AGG-001`, `sl-startsWith`, `sl-endsWith`, `sl-startsWith-list-error`, `path-01`, `perm-*`) are accepted by `caseId`; never renamed |
 | `cases[].expr` | candidate AST (opaque object; may be invalid on purpose) |
 | `cases[].scope` | scope object; existing `values`/`meta`/`data`/`services`/`permissions`/`args` keys all accepted; `permissions` may be `{}` or a snapshot with arrays/facts |
 | `cases[].permissions` | case-level permission snapshot (kept; case-level wins) |
@@ -157,6 +175,20 @@ Acceptance rules for the legacy files:
 3. Fixture timeout/depth/budget cases remain part of the suite; runners MUST implement the same
    limits ([expressions-v1.md](expressions-v1.md) §7).
 4. No existing case id is renamed or removed; new cases are appended with unique ids.
+
+`PortableExpressionEnvelope` migration: the legacy `@bitcode/ui-schema` envelope
+`{ "schemaVersion": 1, "expr": <PortableExpression> }` is **not** part of ui-json v1. It is not
+accepted by `$defs.expression`, and conformance v1 expression cases carry the bare AST in
+`cases[].expr` (never an envelope). When WP-UJ-02 reads legacy fixture inputs/tooling that use the
+envelope, it unwraps it (`schemaVersion` must equal `1`, then take `expr`) and stores the bare
+AST; the envelope is never written into v1 documents, conformance fixtures or RenderPlans.
+
+Schema compatibility verification: the wrapper schema accepts the 9 legacy files' exact shape
+(`name`/`description`/`category`/`cases`, case keys `id`/`description`/`notes`/`expr`/`scope`/
+`permissions`/`expect`, scope keys `values`/`meta`/`data`/`services`/`args`/`permissions`, expect
+kinds `value`/`error`/`denied`). WP-UJ-01's test suite uses inline legacy ids/shapes (no
+dependency on the parent path); validating the 9 actual files byte-identically against the
+wrapper schema happens in WP-UJ-02 (and was checked manually during WP-UJ-01, see handoff).
 
 ## 6. Runner contract
 
@@ -205,4 +237,9 @@ Go SSR subset: `expressions`, `document`, `render-plan` (SSR subset of plans: `e
   unchanged (including opaque invalid candidate ASTs and case-level `permissions`).
 - `test/semantic.test.mjs` runs the test-only semantic checker over semantic negatives
   (cross-file/profile rules); this is a test harness, not a runtime validator.
+- `test/permission.test.mjs` locks the evaluator permission-authorization rules of
+  [expressions-v1.md](expressions-v1.md) §4.2 with a test-only decision helper and verifies the 15
+  legacy permission cases plus the facts-only/mixed/bare-root/superuser fixture.
+- `test/operators.test.mjs` locks the 25 canonical operator names/arities in the spec table
+  against the canonical explicit list.
 - The 122 legal golden cases are **not** copied in WP-UJ-01 (WP-UJ-02 owns the migration).

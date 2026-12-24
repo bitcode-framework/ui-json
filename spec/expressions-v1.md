@@ -37,9 +37,14 @@ invalid. A missing or non-primitive `value` is `EXPR_LITERAL_INVALID`.
 { "kind": "op", "op": "mul", "args": [ { "kind": "path", "path": "args.price" }, { "kind": "literal", "value": 2 } ] }
 ```
 
-`op` MUST be one of the 24 operators in §5. `args` MUST be an array of expression nodes. Unknown
-operator or wrong arity is `EXPR_OP_ARITY` (see §5 and the legacy compatibility table §9).
-Operand type failures at evaluation are `EXPR_OP_TYPE`; division by zero is `EXPR_OP_DIV_ZERO`.
+`op` MUST be one of the **25** operators in §5. `args` MUST be an array of expression nodes.
+Unknown operator or wrong arity is `EXPR_OP_ARITY` (see §5 and the legacy compatibility table
+§9.1). Operand type failures at evaluation are `EXPR_OP_TYPE`; division by zero is
+`EXPR_OP_DIV_ZERO`.
+
+The structural JSON Schema for `op` deliberately does **not** enumerate operator names: an
+unknown operator is reported by semantic validation as `EXPR_OP_ARITY` (one canonical path),
+never pre-empted by a generic `UI_SCHEMA_INVALID` error (see §9.2).
 
 ### `call`
 
@@ -86,11 +91,11 @@ An expression scope is an object with the fixed roots:
 
 | Root | Meaning | Permission-filtered |
 |---|---|---|
-| `values` | Form/page values for the current subtree. | Yes — `permissions.allowedValueFields` |
-| `meta` | UI/form metadata (touched, errors, mode, locale facts supplied by host). | No |
-| `data` | Data snapshots (records/lists). | Yes — `permissions.allowedDataKeys` |
-| `services` | Host-provided service values (read-only snapshots). | Yes — `permissions.allowedServices` |
-| `permissions` | Permission facts (`permissions.facts.<name>`). | No |
+| `values` | Form/page values for the current subtree. | Yes — `permissions.allowedValueFields` (§4) |
+| `meta` | UI/form metadata (touched, errors, mode, locale facts supplied by host). | No (ungated, always readable) |
+| `data` | Data snapshots (records/lists). | Yes — `permissions.allowedDataKeys` (§4) |
+| `services` | Host-provided service values (read-only snapshots). | Yes — `permissions.allowedServices` (§4) |
+| `permissions` | Permission facts (`permissions.facts.<name>`). | No (ungated, always readable) |
 | `args` | Caller-bound local values: document inputs, logic params, locals, repeat bindings, action event/value. | No (host pre-authorizes what it puts in `args`) |
 
 Plus sigils for nested/repeat scopes:
@@ -108,58 +113,167 @@ exist unless a declared input or binding provides them.
 
 ## 3. Path grammar
 
+Aligned with the canonical evaluator path parser (`parsePath` in `@bitcode/ui-schema`
+`src/expressions/scope.ts`; semantics only — no code is copied here). The evaluator parser is
+authoritative; the JSON Schema regex is an editor aid for the same grammar.
+
 ```ebnf
-path      := root ( "." segment | index )*
+path      := root ( "." name | index )*
 root      := "values" | "meta" | "data" | "services" | "permissions" | "args"
            | "$self" | "$parent" | "$root"
-segment   := name
 name      := [A-Za-z_$][A-Za-z0-9_$]*
-index     := "[" ( [0-9]+ | "$index" | "$self" | "$parent" | "$root" ) "]"
+index     := "[" ( digits | "$index" | "$self" | "$parent" | "$root" ) "]"
+digits    := [0-9]+
 ```
 
-Rules:
+Roots are the six scope roots plus the three nested-scope sigils `$self`/`$parent`/`$root`
+(§2). Sigils are a separate concept from scope roots: `$index` is a valid **index** expression
+only and is NOT a valid root; `$self`/`$parent`/`$root` are valid both as a root and as an index
+expression. A bracketed sigil index resolves to a number supplied by the nested scope.
 
-- Root is required; `$index` is not a valid root.
-- Array access is bracket-only; negative indices are rejected; indices are non-negative safe
-  integers.
-- `__proto__`, `constructor`, `prototype` are forbidden as segments.
-- No whitespace, no quoted keys, no wildcard, no function call syntax inside paths.
-- Any violation → `EXPR_PATH_MALFORMED`.
-- The JSON Schema `expression` definition carries the same regex for editor validation; the
-  evaluator is authoritative.
+Rules (exact evaluator behavior):
+
+- The root is required and must be one of the nine names above (`values`, `meta`, `data`,
+  `services`, `permissions`, `args`, `$self`, `$parent`, `$root`). Any other root (including
+  `$index`) → `EXPR_PATH_MALFORMED`.
+- Property access uses `.name`; names match `[A-Za-z_$][A-Za-z0-9_$]*` (a leading `$` is
+  allowed in property names; digits cannot start a name).
+- Bracket access is the only array index syntax (`data.items[0]`, `data.items[$index]`).
+  Indices are decimal digits `[0-9]+` with **non-negative safe-integer value**
+  (`0 ≤ n ≤ 2^53−1`); **leading zeros are accepted** by the parser and normalized to the numeric
+  value (`[007]` = index `7`); negative indices (`[-1]`, `[-0]`) and values above `2^53−1` are
+  rejected (`EXPR_PATH_MALFORMED`). `$index`, `$self`, `$parent`, `$root` are the only non-digit
+  index expressions; empty brackets `[]`, quoted keys and expressions are rejected.
+- `__proto__`, `constructor`, `prototype` are forbidden as **any** property segment (at any
+  depth) → `EXPR_PATH_MALFORMED`.
+- Multiple indices and mixed accessors are allowed (`data.items[0][1].name`,
+  `$parent[$index].name`, `values[0].a`).
+- No whitespace, no quoted keys, no wildcard, no function-call syntax, no trailing dot/bracket
+  (`values.`, `values[`) — all `EXPR_PATH_MALFORMED`.
+- Empty path → `EXPR_PATH_MALFORMED`.
+- Schema regex note: the `expression.path` JSON Schema pattern encodes roots, names, sigils,
+  brackets and the forbidden-segment rule. It is a syntactic editor aid and cannot express the
+  safe-integer numeric bound (`[0-9]+` of arbitrary length); implementations MUST enforce the
+  evaluator bound above. (The static `validatePath` helper in `@bitcode/ui-schema` must also
+  enforce the safe-integer bound; WP-UJ-02 reconciles it with `parsePath`.)
 
 ## 4. Permission filtering
 
-The host builds the scope and a `PermissionSnapshot` **before** evaluation. The evaluator
-receives the already-filtered scope (ADR-018 S5/S7):
+Adopted verbatim from the canonical evaluator (`@bitcode/ui` `evaluator.ts`
+`checkPathAuthorization` + `@bitcode/ui-schema` `permission-scope.ts`). There is no separate
+deny-all rule for facts-only snapshots.
 
-```
-PermissionSnapshot = {
-  allowedValueFields?: string[],   // dot-notation top-level field names under values
-  allowedDataKeys?: string[],      // keys under data
-  allowedServices?: string[],      // names under services
-  facts?: Record<string, boolean>, // exposed at permissions.facts
-  superuser?: boolean              // host adapters ONLY; never in documents/catalogs
+### 4.1 Snapshot
+
+The host builds a `PermissionSnapshot` before evaluation:
+
+```json
+{
+  "allowedValueFields": ["name"],
+  "allowedDataKeys": ["product"],
+  "allowedServices": ["currency"],
+  "facts": { "canApprove": true },
+  "superuser": false
 }
 ```
 
-- An **absent** allow-set means "deny all" for that namespace; a present-but-empty array also
-  denies all.
-- Reading a path whose first segment under `values`/`data`/`services` is not allowed is a
-  permission denial (conformance `expect.kind = "denied"`, reason `unauthorized-field` or
-  `unauthorized-service`; runtime code `EXPR_PATH_UNAUTHORIZED`).
-- `meta`, `permissions`, and `args` are not filtered; `args` is caller-controlled and always
-  readable (a path that resolves to nothing yields `EXPR_PATH_MISSING`, e.g. the legacy
-  `perm-args-always-readable` case).
-- `superuser` is reserved for host adapters; validators MUST reject documents whose evaluation
-  depends on it.
-- Scope roots are fixed; unknown roots are `EXPR_PATH_MALFORMED`.
+| Field | Type | Meaning |
+|---|---|---|
+| `allowedValueFields` | array of strings (or Set in-process) | Allowed top-level keys under `values` (the first path segment). |
+| `allowedDataKeys` | array of strings (or Set) | Allowed top-level keys under `data`. |
+| `allowedServices` | array of strings (or Set) | Allowed top-level keys under `services`. |
+| `facts` | object of booleans | Exposed at `permissions.facts`; always readable (ungated). |
+| `superuser` | boolean | Host-adapter bypass only; never in documents/catalogs. |
+
+JSON form uses arrays; in-process hosts may pass `Set<string>`. Membership is tested with array
+`includes` or Set `has`.
+
+### 4.2 Evaluator path authorization (normative)
+
+When evaluating a `path` expression, authorization is checked on the **first accessor** (the
+first property segment after the root) before resolving the path:
+
+1. If the root is not `values`, `data` or `services` → **allowed** (no gating for `meta`,
+   `permissions`, `args`, `$self`, `$parent`, `$root`).
+2. If the snapshot is absent (`undefined`/`null`) or `snapshot.superuser === true` → **allowed**
+   (bypass).
+3. Otherwise a snapshot is active and non-superuser:
+   - If the first accessor is not a property segment — i.e. the path is a **bare namespace root**
+     (`values`, `data`, `services` with no accessor) or the first accessor is a bracket index
+     (`values[0]`, `data[$index]`; dynamic non-property access) — → **deny**
+     `EXPR_PATH_UNAUTHORIZED` (defense-in-depth).
+   - Select the namespace allowlist: `allowedValueFields` for `values`, `allowedDataKeys` for
+     `data`, `allowedServices` for `services`.
+   - If the allowlist is **undefined**:
+     - **facts-only / empty snapshot** (none of the three allowlists is defined) → **allow**
+       named property fields (`values.name`, `data.record`, `services.currency`);
+     - **mixed snapshot** (at least one of the three allowlists is defined) → **deny**
+       `EXPR_PATH_UNAUTHORIZED` for the namespace whose allowlist is undefined.
+   - If the allowlist is defined (including an empty array/Set) → **allow** iff the first segment
+     is a member, else **deny** `EXPR_PATH_UNAUTHORIZED`. A present-but-empty allowlist denies
+     every field in that namespace.
+4. Denial fails evaluation with `EXPR_PATH_UNAUTHORIZED` (conformance `expect.kind = "denied"`,
+   `reason` `unauthorized-field` for `values`/`data`, `unauthorized-service` for `services`).
+   Non-gated roots are never denied; a path that is authorized but does not resolve yields
+   `EXPR_PATH_MISSING` (e.g. the legacy `perm-args-always-readable` case, or
+   `permissions.facts.missing`).
+
+### 4.3 Host pre-filter builder (optional host step)
+
+The canonical host scope builder (`buildPermissionFilteredScope`) produces a filtered copy
+before evaluation:
+
+- snapshot absent, `null` or `superuser === true` → scope returned unchanged (shallow copy);
+- otherwise `values`, `data`, `services` are filtered to keys present in the respective allowlist
+  (an undefined allowlist filters that namespace to `{}`); `permissions`/`meta`/`args` survive
+  intact.
+
+This builder is a host-side defense-in-depth optimization. Conformance runners apply the
+evaluator rules of §4.2 directly to the case scope + snapshot; the legacy reference harness also
+runs the builder for case-level `permissions` cases and produces identical outcomes for all
+fixtures (verified below).
+
+### 4.4 Legacy permission compatibility (verified)
+
+`superuser` is reserved for host adapters; document expressions MUST NOT depend on it being
+`true`. The 122 golden fixtures remain compatible with §4.2:
+
+- 9 files / 122 cases; every fixture declares `scope.permissions` on 112 cases (empty `{}`: 79
+  cases; facts-only `{facts:{...}}`: 11 cases; allowlists/superuser: 22 cases) and 10 cases use
+  case-level `permissions` (`permission-denial.json`); 79+11+22+10 = 122.
+- The 15 permission-focused cases (10 `perm-*` in `permission-denial.json` + `path-01`,
+  `path-02`, `path-03`, `path-05`, `path-07`) match §4.2 exactly:
+
+| Case id | Path / snapshot | Outcome under §4.2 |
+|---|---|---|
+| `perm-allowed-field` | `values.name`, allowedValueFields `["name"]` | allowed → value `"Alice"` |
+| `perm-denied-field` | `values.salary`, allowedValueFields `["name"]` | `EXPR_PATH_UNAUTHORIZED` |
+| `perm-denied-field-in-op` | `values.salary` inside `add` | `EXPR_PATH_UNAUTHORIZED` |
+| `perm-allowed-service` | `services.currency`, allowedServices `["currency"]` | allowed → `"USD"` |
+| `perm-denied-service` | `services.stripeKey`, allowedServices `["currency"]` | `EXPR_PATH_UNAUTHORIZED` |
+| `perm-allowed-data-key` | `data.product.price`, allowedDataKeys `["product"]` | allowed → `9.99` |
+| `perm-denied-data-key` | `data.secret`, allowedDataKeys `["product"]` | `EXPR_PATH_UNAUTHORIZED` |
+| `perm-facts-always-readable` | `permissions.facts.canApprove`, facts only | ungated → `true` |
+| `perm-args-always-readable` | `args.q`, facts only, `args` empty | ungated → `EXPR_PATH_MISSING` |
+| `perm-superuser-bypass` | `values.salary`, `superuser: true` | bypass → `50000` |
+| `path-01` | `values.qty`, allowedValueFields `["qty"]` | allowed → `5` |
+| `path-02` | `values.customer.address.zip`, allowedValueFields `["customer"]` (first segment gated) | allowed → `"12345"` |
+| `path-03` | `data.items[0].price`, allowedDataKeys `["items"]` | allowed → `9.99` |
+| `path-05` | `permissions.facts.canApprove`, `{facts:{...}}` | ungated → `true` |
+| `path-07` | `values.missing`, allowedValueFields `["missing"]` | allowed then missing → `EXPR_PATH_MISSING` |
+
+Examples for facts-only, mixed, bare-root and superuser snapshots are in
+[`../examples/positive/conformance/permissions-fixture.json`](../examples/positive/conformance/permissions-fixture.json)
+and tested by `test/permission.test.mjs`.
 
 ## 5. Operators
 
-Operators are a closed set of 24. `arity` is exact; variadic operators use `minArgs`/`maxArgs`.
-Unknown operators and arity violations are `EXPR_OP_ARITY` (arity is checked statically and at
-evaluation). Operand type mismatches are `EXPR_OP_TYPE`. There is **no implicit coercion**:
+Operators are a closed set of **25**. `arity` is exact; variadic operators use
+`minArgs`/`maxArgs`. Unknown operators and arity violations are `EXPR_OP_ARITY` (arity and
+membership are checked by semantic validation and at evaluation; see §9.2). The canonical
+operator table lives in `@bitcode/ui-schema` `operators.ts` (`PORTABLE_OPERATORS` /
+`OPERATOR_SPECS`); the names and arities below are locked by `test/operators.test.mjs`.
+Operand type mismatches are `EXPR_OP_TYPE`. There is **no implicit coercion**:
 strings are not numbers; numbers are not booleans; null is not zero/false. Only explicit operators
 change representation.
 
@@ -289,8 +403,44 @@ validator to the fixture expectation (never weaken the fixture):
 | `err-eval-like-fn` | `call.fn: "eval"` | `EXPR_CALL_UNKNOWN_FN` | matches |
 | `perm-args-always-readable` | path `args.q` absent | `EXPR_PATH_MISSING` | matches |
 
+Legacy `PortableExpressionEnvelope` (`{ "schemaVersion": 1, "expr": <AST> }`) is an
+`@bitcode/ui-schema` wrapper, **not** a ui-json expression node: it is not accepted by
+`$defs.expression` and MUST NOT appear in a ui-json document, logic module or conformance v1
+fixture. WP-UJ-02 migration unwraps the envelope (`schemaVersion` must be `1`, then use `expr`)
+when reading legacy inputs; v1 artifacts carry bare ASTs only.
+
+### 9.2 Validation order and unknown-operator path
+
+Validation runs in one order with one canonical code per failure:
+
+1. **Layer 1 — structural schema** (`schema/v1/*.schema.json`). Checks JSON shape, required
+   fields, closed objects, literals as primitives, `fn` syntax grammar, path regex, and the
+   value-or-expression rule (`kind` ∈ five kinds must be a valid expression). It does **not**
+   enumerate operators, so an unknown operator is not pre-empted as `UI_SCHEMA_INVALID`.
+2. **Layer 2 — semantic validation**: operator membership and arity (`EXPR_OP_ARITY`), forbidden
+   function names (`EXPR_CALL_UNKNOWN_FN`), export/alias resolution and arity
+   (`LOGIC_*`), name collisions, capability/profile checks (`PROFILE_*`), limits, cycles.
+3. **Layer 3 — evaluation/compilation**: operand types (`EXPR_OP_TYPE`), missing/unauthorized
+   paths (`EXPR_PATH_MISSING`/`EXPR_PATH_UNAUTHORIZED`), division by zero
+   (`EXPR_OP_DIV_ZERO`), depth/steps budgets, directive resolution, RenderPlan emission.
+
+Compatibility table:
+
+| Input defect | Canonical code |
+|---|---|
+| Unknown operator name (`op: "xor"`) | `EXPR_OP_ARITY` |
+| Wrong operator arity (`eq` with 1 or 3 args) | `EXPR_OP_ARITY` |
+| `op.args` not an array | `EXPR_NODE_INVALID` |
+| `call.fn` syntax invalid/empty | `EXPR_NODE_INVALID` |
+| `call.fn` forbidden/unsafe name (`eval`, `constructor`) | `EXPR_CALL_UNKNOWN_FN` |
+| `literal.value` missing/non-primitive | `EXPR_LITERAL_INVALID` |
+| Unknown node `kind` / missing `kind` | `EXPR_NODE_INVALID` |
+| Malformed path | `EXPR_PATH_MALFORMED` |
+| Malformed expression-like object in a value-or-expression position (`{"kind":"path"}`) | structural schema rejection (`UI_SCHEMA_INVALID`); it is not a literal |
+
 Conformance expression cases carry the candidate AST as an opaque object: invalid-on-purpose
-ASTs (unknown kinds, malformed paths, unsafe names) MUST remain valid fixture content.
+ASTs (unknown kinds, malformed paths, unsafe names, unknown operators) MUST remain valid fixture
+content.
 
 ## 10. Serialization
 

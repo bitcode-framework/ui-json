@@ -36,7 +36,7 @@ Document identity is its file path. The same `name` MAY appear in many documents
 |---|---|---|
 | `type` | no | One of `any`, `string`, `number`, `boolean`, `null`, `object`, `array`. Default `any`. |
 | `required` | no | boolean, default `false`. |
-| `default` | no | Static JSON value; MUST NOT be an expression object. |
+| `default` | no | Static JSON **literal**; never evaluated. Any JSON value is valid here, including an object that happens to look like an expression (e.g. `{"kind":"path"}`) — it is passed through as literal data. |
 | `description` | no | string. |
 
 Inputs are supplied by the host and exposed in the expression scope as `args.<inputName>` for the
@@ -78,7 +78,7 @@ Common node fields (schema rejects any other field):
 | `version` | semver string | Allowed only on a `blockId` node (pin for catalog resolution). On `componentRef`/`slot` nodes it is invalid (`UI_NODE_VERSION_TARGET`). |
 | `props` | object of JSON values | Static configuration/attributes. Never evaluated as expressions; values containing the expression AST shape are **not** expressions here. Text-bearing props are i18n keys (§7). |
 | `inputs` | object of `valueOrExpr` | Values passed to the block/component. Each entry is either an expression AST (evaluated at render time in the current scope) or a static JSON literal. |
-| `bindings` | object | Only `values`, `data`, `disabled`, `readOnly` (§3). |
+| `bindings` | object | Only `values`, `data`, `disabled`, `readOnly` (§2.2). |
 | `visible` | boolean or expression | Visibility directive (§4.1), default `true`. |
 | `repeat` | object | Repeat directive (§4.2). |
 | `children` | array of block nodes | Default slot content / child nodes in render order. |
@@ -88,14 +88,19 @@ Common node fields (schema rejects any other field):
 ### 2.1 Value-or-expression rule
 
 Wherever the specification says **value-or-expression** (`inputs.*`, action `input`/`body`/
-`payload`/`value`, effect values), a JSON value is interpreted as:
+`payload`/`value`/`error`, effect values, `callAction` input), a JSON value is interpreted as:
 
-1. an **expression** if it is an object that matches the canonical expression AST shape
-   (`kind` ∈ `literal`, `path`, `op`, `call`, `if` and the required fields of that kind);
-2. otherwise a **JSON literal**.
+1. an **expression** if it is an object whose `kind` is one of the five expression kinds
+   (`literal`, `path`, `op`, `call`, `if`); the object MUST then be a valid expression AST of that
+   kind (structural schema + semantic validation; a malformed object with such a `kind` is a
+   validation error — e.g. `{"kind":"path"}` without `path` is **not** a literal);
+2. otherwise a **JSON literal** (any JSON value, including objects whose `kind` is absent or not
+   one of the five kinds).
 
-This precedence is deterministic. Authors MUST NOT rely on an object that happens to match an
-expression shape as a literal value.
+This precedence is deterministic. `props`, `bindings.values`, `bindings.data`,
+`inputDecl.default` and slot/repeat declarations are **never** value-or-expression: they are
+always literal JSON and are never evaluated. In particular, `{"kind":"path"}` is a valid literal
+inside `inputDecl.default` or `props` because those positions are not evaluated.
 
 ### 2.2 Bindings
 
@@ -114,29 +119,41 @@ directive (WP-UJ-03). Documents containing `bindings.visible` are invalid.
 
 ## 3. Node evaluation order
 
-For each node reached during compilation, in this exact order:
+For each node reached during compilation, in this exact order (ADR-025: repeat first, then
+`visible` per item):
 
-1. **Visibility.** Resolve `visible`. If resolved `false`, emit a `hidden` RenderPlan node
+1. **Repeat.** If `repeat` is present, resolve `repeat.items` in the current scope (§4.2). For
+   each item index `i` in ascending order, build the item scope and compile the **same node**
+   (without re-running `repeat`) inside that item scope, following steps 2–6 with the item
+   ordinal path ([render-plan-v1.md](render-plan-v1.md) §3.2). The node's own `visible`,
+   bindings, inputs, actions, children and slots are evaluated per item in item scope. If
+   `items` is empty, compile `repeat.empty` in the parent scope. A non-array `items` result is
+   `UI_REPEAT_ITEMS_NOT_ARRAY` and yields an `error` node; the repeat never partially renders.
+2. **Visibility.** Resolve `visible` (in the current scope: parent scope for a non-repeat node,
+   item scope for a repeat item). If resolved `false`, emit a `hidden` RenderPlan node
    (`reason: "literal"` for literal `false`, `"evaluated"` for an expression result `false`) and
-   stop: `repeat`, `bindings.disabled`/`readOnly`, `inputs`, `props`, `actions`, `children` and
-   `slots` of the subtree are **not** evaluated. Descendants never appear in the plan.
-2. **Repeat.** If `repeat` is present, resolve it (§4.2) and compile each item with the item
-   scope. Otherwise continue once.
+   stop: `bindings.disabled`/`readOnly`, `inputs`, `props`, `actions`, `children` and `slots` of
+   the subtree are **not** evaluated. Descendants never appear in the plan. For a repeat, only
+   that item's node becomes `hidden`; other items and sibling nodes still render.
 3. **Inherited flags.** Evaluate `bindings.disabled` and `bindings.readOnly`. Effective value is
    `parentEffective OR ownResolved` (flags are sticky: once disabled/read-only, descendants stay
    disabled/read-only). Literal booleans bypass expression evaluation. A non-boolean expression
    result fails loudly (`EXPR_OP_TYPE`).
 4. **Inputs and props.** Evaluate every `inputs` expression in the current scope; keep `props`
-   static. Props and inputs are passed to the resolved block/component.
+   static. `inputs` results and `props` are passed separately ([render-plan-v1.md](render-plan-v1.md)
+   §5; `inputs` wins for a declared input on key collision).
 5. **Actions.** Bind descriptors as deferred handlers. Action expressions (`input`, `body`,
    `payload`, `id`, `value`, `error`) are **not** evaluated during render; they are evaluated at
    dispatch time in the dispatching node's scope plus `args.event` and `args.value`.
 6. **Children and slots.** Compile `children` and each `slots` entry recursively with the same
-   inherited flags. A `slot` outlet renders the matching entry of the nearest enclosing node's
-   `slots` map, or the document's slot `fallback`, or nothing (empty) when optional.
+   inherited flags and current scope. A `slot` outlet renders the matching entry of the nearest
+   enclosing node's `slots` map, or the document's slot `fallback`, or nothing (empty) when
+   optional.
 
 Any expression error aborts compilation of the node and yields an `error` RenderPlan node carrying
-the diagnostic (fail-loud; never silent empty output).
+the diagnostic (fail-loud; never silent empty output). Key derivation, node ordering, `hidden`/
+`error` placement and diagnostics ordering are normative in
+[render-plan-v1.md](render-plan-v1.md).
 
 ## 4. Directives
 
@@ -145,6 +162,10 @@ the diagnostic (fail-loud; never silent empty output).
 - Boolean literal or expression. Default `true`.
 - Visibility is **not** inherited as a value: a child is visible only when all ancestors are
   visible and its own `visible` resolves `true`. Hidden ancestors prune the subtree.
+- When the node also has `repeat`, item scope is established **first** and `visible` is evaluated
+  **per item** in that item scope (ADR-025). An item whose `visible` resolves `false` emits an
+  item-local `hidden` node (`reason` `literal`/`evaluated`) as `items[i].node`; the item entry is
+  kept so keys/indices stay stable, and that item's subtree is pruned. Other items are unaffected.
 - Non-boolean expression result → `EXPR_OP_TYPE`.
 
 ### 4.2 `repeat`
@@ -158,7 +179,7 @@ the diagnostic (fail-loud; never silent empty output).
 | `items` | yes | Expression. MUST evaluate to an array. A non-array result is `UI_REPEAT_ITEMS_NOT_ARRAY`. |
 | `as` | no | Identifier; binds the current item value to `args.<as>` in the item scope. |
 | `index` | no | Identifier; binds the zero-based item index to `args.<index>` in the item scope. |
-| `key` | no | Expression evaluated per item; result MUST be a string or number (else `UI_REPEAT_KEY_INVALID`). Keys MUST be unique within one repeat; duplicates are `UI_REPEAT_KEY_DUPLICATE`. When omitted, the index is the key. |
+| `key` | no | Expression evaluated per item; result MUST be a string or a finite integer number (else `UI_REPEAT_KEY_INVALID`). Canonical conversion to the RenderPlan string key: string result is used as-is and MUST be non-empty; a finite **safe** integer number (`Number.isSafeInteger`, i.e. `±(2^53−1)`) becomes its decimal string with no exponent, no leading zeros (`0`, `-1`, `42`; `-0` → `"0"`); any other value (non-integer number, non-safe integer, boolean, null, object, array) is `UI_REPEAT_KEY_INVALID` — fail-loud, never a crash and never a coerced `"true"`/`"[object Object]"`. Keys MUST be unique within one repeat; duplicates are `UI_REPEAT_KEY_DUPLICATE`. When omitted, the canonical decimal string of the zero-based index (`"0"`, `"1"`, ...) is the key. |
 | `empty` | no | Array of block nodes compiled when `items` resolves to an empty array. `empty` is compiled in the **parent** scope (no item bindings). |
 
 Item scope rules:
@@ -172,8 +193,10 @@ Item scope rules:
 - Nested repeats: `$self` = innermost item, `$parent` = enclosing item, `$root` = document root
   scope.
 - A repeat node compiles to RenderPlan `repeat` with one item entry per element
-  (`{ key, index, node }`). Empty result compiles to `repeat` with `items: []` plus the compiled
-  `empty` nodes.
+  (`{ key, index, node }`), where `key` is the canonical string key above and `node` is the
+  compiled node for that item (item `visible` evaluated per item). Empty result compiles to
+  `repeat` with `items: []` plus the compiled `empty` nodes (`repeat.empty`). Key derivation and
+  ordering are normative in [render-plan-v1.md](render-plan-v1.md) §3–§4.
 - Maximum items produced by one repeat: **1000**; violation is `UI_LIMIT_EXCEEDED` (fail-loud,
   no truncation).
 
@@ -273,7 +296,7 @@ the listed code ([diagnostics-v1.md](diagnostics-v1.md)):
 |---|---|
 | Node has zero or multiple of `blockId`/`componentRef`/`slot` | `UI_NODE_VARIANT_INVALID` |
 | `version` on a non-`blockId` node | `UI_NODE_VERSION_TARGET` |
-| `repeat.items` evaluates to non-array / key non-string-or-number / duplicate keys | `UI_REPEAT_ITEMS_NOT_ARRAY` / `UI_REPEAT_KEY_INVALID` / `UI_REPEAT_KEY_DUPLICATE` |
+| `repeat.items` evaluates to non-array / key invalid or non-convertible / duplicate keys | `UI_REPEAT_ITEMS_NOT_ARRAY` / `UI_REPEAT_KEY_INVALID` / `UI_REPEAT_KEY_DUPLICATE` |
 | Component reference unresolved or invalid | `UI_COMPONENT_UNRESOLVED` / `UI_COMPONENT_INVALID` |
 | Slot required but missing | `UI_SLOT_MISSING` |
 | Structural/runtime limit exceeded | `UI_LIMIT_EXCEEDED` |

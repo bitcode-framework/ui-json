@@ -18,12 +18,12 @@ engine, `go-json`, Stencil components, `BcSetup` or host globals.
 ## Repository structure
 
 ```
-spec/               normative v1 specification (language, expressions, logic, runtime, profiles, diagnostics, conformance)
+spec/               normative v1 specification (language, render-plan, expressions, logic, runtime, profiles, diagnostics, conformance)
 schema/v1/          JSON Schema draft 2020-12 (self-contained, local $refs, Ajv-validated)
 conformance/        canonical conformance manifest + sample fixtures
 examples/           positive documents and negative (schema + semantic) examples
 scripts/            non-production validation script (schema compile + examples)
-test/               Node built-in test runner suites (schema, conformance, drift, semantics, hygiene)
+test/               Node built-in test runner suites (schema, conformance, drift, semantics, operators, permissions, hygiene)
 handoffs/           work-package handoff + Checklist A
 .github/workflows/  CI (Node 24, npm ci, validate:schema, npm test)
 ```
@@ -35,7 +35,8 @@ Start at [`spec/README.md`](spec/README.md).
 | Document | Subject |
 |---|---|
 | [`spec/language-v1.md`](spec/language-v1.md) | Document model, `BlockNode`, `visible`/`repeat`, slots/components, `rawHtml`, i18n, a11y, limits |
-| [`spec/expressions-v1.md`](spec/expressions-v1.md) | Canonical AST (5 kinds), 24 operators, paths/scope/permissions, builtins, budgets, `EXPR_*` |
+| [`spec/render-plan-v1.md`](spec/render-plan-v1.md) | RenderPlan root/nodes, deterministic keys, ordering, `hidden`/`error`/diagnostics, `inputs`/`props` precedence |
+| [`spec/expressions-v1.md`](spec/expressions-v1.md) | Canonical AST (5 kinds), 25 operators, paths/scope/permission rules, validation order, builtins, budgets, `EXPR_*` |
 | [`spec/logic-v1.md`](spec/logic-v1.md) | Layer P/H, inline + external logic, `uses` pins, statements, references, `LOGIC_*` |
 | [`spec/runtime-v1.md`](spec/runtime-v1.md) | Actions, effects, `ActionResult`, DataSource boundary, reactivity/validation |
 | [`spec/profiles-v1.md`](spec/profiles-v1.md) | `web`, `web-ssr`, `flutter`; capability manifest; fail-loud; reserved `email`/`print` |
@@ -72,7 +73,7 @@ runtime validator).
 ```bash
 npm ci                    # install pinned devDependency (ajv 8.20.0, exact) from package-lock.json
 npm run validate:schema   # compile 5 schemas (draft 2020-12), validate positives, reject negatives
-npm test                  # node --test: schema, conformance, drift, semantics, hygiene
+npm test                  # node --test: schema, conformance, drift, semantics, operators, permissions, hygiene
 ```
 
 Node `>=22.18` is required. There are no runtime dependencies; `ajv` (pinned exact `8.20.0`) is a

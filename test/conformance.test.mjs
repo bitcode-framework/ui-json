@@ -35,7 +35,7 @@ test('conformance manifest is schema-valid, v1, and every listed fixture exists 
       }
       const ids = new Set();
       for (const c of fixture.cases) {
-        assert.match(c.id, /^[a-z0-9][a-z0-9-]*$/, `case id ${c.id}`);
+        assert.match(c.id, /^[A-Za-z0-9][A-Za-z0-9_-]*$/, `case id ${c.id}`);
         assert.equal(ids.has(c.id), false, `duplicate case id ${c.id} in ${rel}`);
         ids.add(c.id);
       }
@@ -103,6 +103,63 @@ test('legacy GoldenFixture/GoldenCase shape is accepted unchanged', () => {
     ],
   };
   assert.equal(validate(legacy), true, ajv.errorsText(validate.errors));
+});
+
+test('legacy case ids are accepted by caseId; malformed ids are rejected (M1)', () => {
+  const withId = (id) => ({
+    name: 'id-probe',
+    cases: [{ id, expr: { kind: 'literal', value: 1 }, scope: {}, expect: { kind: 'value', value: 1 } }],
+  });
+  for (const id of ['AGG-001', 'sl-startsWith', 'sl-endsWith', 'sl-startsWith-list-error', 'path-01']) {
+    assert.equal(validate(withId(id)), true, `${id}: ${ajv.errorsText(validate.errors)}`);
+  }
+  for (const id of ['-bad', 'has space', 'bad.slash', '']) {
+    assert.equal(validate(withId(id)), false, `${id} should be rejected`);
+  }
+});
+
+test('fixture declares suite when specVersion is present (m4)', () => {
+  const base = {
+    name: 'suite-probe',
+    cases: [{ id: 's1', expr: { kind: 'literal', value: 1 }, scope: {}, expect: { kind: 'value', value: 1 } }],
+  };
+  assert.equal(validate(base), true, 'legacy fixture omitting specVersion/suite stays valid');
+  assert.equal(validate({ ...base, specVersion: 'v1' }), false, 'specVersion requires suite');
+  assert.equal(validate({ ...base, specVersion: 'v1', suite: 'expressions' }), true);
+  assert.equal(validate({ ...base, suite: 'expressions' }), true, 'suite alone is allowed');
+});
+
+test('expect is a strict per-kind discriminated object (m5)', () => {
+  const withExpect = (expect) => ({
+    name: 'expect-probe',
+    cases: [{ id: 'x1', expr: { kind: 'literal', value: 1 }, scope: {}, expect }],
+  });
+  const plan = { profile: 'web', root: { kind: 'hidden', key: 'k', reason: 'literal' } };
+  const validExpects = [
+    { kind: 'value', value: 1 },
+    { kind: 'error', code: 'EXPR_OP_ARITY', pathPattern: '^op' },
+    { kind: 'denied', reason: 'unauthorized-field' },
+    { kind: 'denied', reason: 'unauthorized-service' },
+    { kind: 'valid' },
+    { kind: 'diagnostic', code: 'PROFILE_RAWHTML_UNSUPPORTED', pathPattern: 'blocks' },
+    { kind: 'plan', plan },
+  ];
+  for (const expect of validExpects) {
+    assert.equal(validate(withExpect(expect)), true, `${JSON.stringify(expect)}: ${ajv.errorsText(validate.errors)}`);
+  }
+  const invalidExpects = [
+    { kind: 'value', value: 1, code: 'EXPR_OP_ARITY' },
+    { kind: 'error', code: 'EXPR_OP_ARITY', value: 1 },
+    { kind: 'denied', reason: 'unauthorized-field', code: 'X' },
+    { kind: 'denied', reason: 'not-a-reason' },
+    { kind: 'valid', extra: true },
+    { kind: 'valid', value: 1 },
+    { kind: 'diagnostic', code: 'X', value: 1 },
+    { kind: 'plan', plan, code: 'X' },
+  ];
+  for (const expect of invalidExpects) {
+    assert.equal(validate(withExpect(expect)), false, `${JSON.stringify(expect)} should be rejected`);
+  }
 });
 
 test('conformance schema keeps wrapper specVersion out of documents', () => {

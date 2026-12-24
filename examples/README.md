@@ -15,6 +15,7 @@ Every example is validated by `npm run validate:schema` and `npm test`.
 | `negative/logic/` | `schema/v1/logic.schema.json` | be rejected |
 | `negative/profile/` | `schema/v1/profile.schema.json` | be rejected |
 | `negative/conformance/` | `schema/v1/conformance.schema.json` | be rejected |
+| `negative/render-plan/` | `schema/v1/render-plan.schema.json` | be rejected |
 | `negative/semantic/<name>/` | none (schema-valid on purpose) | trigger the expected semantic codes via the test-only checker |
 
 Examples are plain definition documents: they contain no `$schema`, `schema_version`,
@@ -34,9 +35,18 @@ references.
 - `positive/profile/web.json`, `web-ssr.json`, `flutter.json` — the three v1 capability manifests
   (web-ssr: `layerH: false`, `rawHtml: false`; flutter: `rawHtml: false`).
 - `positive/render-plan/page-plan.json` — RenderPlan artifact with `element`, `slot`, `repeat`,
-  `hidden` nodes, a deferred action and a warning diagnostic.
+  `hidden` nodes, separate `props`/`inputs` (precedence rule), a deferred action and a warning
+  diagnostic; keys follow the deterministic algorithm of `spec/render-plan-v1.md`.
+- `positive/render-plan/repeat-visible-plan.json` — per-item `visible` compiled during a repeat
+  (`hidden` entry kept in `repeat.items`), keys `:0.0`/`:0.1`/`:0.2`.
+- `positive/render-plan/repeat-empty-plan.json` — repeat with empty items and `repeat.empty`
+  nodes using `:1.empty.<j>` ordinals.
+- `positive/render-plan/slot-nested-plan.json` — slots, components and nested repeat inside a slot.
 - `positive/conformance/sample-fixture.json` — expression conformance wrapper with `value`,
   `denied` and `error` cases (including an intentionally invalid candidate AST).
+- `positive/conformance/permissions-fixture.json` — permission semantics cases (facts-only, empty
+  snapshot, mixed snapshot, bare root, dynamic index, superuser bypass, facts ungated, denied
+  service, empty allowlist) locked by `test/permission.test.mjs`.
 
 ## Schema-level negative examples
 
@@ -48,6 +58,8 @@ references.
 | `negative/ui-json/uses-cross-module-missing-pin.json` | cross-module `uses` missing `version`/`sha256` |
 | `negative/ui-json/in-document-schema-marker.json` | `$schema` is forbidden in documents |
 | `negative/ui-json/bindings-visible-legacy.json` | `visible` is node-level, not a bindings key |
+| `negative/ui-json/malformed-expression-like-input.json` | malformed expression-like object in a value-or-expression position (`inputs.*`) |
+| `negative/ui-json/malformed-expression-like-action-body.json` | malformed expression-like object in an action `body` |
 | `negative/logic/forbidden-while.json` | `while` is not a logic statement |
 | `negative/logic/forbidden-class.json` | `class` is not a logic statement |
 | `negative/logic/forbidden-try.json` | `try`/`catch` is not a logic statement |
@@ -58,9 +70,13 @@ references.
 | `negative/profile/flutter-rawhtml-true.json` | `flutter` must have `rawHtml: false` |
 | `negative/profile/reserved-email-profile.json` | `email` is reserved, not a v1 profile |
 | `negative/profile/unknown-capability-field.json` | unknown capability field |
+| `negative/profile/rawhtml-in-blocks.json` | `rawHtml` must not be listed in `capabilities.blocks` |
+| `negative/profile/web-ssr-handler-action.json` | `layerH: false` forbids `handler`/`ref` in `capabilities.actions` |
 | `negative/conformance/bad-expect-kind.json` | `expect.kind` is not in the closed enum |
 | `negative/conformance/manifest-missing-specversion.json` | manifest requires `specVersion: "v1"` |
 | `negative/conformance/case-missing-scope.json` | expression case requires `scope` |
+| `negative/render-plan/element-both-variants.json` | `element` has both `blockId` and `componentRef` |
+| `negative/render-plan/repeat-key-number.json` | `repeatItem.key` must be a string, not a number |
 
 ## Semantic negative examples (schema-valid; test-only checker)
 
@@ -84,6 +100,14 @@ runtime validator and it is not claimed as one. The normative rules and codes li
 | `profile-block-unsupported` | `PROFILE_BLOCK_UNSUPPORTED` |
 | `profile-action-unsupported` | `PROFILE_ACTION_UNSUPPORTED` |
 | `node-version-target` | `UI_NODE_VERSION_TARGET` |
+| `expr-unknown-op` | `EXPR_OP_ARITY` |
+| `expr-op-arity` | `EXPR_OP_ARITY` |
 
 The checker also runs over the positive documents (`page-form`, `component-fragment`) against the
 `web` profile and asserts zero findings.
+
+Additional lock tests:
+- `test/operators.test.mjs` — canonical 25 operator names/arities/families against the spec table;
+  schema does not enumerate operators (unknown op is semantic `EXPR_OP_ARITY`).
+- `test/permission.test.mjs` — evaluator permission authorization rules and the 15 legacy
+  permission-focused cases + `permissions-fixture.json`.

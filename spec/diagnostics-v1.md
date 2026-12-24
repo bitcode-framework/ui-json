@@ -79,7 +79,7 @@ current validator emits `EXPR_NODE_INVALID`. Full table: [expressions-v1.md](exp
 | `UI_NODE_VARIANT_INVALID` | error | Block node has zero or multiple of `blockId`/`componentRef`/`slot`. |
 | `UI_NODE_VERSION_TARGET` | error | `version` present on a non-`blockId` node. |
 | `UI_REPEAT_ITEMS_NOT_ARRAY` | error | `repeat.items` evaluated to a non-array. |
-| `UI_REPEAT_KEY_INVALID` | error | `repeat.key` evaluated to non-string/non-number. |
+| `UI_REPEAT_KEY_INVALID` | error | `repeat.key` evaluated to a non-convertible value (not a string, not a finite safe integer; empty string) — see [language-v1.md](language-v1.md) §4.2. |
 | `UI_REPEAT_KEY_DUPLICATE` | error | Duplicate keys within one repeat. |
 | `UI_COMPONENT_UNRESOLVED` | error | `componentRef` does not resolve. |
 | `UI_COMPONENT_INVALID` | error | Resolved component document fails validation. |
@@ -144,6 +144,9 @@ current validator emits `EXPR_NODE_INVALID`. Full table: [expressions-v1.md](exp
 ## 9. Validation order
 
 Implementations SHOULD report diagnostics in this order so output is deterministic: structural
-(Layer 1) → naming/reference/arity/profile capability (Layer 2) → runtime (Layer 3). Multiple
-diagnostics MAY be reported; the first `error` aborts compilation/execution of the affected node
-or document. Warnings never change the success/failure of a compile/render.
+(Layer 1) → naming/reference/arity/profile capability (Layer 2) → runtime (Layer 3). Structural
+schema validation does not enumerate operators, so an unknown operator is reported once by Layer
+2 as `EXPR_OP_ARITY` ([expressions-v1.md](expressions-v1.md) §9.2). Multiple diagnostics MAY be
+reported; the first `error` aborts compilation/execution of the affected node or document.
+Warnings never change the success/failure of a compile/render. RenderPlan emission and
+diagnostics ordering are normative in [render-plan-v1.md](render-plan-v1.md) §6.

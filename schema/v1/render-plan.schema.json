@@ -113,7 +113,8 @@
       "properties": {
         "key": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Non-empty string key. Evaluated repeat.key results are converted canonically: string as-is, finite safe integer to decimal string."
         },
         "index": {
           "type": "integer",
@@ -130,20 +131,6 @@
       "required": [
         "kind",
         "key"
-      ],
-      "anyOf": [
-        {
-          "required": [
-            "blockId"
-          ],
-          "type": "object"
-        },
-        {
-          "required": [
-            "componentRef"
-          ],
-          "type": "object"
-        }
       ],
       "properties": {
         "kind": {
@@ -166,6 +153,13 @@
           "minLength": 1
         },
         "props": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        "inputs": {
+          "description": "Evaluated input values for this block/component. Separate namespace from props; inputs wins when the component declares the same key as an input.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/jsonValue"
@@ -198,18 +192,6 @@
             "$ref": "#/$defs/renderNode"
           }
         },
-        "slots": {
-          "type": "object",
-          "propertyNames": {
-            "$ref": "#/$defs/identifier"
-          },
-          "additionalProperties": {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/renderNode"
-            }
-          }
-        },
         "actions": {
           "type": "object",
           "propertyNames": {
@@ -219,7 +201,21 @@
             "$ref": "#/$defs/action"
           }
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "blockId"
+          ],
+          "type": "object"
+        },
+        {
+          "required": [
+            "componentRef"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "slotPlan": {
       "type": "object",
@@ -432,33 +428,8 @@
               "const": "op"
             },
             "op": {
-              "enum": [
-                "eq",
-                "ne",
-                "gt",
-                "gte",
-                "lt",
-                "lte",
-                "and",
-                "or",
-                "not",
-                "add",
-                "sub",
-                "mul",
-                "div",
-                "sum",
-                "count",
-                "min",
-                "max",
-                "avg",
-                "concat",
-                "contains",
-                "startsWith",
-                "endsWith",
-                "isEmpty",
-                "isNotEmpty",
-                "coalesce"
-              ]
+              "type": "string",
+              "minLength": 1
             },
             "args": {
               "type": "array",
@@ -518,194 +489,6 @@
         }
       ]
     },
-    "letStmt": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "name",
-        "value"
-      ],
-      "properties": {
-        "kind": {
-          "const": "let"
-        },
-        "name": {
-          "$ref": "#/$defs/identifier"
-        },
-        "value": {
-          "$ref": "#/$defs/expression"
-        }
-      }
-    },
-    "returnStmt": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "value"
-      ],
-      "properties": {
-        "kind": {
-          "const": "return"
-        },
-        "value": {
-          "$ref": "#/$defs/expression"
-        }
-      }
-    },
-    "exprStmt": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "value"
-      ],
-      "properties": {
-        "kind": {
-          "const": "expr"
-        },
-        "value": {
-          "$ref": "#/$defs/expression"
-        }
-      }
-    },
-    "pureIfStmt": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "test",
-        "then"
-      ],
-      "properties": {
-        "kind": {
-          "const": "if"
-        },
-        "test": {
-          "$ref": "#/$defs/expression"
-        },
-        "then": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/pureStatement"
-          }
-        },
-        "else": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/pureStatement"
-          }
-        }
-      }
-    },
-    "handlerIfStmt": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "test",
-        "then"
-      ],
-      "properties": {
-        "kind": {
-          "const": "if"
-        },
-        "test": {
-          "$ref": "#/$defs/expression"
-        },
-        "then": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/handlerStatement"
-          }
-        },
-        "else": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/handlerStatement"
-          }
-        }
-      }
-    },
-    "callActionStmt": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "action"
-      ],
-      "properties": {
-        "kind": {
-          "const": "callAction"
-        },
-        "action": {
-          "$ref": "#/$defs/action"
-        },
-        "input": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
-        },
-        "result": {
-          "$ref": "#/$defs/identifier"
-        }
-      }
-    },
-    "pureStatement": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/letStmt"
-        },
-        {
-          "$ref": "#/$defs/pureIfStmt"
-        },
-        {
-          "$ref": "#/$defs/returnStmt"
-        },
-        {
-          "$ref": "#/$defs/exprStmt"
-        }
-      ]
-    },
-    "handlerStatement": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/letStmt"
-        },
-        {
-          "$ref": "#/$defs/handlerIfStmt"
-        },
-        {
-          "$ref": "#/$defs/returnStmt"
-        },
-        {
-          "$ref": "#/$defs/exprStmt"
-        },
-        {
-          "$ref": "#/$defs/callActionStmt"
-        }
-      ]
-    },
-    "pureBody": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "$ref": "#/$defs/pureStatement"
-      }
-    },
-    "handlerBody": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "$ref": "#/$defs/handlerStatement"
-      }
-    },
     "actionEffect": {
       "oneOf": [
         {
@@ -725,14 +508,7 @@
               "minLength": 1
             },
             "value": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/expression"
-                },
-                {
-                  "$ref": "#/$defs/jsonValue"
-                }
-              ]
+              "$ref": "#/$defs/valueOrExpr"
             }
           }
         },
@@ -1027,14 +803,7 @@
           }
         },
         "body": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "idempotencyKey": {
           "type": "string",
@@ -1084,14 +853,7 @@
           "$ref": "#/$defs/expression"
         },
         "payload": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "adapter": {
           "type": "string",
@@ -1151,14 +913,7 @@
           "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)*$"
         },
         "input": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "timeoutMs": {
           "type": "integer",
@@ -1197,14 +952,7 @@
           "pattern": "^(?:[a-z][a-zA-Z0-9]*\\.)?[a-zA-Z_][a-zA-Z0-9_]*$"
         },
         "input": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "onSuccess": {
           "type": "array",
@@ -1241,6 +989,36 @@
           "$ref": "#/$defs/refAction"
         }
       ]
+    },
+    "valueOrExpr": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/expression"
+        },
+        {
+          "$ref": "#/$defs/jsonValue"
+        }
+      ],
+      "if": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "literal",
+              "path",
+              "op",
+              "call",
+              "if"
+            ]
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/expression"
+      }
     }
   }
 }

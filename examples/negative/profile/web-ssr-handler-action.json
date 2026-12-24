@@ -1,0 +1,13 @@
+{
+  "profile": "web-ssr",
+  "capabilities": {
+    "blocks": [
+      "ui.text"
+    ],
+    "rawHtml": false,
+    "layerH": false,
+    "actions": [
+      "handler"
+    ]
+  }
+}

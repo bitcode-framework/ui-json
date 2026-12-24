@@ -23,7 +23,7 @@ of the parts listed in [conformance-v1.md](conformance-v1.md) for the features i
 | **Logic** | Inline `logic` block or external `logic/**` module. Two layers: **Layer P** (pure) and **Layer H** (handlers). |
 | **Profile** | Output target with declared capabilities: `web`, `web-ssr`, `flutter` in v1. |
 | **Capability manifest** | The profile declaration file validated by `schema/v1/profile.schema.json`. |
-| **RenderPlan** | Portable compiler output (`schema/v1/render-plan.schema.json`) consumed by renderers. |
+| **RenderPlan** | Portable compiler output defined in [render-plan-v1.md](render-plan-v1.md) and validated by `schema/v1/render-plan.schema.json`; consumed by renderers. |
 | **Artifact** | Any JSON definition or wrapper stored on disk. |
 | **Wrapper** | Conformance manifest/fixture file that carries `specVersion: "v1"`. |
 | **Action / effect** | Declarative mutation/IO descriptor and its post-result effects ([runtime-v1.md](runtime-v1.md)). |
@@ -34,7 +34,8 @@ of the parts listed in [conformance-v1.md](conformance-v1.md) for the features i
 | File | Normative subject |
 |---|---|
 | [language-v1.md](language-v1.md) | Document model, `BlockNode`, directives `visible`/`repeat`, slots/components/fragments/layout, references, `rawHtml`, i18n, a11y, limits. |
-| [expressions-v1.md](expressions-v1.md) | Canonical expression AST, operators/arity/types, path grammar, scope and permission filtering, builtins, budgets, error vocabulary, legacy fixture compatibility. |
+| [render-plan-v1.md](render-plan-v1.md) | RenderPlan root/node kinds, deterministic key derivation, node ordering, `hidden`/`error`/diagnostics rules, `inputs` vs `props` precedence, per-item repeat visibility. |
+| [expressions-v1.md](expressions-v1.md) | Canonical expression AST, 25 operators/arity/types, path grammar, scope and permission authorization (evaluator rules), builtins, budgets, error vocabulary, validation order, legacy fixture compatibility. |
 | [logic-v1.md](logic-v1.md) | Layer P vs Layer H, external logic modules, `uses` resolution, statements, naming, determinism, limits. |
 | [runtime-v1.md](runtime-v1.md) | Actions, effects, `ActionResult`, server result metadata, DataSource boundary, reactive bindings/validation, ownership boundary (language vs renderer vs host). |
 | [profiles-v1.md](profiles-v1.md) | Profiles `web`, `web-ssr`, `flutter`; capability manifest; fail-loud capability validation; reserved `email`/`print`. |

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/conformance.schema.json",
   "title": "ui-json conformance wrapper v1",
-  "description": "Language-neutral conformance manifest and fixture wrapper. specVersion is wrapper metadata only; ui-json definition documents MUST NOT carry it. Expression cases carry candidate ASTs verbatim (they may be invalid on purpose) so the existing GoldenFixture/GoldenCase files validate unchanged.",
+  "description": "Language-neutral conformance manifest and fixture wrapper. specVersion is wrapper metadata only; ui-json definition documents MUST NOT carry it. Expression cases carry candidate ASTs verbatim (they may be invalid on purpose). Legacy GoldenFixture case ids (e.g. AGG-001, sl-startsWith) are accepted; the 9 legacy files (122 cases) were verified unchanged in WP-UJ-01 and are migrated/validated automatically in WP-UJ-02.",
   "oneOf": [
     {
       "$ref": "#/$defs/manifest"
@@ -48,7 +48,7 @@
     },
     "caseId": {
       "type": "string",
-      "pattern": "^[a-z0-9][a-z0-9-]*$"
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
     },
     "identifier": {
       "type": "string",
@@ -141,151 +141,109 @@
       }
     },
     "expect": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind"
-      ],
-      "properties": {
-        "kind": {
-          "enum": [
-            "value",
-            "error",
-            "denied",
-            "valid",
-            "diagnostic",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "value"
+            },
+            "value": {
+              "$ref": "#/$defs/jsonValue"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "code"
+          ],
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]+$"
+            },
+            "pathPattern": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "properties": {
+            "kind": {
+              "const": "denied"
+            },
+            "reason": {
+              "enum": [
+                "unauthorized-field",
+                "unauthorized-service"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "valid"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "code"
+          ],
+          "properties": {
+            "kind": {
+              "const": "diagnostic"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]+$"
+            },
+            "pathPattern": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
             "plan"
-          ]
-        },
-        "value": {
-          "$ref": "#/$defs/jsonValue"
-        },
-        "code": {
-          "type": "string",
-          "pattern": "^[A-Z][A-Z0-9_]+$"
-        },
-        "pathPattern": {
-          "type": "string",
-          "minLength": 1
-        },
-        "reason": {
-          "enum": [
-            "unauthorized-field",
-            "unauthorized-service"
-          ]
-        },
-        "plan": {
-          "$ref": "#/$defs/jsonValue"
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "kind": {
-                "const": "value"
-              }
+          ],
+          "properties": {
+            "kind": {
+              "const": "plan"
             },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          "then": {
-            "required": [
-              "value"
-            ],
-            "type": "object",
-            "properties": {
-              "value": true
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "kind": {
-                "const": "error"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          "then": {
-            "required": [
-              "code"
-            ],
-            "type": "object",
-            "properties": {
-              "code": true
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "kind": {
-                "const": "diagnostic"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          "then": {
-            "required": [
-              "code"
-            ],
-            "type": "object",
-            "properties": {
-              "code": true
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "kind": {
-                "const": "denied"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          "then": {
-            "required": [
-              "reason"
-            ],
-            "type": "object",
-            "properties": {
-              "reason": true
-            }
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "kind": {
-                "const": "plan"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          "then": {
-            "required": [
-              "plan"
-            ],
-            "type": "object",
-            "properties": {
-              "plan": true
+            "plan": {
+              "$ref": "#/$defs/jsonValue"
             }
           }
         }
@@ -366,7 +324,31 @@
             "$ref": "#/$defs/case"
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": [
+              "specVersion"
+            ],
+            "properties": {
+              "specVersion": {
+                "const": "v1"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "required": [
+              "suite"
+            ],
+            "properties": {
+              "suite": true
+            }
+          }
+        }
+      ]
     },
     "case": {
       "oneOf": [

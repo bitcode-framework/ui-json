@@ -154,33 +154,8 @@
               "const": "op"
             },
             "op": {
-              "enum": [
-                "eq",
-                "ne",
-                "gt",
-                "gte",
-                "lt",
-                "lte",
-                "and",
-                "or",
-                "not",
-                "add",
-                "sub",
-                "mul",
-                "div",
-                "sum",
-                "count",
-                "min",
-                "max",
-                "avg",
-                "concat",
-                "contains",
-                "startsWith",
-                "endsWith",
-                "isEmpty",
-                "isNotEmpty",
-                "coalesce"
-              ]
+              "type": "string",
+              "minLength": 1
             },
             "args": {
               "type": "array",
@@ -365,14 +340,7 @@
           "$ref": "#/$defs/action"
         },
         "input": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "result": {
           "$ref": "#/$defs/identifier"
@@ -447,14 +415,7 @@
               "minLength": 1
             },
             "value": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/expression"
-                },
-                {
-                  "$ref": "#/$defs/jsonValue"
-                }
-              ]
+              "$ref": "#/$defs/valueOrExpr"
             }
           }
         },
@@ -749,14 +710,7 @@
           }
         },
         "body": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "idempotencyKey": {
           "type": "string",
@@ -806,14 +760,7 @@
           "$ref": "#/$defs/expression"
         },
         "payload": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "adapter": {
           "type": "string",
@@ -873,14 +820,7 @@
           "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)*$"
         },
         "input": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "timeoutMs": {
           "type": "integer",
@@ -919,14 +859,7 @@
           "pattern": "^(?:[a-z][a-zA-Z0-9]*\\.)?[a-zA-Z_][a-zA-Z0-9_]*$"
         },
         "input": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/expression"
-            },
-            {
-              "$ref": "#/$defs/jsonValue"
-            }
-          ]
+          "$ref": "#/$defs/valueOrExpr"
         },
         "onSuccess": {
           "type": "array",
@@ -1025,6 +958,36 @@
           "$ref": "#/$defs/handlerExport"
         }
       ]
+    },
+    "valueOrExpr": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/expression"
+        },
+        {
+          "$ref": "#/$defs/jsonValue"
+        }
+      ],
+      "if": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "literal",
+              "path",
+              "op",
+              "call",
+              "if"
+            ]
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/expression"
+      }
     }
   }
 }

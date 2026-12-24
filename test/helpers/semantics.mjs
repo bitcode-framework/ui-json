@@ -5,11 +5,12 @@
 // schema-valid on purpose).
 //
 // Implemented rules (subset of spec/diagnostics-v1.md):
-//   LOGIC_REF_UNRESOLVED, LOGIC_REF_KIND_MISMATCH, LOGIC_NAME_SHADOWED,
-//   LOGIC_NAME_DUPLICATE, LOGIC_ARITY_MISMATCH, LOGIC_CALLACTION_ACTION_INVALID,
-//   UI_NODE_VERSION_TARGET, PROFILE_RAWHTML_UNSUPPORTED,
-//   PROFILE_BLOCK_UNSUPPORTED, PROFILE_COMPONENT_UNSUPPORTED,
-//   PROFILE_ACTION_UNSUPPORTED, PROFILE_LAYER_H_UNSUPPORTED.
+//   EXPR_OP_ARITY, LOGIC_REF_UNRESOLVED, LOGIC_REF_KIND_MISMATCH,
+//   LOGIC_NAME_SHADOWED, LOGIC_NAME_DUPLICATE, LOGIC_ARITY_MISMATCH,
+//   LOGIC_CALLACTION_ACTION_INVALID, UI_NODE_VERSION_TARGET,
+//   PROFILE_RAWHTML_UNSUPPORTED, PROFILE_BLOCK_UNSUPPORTED,
+//   PROFILE_COMPONENT_UNSUPPORTED, PROFILE_ACTION_UNSUPPORTED,
+//   PROFILE_LAYER_H_UNSUPPORTED.
 
 const SCOPE_RESERVED = new Set([
   'values',
@@ -31,6 +32,33 @@ const SCOPE_RESERVED = new Set([
 
 const BUILTIN_NS = new Set(['math', 'string', 'array', 'date', 'format', 'validate']);
 const EXPR_KINDS = new Set(['literal', 'path', 'op', 'call', 'if']);
+const OPERATOR_ARITY = {
+  eq: [2, 2],
+  ne: [2, 2],
+  gt: [2, 2],
+  gte: [2, 2],
+  lt: [2, 2],
+  lte: [2, 2],
+  and: [2, null],
+  or: [2, null],
+  not: [1, 1],
+  add: [2, 2],
+  sub: [2, 2],
+  mul: [2, 2],
+  div: [2, 2],
+  sum: [1, null],
+  count: [1, null],
+  min: [1, null],
+  max: [1, null],
+  avg: [1, null],
+  concat: [0, null],
+  contains: [2, 2],
+  startsWith: [2, 2],
+  endsWith: [2, 2],
+  isEmpty: [1, 1],
+  isNotEmpty: [1, 1],
+  coalesce: [2, null],
+};
 
 export function analyzeDocument(doc, { manifest = null, modules = {} } = {}) {
   const findings = [];
@@ -115,6 +143,16 @@ export function analyzeDocument(doc, { manifest = null, modules = {} } = {}) {
   const checkExpr = (expr, p, ctx) => {
     if (!expr || typeof expr !== 'object' || Array.isArray(expr)) return;
     if (!EXPR_KINDS.has(expr.kind)) return;
+    if (expr.kind === 'op') {
+      if (typeof expr.op !== 'string' || !Object.hasOwn(OPERATOR_ARITY, expr.op)) {
+        add('EXPR_OP_ARITY', p);
+      } else if (Array.isArray(expr.args)) {
+        const [min, max] = OPERATOR_ARITY[expr.op];
+        if (expr.args.length < min || (max !== null && expr.args.length > max)) {
+          add('EXPR_OP_ARITY', p);
+        }
+      }
+    }
     if ((expr.kind === 'op' || expr.kind === 'call') && Array.isArray(expr.args)) {
       expr.args.forEach((a, i) => checkExpr(a, `${p}.args[${i}]`, ctx));
     } else if (expr.kind === 'if') {

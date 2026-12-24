@@ -1,0 +1,221 @@
+{
+  "specVersion": "v1",
+  "name": "permissions-semantics",
+  "description": "Evaluator permission-authorization semantics: facts-only/empty, mixed, bare-root, dynamic index, superuser, empty allowlist.",
+  "suite": "expressions",
+  "category": "permission",
+  "cases": [
+    {
+      "id": "perm-facts-only-allows-named-field",
+      "expr": {
+        "kind": "path",
+        "path": "values.name"
+      },
+      "scope": {
+        "values": {
+          "name": "Ada"
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {
+          "facts": {
+            "canRead": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": "Ada"
+      }
+    },
+    {
+      "id": "perm-empty-snapshot-allows-named-field",
+      "expr": {
+        "kind": "path",
+        "path": "values.name"
+      },
+      "scope": {
+        "values": {
+          "name": "Ada"
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "value",
+        "value": "Ada"
+      }
+    },
+    {
+      "id": "perm-mixed-undefined-namespace-denied",
+      "expr": {
+        "kind": "path",
+        "path": "data.secret"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {
+          "secret": 1
+        },
+        "services": {},
+        "permissions": {
+          "allowedValueFields": [
+            "name"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_UNAUTHORIZED"
+      }
+    },
+    {
+      "id": "perm-bare-root-denied",
+      "expr": {
+        "kind": "path",
+        "path": "values"
+      },
+      "scope": {
+        "values": {
+          "a": 1
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {
+          "allowedValueFields": [
+            "a"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_UNAUTHORIZED"
+      }
+    },
+    {
+      "id": "perm-dynamic-index-denied",
+      "expr": {
+        "kind": "path",
+        "path": "data[0]"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {
+          "items": [
+            1
+          ]
+        },
+        "services": {},
+        "permissions": {
+          "allowedDataKeys": [
+            "items"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_UNAUTHORIZED"
+      }
+    },
+    {
+      "id": "perm-superuser-bypass",
+      "expr": {
+        "kind": "path",
+        "path": "values.salary"
+      },
+      "scope": {
+        "values": {
+          "salary": 5
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {
+          "allowedValueFields": [
+            "name"
+          ],
+          "superuser": true
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": 5
+      }
+    },
+    {
+      "id": "perm-facts-ungated",
+      "expr": {
+        "kind": "path",
+        "path": "permissions.facts.canApprove"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {
+          "facts": {
+            "canApprove": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": true
+      }
+    },
+    {
+      "id": "perm-service-denied",
+      "expr": {
+        "kind": "path",
+        "path": "services.stripeKey"
+      },
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {
+          "stripeKey": "sk"
+        },
+        "permissions": {
+          "allowedServices": [
+            "currency"
+          ],
+          "facts": {}
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_UNAUTHORIZED"
+      }
+    },
+    {
+      "id": "perm-empty-allowlist-denies",
+      "expr": {
+        "kind": "path",
+        "path": "values.name"
+      },
+      "scope": {
+        "values": {
+          "name": "Ada"
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {
+          "allowedValueFields": []
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_UNAUTHORIZED"
+      }
+    }
+  ]
+}

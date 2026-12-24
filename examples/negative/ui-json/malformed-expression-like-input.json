@@ -1,0 +1,13 @@
+{
+  "name": "bad-expr-input",
+  "blocks": [
+    {
+      "blockId": "ui.text",
+      "inputs": {
+        "value": {
+          "kind": "path"
+        }
+      }
+    }
+  ]
+}

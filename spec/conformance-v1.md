@@ -183,6 +183,13 @@ accepted by `$defs.expression`, and conformance v1 expression cases carry the ba
 envelope, it unwraps it (`schemaVersion` must equal `1`, then take `expr`) and stores the bare
 AST; the envelope is never written into v1 documents, conformance fixtures or RenderPlans.
 
+Legacy `__IGNORE__` sentinel: the legacy `dates.json` case `date-now-utc` uses
+`expect.kind = "value"` with value `"__IGNORE__"` because the legacy fixture predates the injected
+clock. It is a **legacy-only** sentinel: a runner MUST accept it only in a legacy fixture (a fixture
+that omits `specVersion`) and assert that the actual value is an ISO-8601 UTC instant matching
+`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`. `"__IGNORE__"` is forbidden in v1 fixtures (any
+fixture declaring `specVersion`) and a runner MUST reject such a fixture as invalid.
+
 Schema compatibility verification: the wrapper schema accepts the 9 legacy files' exact shape
 (`name`/`description`/`category`/`cases`, case keys `id`/`description`/`notes`/`expr`/`scope`/
 `permissions`/`expect`, scope keys `values`/`meta`/`data`/`services`/`args`/`permissions`, expect
@@ -242,4 +249,10 @@ Go SSR subset: `expressions`, `document`, `render-plan` (SSR subset of plans: `e
   legacy permission cases plus the facts-only/mixed/bare-root/superuser fixture.
 - `test/operators.test.mjs` locks the 25 canonical operator names/arities in the spec table
   against the canonical explicit list.
-- The 122 legal golden cases are **not** copied in WP-UJ-01 (WP-UJ-02 owns the migration).
+- The 122 legal golden cases were migrated byte-identically into `conformance/expressions/` in
+  WP-UJ-02 (9 files, 122 cases, 9/9 sha256 parity) and are registered in `conformance/manifest.json`.
+- `scripts/run-conformance.mjs` (WP-UJ-02) loads the manifest and fixtures, validates wrappers with
+  Ajv, executes the `expressions` suite through the TypeScript reference core, reports
+  unimplemented suites (such as `profiles`) explicitly as skipped, and exits non-zero on any fatal
+  or failing case. `test/fixtures-legacy.test.mjs` locks legacy sha256 parity and case counts;
+  `test/conformance-runner.test.mjs` locks runner contract behavior.

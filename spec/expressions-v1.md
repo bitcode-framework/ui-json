@@ -269,15 +269,15 @@ and tested by `test/permission.test.mjs`.
 ### 4.5 Legacy helper reconciliation (`pathAuthorization()`)
 
 Normative behavior is the canonical evaluator `checkPathAuthorization` codified in §4.2; for host
-pre-filtering, `buildPermissionFilteredScope` (§4.3) is the documented builder. The standalone
-validator helper `pathAuthorization()` in `packages/ui-schema/src/expressions/permission-scope.ts`
-currently returns `'denied'` when a namespace allowlist is `undefined` ("absent allowlist = deny
-all"). For a facts-only/empty snapshot (no allowlist defined anywhere) that **contradicts** §4.2,
-where named fields are allowed; `EXPR_PATH_UNAUTHORIZED` must not be raised there. WP-UJ-02 MUST
-reconcile `pathAuthorization()` with §4.2 (allow named fields for facts-only/empty snapshots; deny
-an undefined namespace only in a mixed snapshot) and keep the evaluator, builder and validator
-aligned. Until then `pathAuthorization()` is not authoritative for facts-only snapshots;
-documents and conformance follow §4.2.
+pre-filtering, `buildPermissionFilteredScope` (§4.3) is the documented builder. The TypeScript
+reference core (`src/expressions/`) implements §4.2 directly: facts-only and empty snapshots allow
+named property fields; a namespace with an `undefined` allowlist is denied only in a mixed snapshot.
+The standalone validator helper `pathAuthorization()` in
+`packages/ui-schema/src/expressions/permission-scope.ts` currently returns `'denied'` when a
+namespace allowlist is `undefined` ("absent allowlist = deny all"), which **contradicts** §4.2 for
+facts-only/empty snapshots. Parent reconciliation of `pathAuthorization()` is tracked in WP-UI-18;
+until then `pathAuthorization()` is not authoritative for facts-only snapshots, and documents,
+conformance and the reference core follow §4.2.
 
 ## 5. Operators
 
@@ -292,8 +292,8 @@ change representation.
 
 | Op | Family | Arity | Operands | Semantics |
 |---|---|---|---|---|
-| `eq` | comparison | 2 | any | Deep equality (primitives by value; arrays/objects structurally; types must match, `1 != "1"`). |
-| `ne` | comparison | 2 | any | Negation of `eq`. |
+| `eq` | comparison | 2 | any | Deep equality (primitives by value; arrays/objects structurally; types must match, `1 != "1"`). A `null` operand → `EXPR_OP_TYPE`. |
+| `ne` | comparison | 2 | any | Negation of `eq`; a `null` operand → `EXPR_OP_TYPE`. |
 | `gt` | comparison | 2 | number | Numeric greater-than. |
 | `gte` | comparison | 2 | number | Numeric greater-or-equal. |
 | `lt` | comparison | 2 | number | Numeric less-than. |
@@ -307,9 +307,9 @@ change representation.
 | `div` | arithmetic | 2 | number | Numeric division; divisor `0` → `EXPR_OP_DIV_ZERO`. |
 | `sum` | aggregation | ≥1 | list | Sum of all numbers across the given list args (empty total = 0). Non-number elements → `EXPR_OP_TYPE`. |
 | `count` | aggregation | ≥1 | list | Total number of elements across the given list args. |
-| `min` | aggregation | ≥1 | list | Minimum number across all elements. Empty → null. |
-| `max` | aggregation | ≥1 | list | Maximum number across all elements. Empty → null. |
-| `avg` | aggregation | ≥1 | list | Arithmetic mean across all elements. Empty → null. |
+| `min` | aggregation | ≥1 | list | Minimum number across all elements. Empty → `EXPR_OP_TYPE`. |
+| `max` | aggregation | ≥1 | list | Maximum number across all elements. Empty → `EXPR_OP_TYPE`. |
+| `avg` | aggregation | ≥1 | list | Arithmetic mean across all elements. Empty → `EXPR_OP_TYPE`. |
 | `concat` | string-list | ≥0 | any | Concatenate strings or lists of the same family; empty args → empty string. Mixed families → `EXPR_OP_TYPE`. |
 | `contains` | string-list | 2 | any | `(haystack, needle)`: string substring or array membership (deep equality). |
 | `startsWith` | string-list | 2 | string | String prefix test. |
@@ -320,6 +320,12 @@ change representation.
 
 `if` (node, not operator) is the only conditional. There is no `&&`/`||` string syntax, no ternary
 operators, and no arithmetic on strings/dates (use builtins).
+
+Clarification (legacy-authoritative, non-breaking): the 122 legacy fixtures are canonical where the
+table above is terse. `eq`/`ne` reject a `null` operand with `EXPR_OP_TYPE` (use `coalesce` or
+`isEmpty` for null handling), and `min`/`max`/`avg` over an empty list (or empty total) raise
+`EXPR_OP_TYPE` rather than returning `null`; `sum` over an empty list remains `0` and `count`
+remains `0`.
 
 ## 6. Calls and builtins
 
@@ -336,6 +342,17 @@ operators, and no arithmetic on strings/dates (use builtins).
   closure) evaluated per element with `$self`/`$index`/`args` bound. v1 does not introduce a
   separate lambda literal; the call's argument list carries the AST as a value-or-expression
   object.
+- Lambda binding rules (clarification, non-breaking): the AST is supplied as a scope value (for
+  example `args.fn`) and is validated as an expression AST; an invalid AST or non-AST value raises
+  `EXPR_CALL_ARG_TYPE`. The lambda frame inherits `values`/`meta`/`data`/`services`/`permissions`
+  and a shallow copy of `args`, with `$self` bound to the current element (or comparator argument
+  `a`), `$index` to the element index (usable only as a bracket index), `$parent` to the outer
+  `$self`, and `$root` preserved from the outer binding. Higher-order builtins add
+  `args.array` (`map`/`filter`/`find`), `args.acc` (`reduce`) and `args.other` (`sort` comparator
+  argument `b`). Predicates must return a boolean strictly and comparators a finite number
+  (`EXPR_CALL_ARG_TYPE` otherwise); `array.sort` without a lambda orders all-number arrays
+  numerically ascending and other arrays by UTF-16 code units, and all sorts are stable. Lambda
+  evaluation shares the outer step budget and propagates errors unchanged.
 - Platform/host functions are not callable from documents (§1 `call`).
 - Inline computed and external pure exports are called through the same `call` node; their
   parameter count is checked (`LOGIC_ARITY_MISMATCH`).
@@ -381,6 +398,16 @@ Error object shape (matches `@bitcode/ui-schema`'s `ExpressionError`):
 and `suggestions` (top-K similar names for typos) are optional. Diagnostics lifted into the
 general diagnostic shape keep the same `code` ([diagnostics-v1.md](diagnostics-v1.md)).
 
+`nodePath` convention (clarification, non-breaking): a non-root node's path is
+`<location>.<kind>`, where child locations append `args[i]` for `op`/`call` and `test`/`then`/`else`
+for `if` (for example `op.args[1].call`, `if.then.path`); field errors append `.<field>` to the
+node path (for example `call.fn`, `literal.value`, `literal.extra`, `op.args`); operand type errors
+use the offending operand node path (for example `op.args[1].literal`). At the root, node-level
+errors (non-object, missing/unknown `kind`) omit `nodePath`, operator membership/arity errors use
+`op`, and field-level errors use `<kind>.<field>` (for example `literal.value`, `call.fn`,
+`op.args`); a root malformed path carries only `path`. `path` is the canonical dot/bracket path for
+missing/unauthorized errors and the raw path string for `EXPR_PATH_MALFORMED`.
+
 Canonical `EXPR_*` vocabulary (14 codes):
 
 | Code | Trigger |
@@ -416,10 +443,12 @@ validator to the fixture expectation (never weaken the fixture):
 | `err-eval-like-fn` | `call.fn: "eval"` | `EXPR_CALL_UNKNOWN_FN` | matches |
 | `perm-args-always-readable` | path `args.q` absent | `EXPR_PATH_MISSING` | matches |
 
-Additional WP-UJ-02 reconciliation: `pathAuthorization()` in
-`packages/ui-schema/src/expressions/permission-scope.ts` returns `'denied'` for an `undefined`
-allowlist (facts-only snapshot), which contradicts §4.2; normative behavior is the evaluator
-`checkPathAuthorization` + §4.2 (see §4.5). `pathAuthorization()` must be reconciled in WP-UJ-02.
+Additional WP-UJ-02 note: the TypeScript reference core (`src/expressions/`) implements the
+normative §4.2 evaluator rules directly (facts-only and empty snapshots allow named property
+fields; an `undefined` namespace allowlist is denied only in a mixed snapshot). The legacy
+`pathAuthorization()` helper in `packages/ui-schema/src/expressions/permission-scope.ts` still
+returns `'denied'` for an `undefined` allowlist; parent reconciliation is tracked in WP-UI-18 and
+does not change conformance expectations (see §4.5).
 
 Legacy `PortableExpressionEnvelope` (`{ "schemaVersion": 1, "expr": <AST> }`) is an
 `@bitcode/ui-schema` wrapper, **not** a ui-json expression node: it is not accepted by

@@ -41,3 +41,4 @@ jobs:
       - run: npm ci
       - run: npm run validate:schema
       - run: npm test
+      - run: npm run conformance

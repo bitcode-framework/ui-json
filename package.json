@@ -2,21 +2,29 @@
   "name": "@bitcode/ui-json",
   "version": "0.1.0",
   "private": true,
-  "description": "ui-json language foundation: normative v1 specification, JSON Schema (draft 2020-12), and language-neutral conformance contract",
+  "description": "ui-json language foundation: normative v1 specification, JSON Schema (draft 2020-12), language-neutral conformance contract, and a zero-dependency TypeScript reference core for expressions v1.",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./expressions": "./src/expressions/index.ts",
+    "./conformance": "./src/conformance/index.ts"
+  },
   "files": [
     "spec",
     "schema",
     "conformance",
-    "examples"
+    "examples",
+    "src"
   ],
   "scripts": {
     "test": "node --test --test-reporter=spec test/*.test.mjs",
-    "validate:schema": "node scripts/validate-schema.mjs"
+    "validate:schema": "node scripts/validate-schema.mjs",
+    "conformance": "node scripts/run-conformance.mjs"
   },
   "devDependencies": {
     "ajv": "8.20.0"

@@ -5,7 +5,20 @@
   "suites": [
     {
       "suite": "expressions",
-      "fixtures": ["expressions/sample.json"]
+      "fixtures": [
+        "expressions/sample.json",
+        "expressions/aggregation.json",
+        "expressions/comparisons.json",
+        "expressions/dates.json",
+        "expressions/errors.json",
+        "expressions/functions.json",
+        "expressions/null-propagation.json",
+        "expressions/paths.json",
+        "expressions/permission-denial.json",
+        "expressions/strings-lists.json",
+        "expressions/core-edge.json",
+        "expressions/core-lambda.json"
+      ]
     },
     {
       "suite": "profiles",

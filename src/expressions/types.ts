@@ -1,0 +1,111 @@
+import type { ExpressionError } from './errors.ts';
+
+export type LiteralValue = string | number | boolean | null;
+
+export interface LiteralNode {
+  kind: 'literal';
+  value: LiteralValue;
+}
+
+export interface PathNode {
+  kind: 'path';
+  path: string;
+}
+
+export interface OpNode {
+  kind: 'op';
+  op: string;
+  args: Expression[];
+}
+
+export interface CallNode {
+  kind: 'call';
+  fn: string;
+  args: Expression[];
+}
+
+export interface IfNode {
+  kind: 'if';
+  test: Expression;
+  then: Expression;
+  else: Expression;
+}
+
+export type Expression = LiteralNode | PathNode | OpNode | CallNode | IfNode;
+
+export type ExpressionKind = Expression['kind'];
+
+export const EXPRESSION_NODE_KINDS: ReadonlySet<ExpressionKind> = new Set<ExpressionKind>([
+  'literal',
+  'path',
+  'op',
+  'call',
+  'if',
+]);
+
+export type ScopeRoot = 'values' | 'meta' | 'data' | 'services' | 'permissions' | 'args';
+
+export type SigilRoot = '$self' | '$parent' | '$root';
+
+export type PathRoot = ScopeRoot | SigilRoot;
+
+export type IndexSigil = '$index' | '$self' | '$parent' | '$root';
+
+export type Allowlist = readonly string[] | ReadonlySet<string>;
+
+export interface PermissionSnapshot {
+  allowedValueFields?: Allowlist;
+  allowedDataKeys?: Allowlist;
+  allowedServices?: Allowlist;
+  facts?: Record<string, boolean>;
+  superuser?: boolean;
+}
+
+export interface ExpressionScope {
+  values?: Record<string, unknown>;
+  meta?: Record<string, unknown>;
+  data?: Record<string, unknown>;
+  services?: Record<string, unknown>;
+  permissions?: PermissionSnapshot | null;
+  args?: Record<string, unknown>;
+  $self?: unknown;
+  $parent?: unknown;
+  $root?: unknown;
+  $index?: unknown;
+}
+
+export interface NestedBindings {
+  $self?: unknown;
+  $parent?: unknown;
+  $root?: unknown;
+  $index?: unknown;
+}
+
+export interface EvaluateHost {
+  now?: () => Date | string;
+  locale?: string;
+  nested?: NestedBindings;
+  platformFunctions?: Iterable<string>;
+}
+
+export interface ValidateExpressionOptions {
+  platformFunctions?: Iterable<string>;
+}
+
+export interface ExpressionValidationResult {
+  valid: boolean;
+  errors: ExpressionError[];
+  warnings: ExpressionError[];
+}
+
+export interface LambdaBinding {
+  $self: unknown;
+  $index: number;
+  argsOverrides?: Record<string, unknown>;
+}
+
+export interface BuiltinCallContext {
+  invokeLambda(lambda: unknown, binding: LambdaBinding): unknown;
+  nowIso(): string;
+  defaultLocale(): string;
+}

@@ -1,0 +1,452 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runConformance } from '../src/conformance/index.ts';
+import { call, lit, op, pathNode } from './helpers/expr.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const readJson = (rel) => JSON.parse(readFileSync(path.join(root, rel), 'utf8'));
+
+function loadRealFixtures() {
+  const manifest = readJson('conformance/manifest.json');
+  const fixtures = {};
+  for (const suite of manifest.suites) {
+    for (const rel of suite.fixtures) {
+      fixtures[rel] = readJson(path.join('conformance', rel));
+    }
+  }
+  return { manifest, fixtures };
+}
+
+const probeManifest = (fixtures = ['expressions/probe.json']) => ({
+  specVersion: 'v1',
+  name: 'probe',
+  suites: [{ suite: 'expressions', fixtures }],
+});
+
+const probeCase = (overrides = {}) => ({
+  id: 'probe-1',
+  expr: lit(1),
+  scope: {},
+  expect: { kind: 'value', value: 1 },
+  ...overrides,
+});
+
+const probeFixture = (cases, overrides = {}) => ({
+  name: 'probe',
+  cases,
+  ...overrides,
+});
+
+const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
+  runConformance(
+    {
+      manifest: probeManifest(),
+      fixtures: { 'expressions/probe.json': probeFixture(cases, fixtureOverrides) },
+    },
+    options,
+  );
+
+test('runner passes the real manifest: 191 expression cases and 1 skipped profile case', () => {
+  const { manifest, fixtures } = loadRealFixtures();
+  const report = runConformance({ manifest, fixtures });
+
+  assert.equal(report.ok, true, JSON.stringify({ fatal: report.fatal, failures: report.failures }));
+  assert.deepEqual(report.fatal, []);
+  assert.deepEqual(report.failures, []);
+  assert.equal(report.clock, '2026-01-01T00:00:00.000Z');
+  assert.equal(report.locale, 'en');
+  assert.equal(report.suites.length, 2);
+
+  const [expressions, profiles] = report.suites;
+  assert.equal(expressions.suite, 'expressions');
+  assert.equal(expressions.status, 'implemented');
+  assert.equal(expressions.fixtures.length, 12);
+  assert.equal(expressions.cases, 191);
+  assert.equal(expressions.passed, 191);
+  assert.equal(expressions.failed, 0);
+  assert.deepEqual(expressions.skippedCases, []);
+
+  assert.equal(profiles.suite, 'profiles');
+  assert.equal(profiles.status, 'skipped');
+  assert.deepEqual(profiles.fixtures, ['profiles/sample.json']);
+  assert.equal(profiles.cases, 1);
+  assert.equal(profiles.passed, 0);
+  assert.equal(profiles.failed, 0);
+  assert.equal(profiles.skippedCases.length, 1);
+  assert.equal(profiles.skippedCases[0].fixture, 'profiles/sample.json');
+  assert.equal(typeof profiles.skippedCases[0].reason, 'string');
+  assert.match(profiles.skippedCases[0].reason, /not implemented/);
+
+  assert.equal(report.totalCases, 192);
+  assert.equal(report.totalPassed, 191);
+  assert.equal(report.totalFailed, 0);
+  assert.equal(report.totalSkipped, 1);
+});
+
+test('suite filter and implemented suite selection behave explicitly', () => {
+  const { manifest, fixtures } = loadRealFixtures();
+
+  const onlyProfiles = runConformance({ manifest, fixtures }, { suites: ['profiles'] });
+  assert.equal(onlyProfiles.ok, true);
+  assert.deepEqual(onlyProfiles.suites.map((suite) => suite.suite), ['profiles']);
+  assert.equal(onlyProfiles.totalPassed, 0);
+  assert.equal(onlyProfiles.totalSkipped, 1);
+
+  const onlyExpressions = runConformance({ manifest, fixtures }, { suites: ['expressions'] });
+  assert.equal(onlyExpressions.ok, true);
+  assert.deepEqual(onlyExpressions.suites.map((suite) => suite.suite), ['expressions']);
+  assert.equal(onlyExpressions.totalPassed, 191);
+
+  const unsupported = runConformance({ manifest, fixtures }, { implementedSuites: ['profiles'] });
+  assert.equal(unsupported.ok, false);
+  assert.ok(unsupported.fatal.some((message) => /no executor for suite 'profiles'/.test(message)));
+
+  const unknownImplemented = runConformance({ manifest, fixtures }, { implementedSuites: ['bogus'] });
+  assert.equal(unknownImplemented.ok, false);
+  assert.ok(unknownImplemented.fatal.some((message) => /unknown suite 'bogus'/.test(message)));
+
+  const nothingImplemented = runConformance({ manifest, fixtures }, { implementedSuites: [] });
+  assert.equal(nothingImplemented.ok, true);
+  assert.equal(nothingImplemented.totalPassed, 0);
+  assert.equal(nothingImplemented.totalSkipped, 192);
+  assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
+
+  const unknownFilter = runConformance({ manifest, fixtures }, { suites: ['bogus'] });
+  assert.equal(unknownFilter.ok, false);
+  assert.ok(unknownFilter.fatal.some((message) => /suites filter: unknown suite 'bogus'/.test(message)));
+
+  const duplicateFilter = runConformance({ manifest, fixtures }, { suites: ['expressions', 'expressions'] });
+  assert.equal(duplicateFilter.ok, false);
+  assert.ok(duplicateFilter.fatal.some((message) => /duplicate suite 'expressions'/.test(message)));
+
+  const emptyFilter = runConformance({ manifest, fixtures }, { suites: [] });
+  assert.equal(emptyFilter.ok, false);
+  assert.ok(emptyFilter.fatal.some((message) => /must not be empty/.test(message)));
+});
+
+test('manifest fatal validation stops execution before any case runs', () => {
+  const badManifests = [
+    [null, /manifest: must be a JSON object/],
+    [{}, /specVersion must be 'v1'/],
+    [{ specVersion: 'v2', name: 'x', suites: [{ suite: 'expressions', fixtures: ['expressions/a.json'] }] }, /specVersion must be 'v1'/],
+    [{ specVersion: 'v1', name: 'x', suites: [] }, /suites must be a non-empty array/],
+    [
+      {
+        specVersion: 'v1',
+        name: 'x',
+        suites: [
+          { suite: 'expressions', fixtures: ['expressions/a.json'] },
+          { suite: 'expressions', fixtures: ['expressions/b.json'] },
+        ],
+      },
+      /duplicate suite 'expressions'/,
+    ],
+    [
+      { specVersion: 'v1', name: 'x', suites: [{ suite: 'bogus', fixtures: ['expressions/a.json'] }] },
+      /unknown suite 'bogus'/,
+    ],
+    [
+      { specVersion: 'v1', name: 'x', suites: [{ suite: 'expressions', fixtures: [] }] },
+      /fixtures must be a non-empty array/,
+    ],
+    [
+      {
+        specVersion: 'v1',
+        name: 'x',
+        suites: [{ suite: 'expressions', fixtures: ['expressions/a.json', 'expressions/a.json'] }],
+      },
+      /duplicate fixture 'expressions\/a.json'/,
+    ],
+    [
+      { specVersion: 'v1', name: 'x', suites: [{ suite: 'expressions', fixtures: ['Bad Path.json'] }] },
+      /fixture path must match/,
+    ],
+    [
+      { specVersion: 'v1', name: 'x', description: 5, suites: [{ suite: 'expressions', fixtures: ['expressions/a.json'] }] },
+      /description must be a string/,
+    ],
+    [
+      { specVersion: 'v1', name: '9bad', suites: [{ suite: 'expressions', fixtures: ['expressions/a.json'] }] },
+      /name must match/,
+    ],
+    [
+      { specVersion: 'v1', name: 'x', extra: true, suites: [{ suite: 'expressions', fixtures: ['expressions/a.json'] }] },
+      /unknown field 'extra'/,
+    ],
+  ];
+  for (const [manifest, pattern] of badManifests) {
+    const report = runConformance({ manifest, fixtures: {} });
+    assert.equal(report.ok, false, JSON.stringify(manifest));
+    assert.ok(
+      report.fatal.some((message) => pattern.test(message)),
+      `${JSON.stringify(report.fatal)} should match ${pattern}`,
+    );
+    assert.deepEqual(report.suites, []);
+    assert.deepEqual(report.failures, []);
+    assert.equal(report.totalCases, 0);
+  }
+});
+
+test('manifest validation hook errors become fatal entries', () => {
+  const report = runConformance(
+    {
+      manifest: probeManifest(),
+      fixtures: { 'expressions/probe.json': probeFixture([probeCase()]) },
+    },
+    { validateManifest: () => ['custom manifest problem'] },
+  );
+  assert.equal(report.ok, false);
+  assert.ok(report.fatal.includes('manifest schema: custom manifest problem'));
+});
+
+test('fixture loading and wrapper validation failures are fatal before case execution', () => {
+  const manifest = probeManifest();
+  const missing = runConformance({ manifest, fixtures: {} });
+  assert.equal(missing.ok, false);
+  assert.ok(missing.fatal.includes('expressions/probe.json: fixture not loaded'));
+
+  const badFixtures = [
+    [null, /fixture must be a JSON object/],
+    [probeFixture([]), /cases must be a non-empty array/],
+    [probeFixture([probeCase()], { specVersion: 'v2' }), /specVersion must be 'v1' when present/],
+    [probeFixture([probeCase()], { specVersion: 'v1' }), /specVersion requires suite/],
+    [probeFixture([probeCase()], { specVersion: 'v1', suite: 'logic' }), /does not match manifest suite/],
+    [probeFixture([probeCase()], { suite: 'bogus' }), /unknown suite 'bogus'/],
+    [probeFixture([probeCase()], { category: 'bogus' }), /unknown category 'bogus'/],
+    [probeFixture([probeCase()], { name: 'Probe' }), /name must match/],
+    [probeFixture([probeCase()], { extra: true }), /unknown field 'extra'/],
+    [probeFixture([5]), /must be an object/],
+    [probeFixture([probeCase({ id: '-bad' })]), /id must match/],
+    [probeFixture([probeCase(), probeCase()]), /duplicate case id 'probe-1'/],
+    [probeFixture([probeCase({ extra: true })]), /unknown field 'extra'/],
+    [probeFixture([probeCase({ expr: {} })]), /expr must be a non-empty object/],
+    [probeFixture([{ id: 'probe-1', expr: lit(1), expect: { kind: 'value', value: 1 } }]), /missing scope/],
+    [probeFixture([probeCase({ scope: { bogus: {} } })]), /unknown field 'bogus'/],
+    [probeFixture([probeCase({ scope: { values: 5 } })]), /values: must be an object/],
+    [probeFixture([{ id: 'probe-1', expr: lit(1), scope: {} }]), /missing expect/],
+    [probeFixture([probeCase({ expect: { kind: 'bogus' } })]), /unknown expect kind 'bogus'/],
+    [probeFixture([probeCase({ expect: { kind: 'error', code: 'bad' } })]), /error code must match/],
+    [probeFixture([probeCase({ expect: { kind: 'error', code: 'EXPR_OP_ARITY', pathPattern: '(' } })]), /not a valid regex/],
+    [probeFixture([probeCase({ expect: { kind: 'denied', reason: 'nope' } })]), /denied reason must be/],
+    [probeFixture([probeCase({ expect: { kind: 'value' } })]), /missing value/],
+    [probeFixture([probeCase({ expect: { kind: 'value', value: 1, code: 'X' } })]), /unknown field 'code'/],
+  ];
+  for (const [fixture, pattern] of badFixtures) {
+    const report = runConformance({
+      manifest,
+      fixtures: { 'expressions/probe.json': fixture },
+    });
+    assert.equal(report.ok, false, JSON.stringify(fixture));
+    assert.ok(
+      report.fatal.some((message) => pattern.test(message)),
+      `${JSON.stringify(report.fatal)} should match ${pattern}`,
+    );
+    assert.deepEqual(report.suites, []);
+  }
+});
+
+test('fixture schema hook errors are additive fatal entries', () => {
+  const report = runConformance(
+    {
+      manifest: probeManifest(),
+      fixtures: { 'expressions/probe.json': probeFixture([probeCase()]) },
+    },
+    { validateFixture: () => ['ajv says no'] },
+  );
+  assert.equal(report.ok, false);
+  assert.ok(report.fatal.includes('expressions/probe.json: schema: ajv says no'));
+});
+
+test('case failures report fixture, suite, caseId, expected, actual and a message', () => {
+  const report = runProbe([probeCase({ expect: { kind: 'value', value: 2 } })]);
+  assert.equal(report.ok, false);
+  assert.equal(report.totalCases, 1);
+  assert.equal(report.totalPassed, 0);
+  assert.equal(report.totalFailed, 1);
+  assert.equal(report.suites[0].failed, 1);
+  assert.deepEqual(report.suites[0].skippedCases, []);
+  assert.equal(report.failures.length, 1);
+  const failure = report.failures[0];
+  assert.equal(failure.fixture, 'expressions/probe.json');
+  assert.equal(failure.suite, 'expressions');
+  assert.equal(failure.caseId, 'probe-1');
+  assert.deepEqual(failure.expected, { kind: 'value', value: 2 });
+  assert.deepEqual(failure.actual, { kind: 'value', value: 1 });
+  assert.equal(typeof failure.message, 'string');
+  assert.match(failure.message, /expected value 2/);
+});
+
+test('error expectations compare code and pathPattern against path or nodePath', () => {
+  const wrongOp = op('xor', lit(true), lit(false));
+  const passing = runProbe([
+    probeCase({
+      expr: wrongOp,
+      expect: { kind: 'error', code: 'EXPR_OP_ARITY', pathPattern: '^op$' },
+    }),
+  ]);
+  assert.equal(passing.ok, true, JSON.stringify(passing.failures));
+
+  const pathPassing = runProbe([
+    probeCase({
+      expr: pathNode('values.missing'),
+      scope: { values: {} },
+      expect: { kind: 'error', code: 'EXPR_PATH_MISSING', pathPattern: '^values\\.missing$' },
+    }),
+  ]);
+  assert.equal(pathPassing.ok, true, JSON.stringify(pathPassing.failures));
+
+  const wrongCode = runProbe([
+    probeCase({
+      expr: wrongOp,
+      expect: { kind: 'error', code: 'EXPR_OP_TYPE' },
+    }),
+  ]);
+  assert.equal(wrongCode.ok, false);
+  assert.equal(wrongCode.failures[0].actual.kind, 'error');
+  assert.equal(wrongCode.failures[0].actual.code, 'EXPR_OP_ARITY');
+
+  const wrongPattern = runProbe([
+    probeCase({
+      expr: wrongOp,
+      expect: { kind: 'error', code: 'EXPR_OP_ARITY', pathPattern: '^call$' },
+    }),
+  ]);
+  assert.equal(wrongPattern.ok, false);
+  assert.match(wrongPattern.failures[0].message, /path matching/);
+});
+
+test('denied expectations and unauthorized errors both match EXPR_PATH_UNAUTHORIZED', () => {
+  const base = {
+    expr: pathNode('values.secret'),
+    scope: { values: { secret: 5 } },
+    permissions: { allowedValueFields: ['name'] },
+  };
+  const denied = runProbe([
+    probeCase({
+      ...base,
+      expect: { kind: 'denied', reason: 'unauthorized-field' },
+    }),
+  ]);
+  assert.equal(denied.ok, true, JSON.stringify(denied.failures));
+
+  const asError = runProbe([
+    probeCase({
+      ...base,
+      expect: { kind: 'error', code: 'EXPR_PATH_UNAUTHORIZED' },
+    }),
+  ]);
+  assert.equal(asError.ok, true, JSON.stringify(asError.failures));
+
+  const service = runProbe([
+    probeCase({
+      expr: pathNode('services.secret'),
+      scope: { services: { secret: 'x' } },
+      permissions: { allowedServices: ['currency'] },
+      expect: { kind: 'denied', reason: 'unauthorized-service' },
+    }),
+  ]);
+  assert.equal(service.ok, true, JSON.stringify(service.failures));
+
+  const wrongReason = runProbe([
+    probeCase({
+      ...base,
+      expect: { kind: 'denied', reason: 'unauthorized-service' },
+    }),
+  ]);
+  assert.equal(wrongReason.ok, false);
+  assert.equal(wrongReason.failures[0].actual.kind, 'denied');
+  assert.equal(wrongReason.failures[0].actual.reason, 'unauthorized-field');
+});
+
+test('case permissions override scope permissions', () => {
+  const scopeAllowed = runProbe([
+    probeCase({
+      expr: pathNode('values.secret'),
+      scope: { values: { secret: 5 }, permissions: { allowedValueFields: ['secret'] } },
+      permissions: { allowedValueFields: [] },
+      expect: { kind: 'denied', reason: 'unauthorized-field' },
+    }),
+  ]);
+  assert.equal(scopeAllowed.ok, true, JSON.stringify(scopeAllowed.failures));
+
+  const caseAllowed = runProbe([
+    probeCase({
+      expr: pathNode('values.secret'),
+      scope: { values: { secret: 5 }, permissions: { allowedValueFields: [] } },
+      permissions: { allowedValueFields: ['secret'] },
+      expect: { kind: 'value', value: 5 },
+    }),
+  ]);
+  assert.equal(caseAllowed.ok, true, JSON.stringify(caseAllowed.failures));
+});
+
+test('legacy __IGNORE__ sentinel asserts ISO-8601 UTC and is forbidden in v1 fixtures', () => {
+  const legacyNow = probeFixture([
+    probeCase({
+      expr: call('date.now'),
+      expect: { kind: 'value', value: '__IGNORE__' },
+    }),
+  ]);
+  const passing = runConformance(
+    {
+      manifest: probeManifest(),
+      fixtures: { 'expressions/probe.json': legacyNow },
+    },
+    { clock: '2020-05-06T07:08:09.123Z' },
+  );
+  assert.equal(passing.ok, true, JSON.stringify(passing.failures));
+
+  const notIso = probeFixture([
+    probeCase({ expr: lit('yesterday'), expect: { kind: 'value', value: '__IGNORE__' } }),
+  ]);
+  const failing = runConformance({
+    manifest: probeManifest(),
+    fixtures: { 'expressions/probe.json': notIso },
+  });
+  assert.equal(failing.ok, false);
+  assert.match(failing.failures[0].message, /ISO-8601 UTC/);
+
+  const v1Forbidden = probeFixture(
+    [probeCase({ expr: lit('2020-01-01T00:00:00.000Z'), expect: { kind: 'value', value: '__IGNORE__' } })],
+    { specVersion: 'v1', suite: 'expressions' },
+  );
+  const forbidden = runConformance({
+    manifest: probeManifest(),
+    fixtures: { 'expressions/probe.json': v1Forbidden },
+  });
+  assert.equal(forbidden.ok, false);
+  assert.ok(forbidden.fatal.some((message) => /legacy-only sentinel/.test(message)));
+});
+
+test('clock and locale options are validated and forwarded to date.now', () => {
+  const fixture = probeFixture(
+    [
+      probeCase({
+        expr: call('date.now'),
+        expect: { kind: 'value', value: '2020-05-06T07:08:09.123Z' },
+      }),
+    ],
+    { specVersion: 'v1', suite: 'expressions' },
+  );
+  const manifest = probeManifest();
+  const fixtures = { 'expressions/probe.json': fixture };
+
+  const pass = runConformance({ manifest, fixtures }, { clock: '2020-05-06T07:08:09.123Z' });
+  assert.equal(pass.ok, true, JSON.stringify(pass.failures));
+  assert.equal(pass.clock, '2020-05-06T07:08:09.123Z');
+
+  const fail = runConformance({ manifest, fixtures });
+  assert.equal(fail.ok, false);
+  assert.equal(fail.clock, '2026-01-01T00:00:00.000Z');
+
+  const badClock = runConformance({ manifest, fixtures }, { clock: 'not-a-date' });
+  assert.equal(badClock.ok, false);
+  assert.ok(badClock.fatal.some((message) => /options\.clock/.test(message)));
+
+  const badLocale = runConformance({ manifest, fixtures }, { locale: '' });
+  assert.equal(badLocale.ok, false);
+  assert.ok(badLocale.fatal.some((message) => /options\.locale/.test(message)));
+});

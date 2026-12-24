@@ -17,7 +17,8 @@
         "expressions/permission-denial.json",
         "expressions/strings-lists.json",
         "expressions/core-edge.json",
-        "expressions/core-lambda.json"
+        "expressions/core-lambda.json",
+        "expressions/core-format.json"
       ]
     },
     {

@@ -11,6 +11,7 @@ import {
   CONFORMANCE_SUITES,
   ISO_UTC_RE,
   LEGACY_IGNORE_SENTINEL,
+  isIsoInstant,
   isPlainRecord,
   validateFixtureWrapper,
   validateManifest,
@@ -316,8 +317,8 @@ export function runConformance(
   const locale = options.locale ?? DEFAULT_CONFORMANCE_LOCALE;
   const fatal: string[] = [];
 
-  if (typeof clock !== 'string' || Number.isNaN(new Date(clock).getTime())) {
-    fatal.push('options.clock must be a valid ISO-8601 instant string');
+  if (!isIsoInstant(clock)) {
+    fatal.push('options.clock must be an ISO-8601 instant string with a time and Z/offset');
   }
   if (typeof locale !== 'string' || locale.length === 0) {
     fatal.push('options.locale must be a non-empty string');

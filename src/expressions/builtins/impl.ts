@@ -631,6 +631,7 @@ export const BUILTIN_IMPLEMENTATIONS: ReadonlyMap<string, BuiltinImpl> = new Map
     (args, ctx) => {
       expectArgs('array.find', args, 2);
       const array = asArray('array.find', args[0]);
+      ctx.validateLambda(args[1]);
       for (let i = 0; i < array.length; i += 1) {
         if (invokePredicate('array.find', ctx, args[1], array[i], i, array)) return array[i];
       }
@@ -642,6 +643,7 @@ export const BUILTIN_IMPLEMENTATIONS: ReadonlyMap<string, BuiltinImpl> = new Map
     (args, ctx) => {
       expectArgs('array.filter', args, 2);
       const array = asArray('array.filter', args[0]);
+      ctx.validateLambda(args[1]);
       const out: unknown[] = [];
       for (let i = 0; i < array.length; i += 1) {
         if (invokePredicate('array.filter', ctx, args[1], array[i], i, array)) out.push(array[i]);
@@ -654,6 +656,7 @@ export const BUILTIN_IMPLEMENTATIONS: ReadonlyMap<string, BuiltinImpl> = new Map
     (args, ctx) => {
       expectArgs('array.map', args, 2);
       const array = asArray('array.map', args[0]);
+      ctx.validateLambda(args[1]);
       const out: unknown[] = [];
       for (let i = 0; i < array.length; i += 1) {
         out.push(
@@ -672,6 +675,7 @@ export const BUILTIN_IMPLEMENTATIONS: ReadonlyMap<string, BuiltinImpl> = new Map
     (args, ctx) => {
       expectArgs('array.reduce', args, 3);
       const array = asArray('array.reduce', args[0]);
+      ctx.validateLambda(args[1]);
       let accumulator: unknown = args[2];
       for (let i = 0; i < array.length; i += 1) {
         accumulator = ctx.invokeLambda(args[1], {
@@ -690,6 +694,7 @@ export const BUILTIN_IMPLEMENTATIONS: ReadonlyMap<string, BuiltinImpl> = new Map
       expectArgs(fn, args, 1, 2);
       const input = asArray(fn, args[0]).slice();
       if (args.length === 2) {
+        ctx.validateLambda(args[1]);
         const lambda = args[1];
         const decorated = input.map((value, index) => ({ value, index }));
         decorated.sort((left, right) => {

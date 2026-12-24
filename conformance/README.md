@@ -8,10 +8,17 @@ wrapper schema is [`../schema/v1/conformance.schema.json`](../schema/v1/conforma
 - `expressions/sample.json` — sample expression fixture using the existing `GoldenFixture`/`GoldenCase` shape (3 cases).
 - `expressions/aggregation.json`, `comparisons.json`, `dates.json`, `errors.json`, `functions.json`, `null-propagation.json`, `paths.json`, `permission-denial.json`, `strings-lists.json` — the 9 legacy expression fixtures migrated byte-identically from `@bitcode/ui-schema` (122 cases total, 9/9 sha256 parity locked by `test/fixtures-legacy.test.mjs`). They omit `specVersion`/`suite` (implicitly v1 and `expressions`).
 - `expressions/core-edge.json` — 45 new v1 edge cases: validation node paths, short-circuiting, budgets, path grammar, and permission modes.
-- `expressions/core-lambda.json` — 21 new v1 lambda cases: AST values in `args.fn`, `$self`/`$index`/`$parent`/`$root`/`args` bindings, strict predicates, comparator strictness and stability, shared step budget.
+- `expressions/core-lambda.json` — 31 new v1 lambda cases: AST values in `args.fn`, `$self`/`$index`/`$parent`/`$root`/`args` bindings, strict predicates, comparator strictness and stability, shared step budget, and eager call-boundary validation for empty/single-element arrays.
+- `expressions/core-format.json` — 4 new v1 date/format cases pinning `yyyy` 4-digit zero padding (`0001`), `yy` two digits (`01`), and literal lone `y` for years below 1000.
 - `profiles/sample.json` — profile capability case using wrapper `expect` kinds.
 
-WP-UJ-02 totals: the `expressions` suite has 191 cases (122 legacy + 3 sample + 45 core-edge + 21 core-lambda) and the `profiles` suite has 1 case. The `expressions` fixture directory contains exactly the 12 fixtures registered in `manifest.json`.
+WP-UJ-02 totals: the `expressions` suite has 205 cases (122 legacy + 3 sample + 45 core-edge + 31 core-lambda + 4 core-format) and the `profiles` suite has 1 case. The `expressions` fixture directory contains exactly the 13 fixtures registered in `manifest.json`.
+
+Intentional drift from the legacy parent (`@bitcode/ui`): `date.format`/`format.date` `yyyy` is
+4-digit zero-padded (`padStart(4, '0')`; year 1 -> `0001`) and `yy` is its last two digits (`01`);
+the parent formatter emits the unpadded platform `Intl` year (`1`/`1`). The 122 legacy fixtures do
+not cover years below 1000. Pinned in [`../spec/expressions-v1.md`](../spec/expressions-v1.md) §6
+and covered by `core-format.json`.
 
 Legacy-only sentinel: the legacy `dates.json` case `date-now-utc` uses
 `expect = { "kind": "value", "value": "__IGNORE__" }` because the legacy file predates the injected
@@ -32,4 +39,10 @@ passed), and exits non-zero on any fatal or failing case. It also supports `--su
 Wrapper rules (v1): `specVersion: "v1"` is required at a manifest root and allowed at a fixture
 root; when a fixture declares `specVersion` it MUST also declare `suite`; `expect` is a strict
 closed object per `kind` (`value`, `error`, `denied`, `valid`, `diagnostic`, `plan`); legacy case
-ids (`AGG-001`, `sl-startsWith`, ...) are accepted.
+ids (`AGG-001`, `sl-startsWith`, ...) are accepted. A present `permissions` snapshot (case or
+scope) must be a JSON object with string-array allowlists, boolean `facts`, and boolean
+`superuser`; other values are fatal fixture errors. `expect.kind` is additionally restricted per
+suite (see `spec/conformance-v1.md` §3.2): expressions/logic `value|error|denied`, document and
+profiles `valid|diagnostic`, render-plan `plan|diagnostic`; the runner clock option must be a full
+ISO-8601 instant with time and `Z`/offset. The wrapper schema is unchanged; these checks live in
+the reference runner/validator.

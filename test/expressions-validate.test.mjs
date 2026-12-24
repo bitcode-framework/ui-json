@@ -44,6 +44,17 @@ test('literal validation rejects non-primitive and non-finite values at literal.
   }
 });
 
+test('literal validation only accepts an own value property, not an inherited one', () => {
+  const inherited = Object.create({ value: 1 });
+  inherited.kind = 'literal';
+  const error = firstError(inherited);
+  assert.equal(error.code, 'EXPR_LITERAL_INVALID');
+  assert.equal(error.nodePath, 'literal.value');
+  assertExprError(() => evaluateExpression(inherited), 'EXPR_LITERAL_INVALID', {
+    nodePath: 'literal.value',
+  });
+});
+
 test('path validation reports EXPR_PATH_MALFORMED with the raw path', () => {
   const error = firstError({ kind: 'path', path: 'values..x' });
   assert.equal(error.code, 'EXPR_PATH_MALFORMED');

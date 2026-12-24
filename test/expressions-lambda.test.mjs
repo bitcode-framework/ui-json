@@ -190,6 +190,85 @@ test('sort comparator receives $self=a, args.other=b and is stable', () => {
   );
 });
 
+test('lambdas are validated eagerly at the call boundary before iteration', () => {
+  const invalidLambdas = [
+    42,
+    { kind: 'path', path: 'values..bad' },
+    { kind: 'call', fn: 'math.nope', args: [] },
+    { kind: 'unknown' },
+  ];
+  const empty = { data: { items: [] } };
+  for (const fn of invalidLambdas) {
+    for (const name of ['array.map', 'array.filter', 'array.find']) {
+      assertExprError(
+        () =>
+          evaluateExpression(call(name, pathNode('data.items'), pathNode('args.fn')), {
+            ...empty,
+            args: { fn },
+          }),
+        'EXPR_CALL_ARG_TYPE',
+        { nodePath: 'call' },
+      );
+    }
+    assertExprError(
+      () =>
+        evaluateExpression(
+          call('array.reduce', pathNode('data.items'), pathNode('args.fn'), lit(7)),
+          { ...empty, args: { fn } },
+        ),
+      'EXPR_CALL_ARG_TYPE',
+      { nodePath: 'call' },
+    );
+    assertExprError(
+      () =>
+        evaluateExpression(
+          call('array.sort', pathNode('data.items'), pathNode('args.fn')),
+          { data: { items: [5] }, args: { fn } },
+        ),
+      'EXPR_CALL_ARG_TYPE',
+      { nodePath: 'call' },
+    );
+  }
+  assertExprError(
+    () =>
+      evaluateExpression(
+        call('array.sort', pathNode('data.items'), pathNode('args.fn')),
+        { ...empty, args: { fn: 42 } },
+      ),
+    'EXPR_CALL_ARG_TYPE',
+    { nodePath: 'call' },
+  );
+
+  const predicate = op('gt', pathNode('$self'), lit(0));
+  const validScope = { ...empty, args: { fn: predicate } };
+  assert.deepEqual(
+    evaluateExpression(call('array.map', pathNode('data.items'), pathNode('args.fn')), validScope),
+    [],
+  );
+  assert.deepEqual(
+    evaluateExpression(call('array.filter', pathNode('data.items'), pathNode('args.fn')), validScope),
+    [],
+  );
+  assert.equal(
+    evaluateExpression(call('array.find', pathNode('data.items'), pathNode('args.fn')), validScope),
+    null,
+  );
+  assert.equal(
+    evaluateExpression(
+      call('array.reduce', pathNode('data.items'), pathNode('args.fn'), lit(7)),
+      { ...empty, args: { fn: op('add', pathNode('args.acc'), pathNode('$self')) } },
+    ),
+    7,
+  );
+  assert.deepEqual(
+    evaluateExpression(call('array.sort', pathNode('data.items'), pathNode('args.fn')), {
+      data: { items: [5] },
+      args: { fn: op('sub', pathNode('$self'), pathNode('args.other')) },
+    }),
+    [5],
+  );
+});
+
 test('predicate and comparator strictness produce EXPR_CALL_ARG_TYPE at call', () => {
   assertExprError(
     () =>

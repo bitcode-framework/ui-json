@@ -1770,6 +1770,220 @@
         "kind": "error",
         "code": "EXPR_STEP_BUDGET_EXCEEDED"
       }
+    },
+    {
+      "id": "core-lambda-map-empty-invalid",
+      "description": "map over an empty array still validates the lambda eagerly at the call boundary",
+      "expr": {
+        "kind": "call",
+        "fn": "array.map",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": { "fn": 42 }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-filter-empty-invalid-ast",
+      "description": "filter over an empty array rejects a malformed lambda AST eagerly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.filter",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "path", "path": "values..bad" }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-find-empty-invalid-fn",
+      "description": "find over an empty array rejects a lambda calling an unknown builtin eagerly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.find",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "call", "fn": "math.nope", "args": [] }
+        }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-reduce-empty-invalid",
+      "description": "reduce over an empty array still validates the lambda before returning the initial accumulator",
+      "expr": {
+        "kind": "call",
+        "fn": "array.reduce",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" },
+          { "kind": "literal", "value": 7 }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": { "fn": 42 }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-sort-one-invalid",
+      "description": "sort with a single element still validates the comparator eagerly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [5] },
+        "args": { "fn": 42 }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-sort-empty-invalid",
+      "description": "sort with zero elements still validates the comparator eagerly",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": { "fn": 42 }
+      },
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_CALL_ARG_TYPE"
+      }
+    },
+    {
+      "id": "core-lambda-filter-empty-valid",
+      "description": "filter over an empty array with a valid lambda returns []",
+      "expr": {
+        "kind": "call",
+        "fn": "array.filter",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "op", "op": "gt", "args": [{ "kind": "path", "path": "$self" }, { "kind": "literal", "value": 0 }] }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": []
+      }
+    },
+    {
+      "id": "core-lambda-find-empty-valid",
+      "description": "find over an empty array with a valid predicate returns null",
+      "expr": {
+        "kind": "call",
+        "fn": "array.find",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "op", "op": "gt", "args": [{ "kind": "path", "path": "$self" }, { "kind": "literal", "value": 0 }] }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": null
+      }
+    },
+    {
+      "id": "core-lambda-reduce-empty-valid",
+      "description": "reduce over an empty array with a valid lambda returns the initial accumulator",
+      "expr": {
+        "kind": "call",
+        "fn": "array.reduce",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" },
+          { "kind": "literal", "value": 7 }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [] },
+        "args": {
+          "fn": { "kind": "op", "op": "add", "args": [{ "kind": "path", "path": "args.acc" }, { "kind": "path", "path": "$self" }] }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": 7
+      }
+    },
+    {
+      "id": "core-lambda-sort-one-valid",
+      "description": "sort with a single element and a valid comparator returns the element",
+      "expr": {
+        "kind": "call",
+        "fn": "array.sort",
+        "args": [
+          { "kind": "path", "path": "data.nums" },
+          { "kind": "path", "path": "args.fn" }
+        ]
+      },
+      "scope": {
+        "data": { "nums": [5] },
+        "args": {
+          "fn": { "kind": "op", "op": "sub", "args": [{ "kind": "path", "path": "$self" }, { "kind": "path", "path": "args.other" }] }
+        }
+      },
+      "expect": {
+        "kind": "value",
+        "value": [5]
+      }
     }
   ]
 }

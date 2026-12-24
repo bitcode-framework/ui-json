@@ -97,7 +97,8 @@ test('manifest registers all 9 legacy fixtures, sample, and the new v1 fixtures'
   assert.ok(listed.includes('expressions/sample.json'));
   assert.ok(listed.includes('expressions/core-edge.json'));
   assert.ok(listed.includes('expressions/core-lambda.json'));
-  assert.equal(listed.length, 12);
+  assert.ok(listed.includes('expressions/core-format.json'));
+  assert.equal(listed.length, 13);
 
   const onDisk = readdirSync(expressionsDir)
     .filter((name) => name.endsWith('.json'))
@@ -111,7 +112,7 @@ test('new core fixtures are v1, schema-valid, and contain no legacy-only sentine
   const schema = readJson(path.join(root, 'schema', 'v1', 'conformance.schema.json'));
   const validate = ajv.compile(schema);
 
-  const expectedCounts = { 'core-edge.json': 45, 'core-lambda.json': 21 };
+  const expectedCounts = { 'core-edge.json': 45, 'core-lambda.json': 31, 'core-format.json': 4 };
   for (const [name, count] of Object.entries(expectedCounts)) {
     const file = path.join(expressionsDir, name);
     const fixture = readJson(file);
@@ -138,10 +139,25 @@ test('core-edge keeps the negative host-global path case (window.location -> EXP
   assert.equal(caseItem.expect.code, 'EXPR_PATH_MALFORMED');
 });
 
-test('total expression conformance case count is 122 legacy + 3 sample + 66 core', () => {
+test('total expression conformance case count is 122 legacy + 3 sample + 45 core-edge + 31 core-lambda + 4 core-format', () => {
   let total = 0;
-  for (const name of [...Object.keys(LEGACY_FIXTURES), 'sample.json', 'core-edge.json', 'core-lambda.json']) {
+  for (const name of [
+    ...Object.keys(LEGACY_FIXTURES),
+    'sample.json',
+    'core-edge.json',
+    'core-lambda.json',
+    'core-format.json',
+  ]) {
     total += readJson(path.join(expressionsDir, name)).cases.length;
   }
-  assert.equal(total, 191);
+  assert.equal(total, 205);
+});
+
+test('.gitattributes accepts CRLF line endings in legacy expression fixtures for whitespace checks', () => {
+  const attrs = readFileSync(path.join(root, '.gitattributes'), 'utf8');
+  assert.match(
+    attrs,
+    /^conformance\/expressions\/\*\.json\s+whitespace=cr-at-eol\s*$/m,
+    '.gitattributes must keep legacy CRLF fixtures out of trailing-whitespace failures',
+  );
 });

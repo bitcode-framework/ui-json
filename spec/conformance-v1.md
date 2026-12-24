@@ -88,6 +88,12 @@ All keys are optional; `permissions` carries the JSON form of the permission sna
 facts object, optional `superuser` boolean) as defined in
 [expressions-v1.md](expressions-v1.md) §4.1. Legacy fixtures place the same snapshot either in
 `scope.permissions` or at case level `permissions` (case-level wins for permission cases).
+When present in a fixture, a `permissions` value (case-level or `scope.permissions`) MUST be a
+JSON object containing only `allowedValueFields`/`allowedDataKeys`/`allowedServices` (arrays of
+strings), `facts` (object of booleans), and/or `superuser` (boolean); a non-object value (including
+`null`, arrays, strings, numbers) or malformed field is invalid fixture content reported as a
+fatal validation error. Omit the key to represent an absent snapshot in fixtures (the evaluator
+API still accepts a `null` snapshot per §4.2).
 Permission authorization follows [expressions-v1.md](expressions-v1.md) §4.2 exactly: only
 `values`/`data`/`services` are gated; `meta`/`permissions`/`args`/sigils are ungated; absent/null
 snapshot or `superuser: true` bypasses; bare namespace roots and non-property first accessors are
@@ -116,6 +122,21 @@ are rejected by schema.
 Runners MUST compare expected `value`/`plan` structurally (deep equality with exact number
 types: integers stay integers; no loose coercion) and MUST fail the case when the actual outcome
 has a different `kind`, a different `code`/`reason`, or an unexpected error.
+
+`expect.kind` is also constrained per suite; a well-formed kind that does not belong to the case's
+suite is invalid fixture content (fatal validation error, not a case failure):
+
+| Suite | Allowed `expect.kind` |
+|---|---|
+| `expressions` | `value`, `error`, `denied` (legacy golden cases use `denied`) |
+| `logic` | `value`, `error`, `denied` |
+| `document` | `valid`, `diagnostic` |
+| `render-plan` | `plan`, `diagnostic` |
+| `profiles` | `valid`, `diagnostic` |
+| `actions` (reserved) | not constrained until its contract/fixtures land |
+
+The wrapper schema (`conformance.schema.json`) still describes the generic discriminated object
+(WP-UJ-01 surface unchanged); runners and structural fixture validators MUST enforce the table.
 
 ### 3.3 Candidate ASTs are opaque
 
@@ -211,7 +232,12 @@ A conforming runner (TS reference, Dart, Go SSR subset) MUST:
 3. Execute each case independently, with no shared mutable state between cases.
 4. Supply deterministic host inputs: fixed injected clock and locale (e.g.
    `2026-01-01T00:00:00.000Z` and `en`); cases that depend on time/locale pass explicit
-   arguments. Runners MUST NOT read the machine clock, locale or timezone.
+   arguments. Runners MUST NOT read the machine clock, locale or timezone. The injected clock
+   option MUST be a full ISO-8601 instant string containing a date, a time with seconds, and a
+   `Z` or `±HH:MM`/`±HHMM` offset (for example `2026-01-01T00:00:00Z`); date-only strings such as
+   `2026-01-01`, local datetimes without offset, and invalid calendar/clock components are fatal
+   options errors. A runner validates case-level/scope `permissions` snapshots and suite-specific
+   `expect.kind` structurally per §3.1/§3.2 before executing any case.
 5. Normalize outcomes to `{ kind, value/code/reason/plan, ... }` and compare per §3.2.
 6. Report failures with: fixture path, suite, case id, expected vs actual outcome (code/kind and
    path for errors). Exit non-zero when any case fails or any fixture is invalid; exit zero only

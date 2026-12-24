@@ -344,7 +344,12 @@ remains `0`.
   object.
 - Lambda binding rules (clarification, non-breaking): the AST is supplied as a scope value (for
   example `args.fn`) and is validated as an expression AST; an invalid AST or non-AST value raises
-  `EXPR_CALL_ARG_TYPE`. The lambda frame inherits `values`/`meta`/`data`/`services`/`permissions`
+  `EXPR_CALL_ARG_TYPE`. Validation happens **eagerly at the call boundary** — each higher-order
+  builtin validates its lambda argument once before iterating, so `array.map/filter/find/reduce`
+  over an empty array and `array.sort` over zero or one element still reject an invalid lambda
+  with `EXPR_CALL_ARG_TYPE` (the error carries the call node `nodePath`, as for non-empty
+  arrays); a valid lambda over an empty array returns `[]`, `null`, or the initial accumulator as
+  applicable. The lambda frame inherits `values`/`meta`/`data`/`services`/`permissions`
   and a shallow copy of `args`, with `$self` bound to the current element (or comparator argument
   `a`), `$index` to the element index (usable only as a bracket index), `$parent` to the outer
   `$self`, and `$root` preserved from the outer binding. Higher-order builtins add
@@ -353,6 +358,14 @@ remains `0`.
   (`EXPR_CALL_ARG_TYPE` otherwise); `array.sort` without a lambda orders all-number arrays
   numerically ascending and other arrays by UTF-16 code units, and all sorts are stable. Lambda
   evaluation shares the outer step budget and propagates errors unchanged.
+- Date/format pattern tokens (clarification, non-breaking): `date.format` and `format.date` accept
+  the tokens `yyyy` (4-digit zero-padded year), `yy` (last two digits of that 4-digit year), `MM`/`M`,
+  `dd`/`d`, `HH`/`H`, `mm`/`m`, `ss`/`s`, `SSS` (milliseconds), and localized `MMMM`/`MMM`/`EEEE`/
+  `EEE`; other characters pass through literally. Year padding is pinned as `padStart(4, '0')`
+  (ISO-8601 style): year 1 formats as `yyyy` → `0001`, `yy` → `01`. There is no single-`y` token
+  (a lone `y` is emitted literally). This is an **intentional, pinned drift** from the legacy
+  `@bitcode/ui` formatter, whose `yyyy`/`yy` emit the platform `Intl` year string without 4-digit
+  padding (`1`/`1` for year 1); the legacy 122 fixtures never exercise years below 1000.
 - Platform/host functions are not callable from documents (§1 `call`).
 - Inline computed and external pure exports are called through the same `call` node; their
   parameter count is checked (`LOGIC_ARITY_MISMATCH`).

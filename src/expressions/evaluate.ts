@@ -185,7 +185,7 @@ class Evaluation {
 
   private evalLiteral(node: Record<string, unknown>, location: string): unknown {
     const value = node.value;
-    if (isLiteralPrimitive(value)) return value;
+    if (Object.hasOwn(node, 'value') && isLiteralPrimitive(value)) return value;
     throw exprError(
       'EXPR_LITERAL_INVALID',
       'Literal value must be string | number | boolean | null.',
@@ -614,6 +614,7 @@ class Evaluation {
       values.push(this.evalNode(rawArgs[i], scope, argLocation(location, 'call', i), depth + 1));
     }
     const ctx: BuiltinCallContext = {
+      validateLambda: (lambda) => this.assertValidLambda(lambda),
       invokeLambda: (lambda, binding) => this.invokeLambda(lambda, binding, scope, depth + 1),
       nowIso: () => this.nowIso(),
       defaultLocale: () => this.locale,
@@ -631,16 +632,19 @@ class Evaluation {
     }
   }
 
+  private assertValidLambda(lambda: unknown): void {
+    const validation = validateExpression(lambda, { platformFunctions: this.platformFunctions });
+    if (!validation.valid) {
+      throw exprError('EXPR_CALL_ARG_TYPE', 'Higher-order callable must be a valid expression AST.');
+    }
+  }
+
   private invokeLambda(
     lambda: unknown,
     binding: LambdaBinding,
     outerScope: EvalScope,
     depth: number,
   ): unknown {
-    const validation = validateExpression(lambda, { platformFunctions: this.platformFunctions });
-    if (!validation.valid) {
-      throw exprError('EXPR_CALL_ARG_TYPE', 'Higher-order callable must be a valid expression AST.');
-    }
     const outerSelf = lookupSigil('$self', outerScope.raw, this.host.nested);
     const outerRoot = lookupSigil('$root', outerScope.raw, this.host.nested);
     const lambdaArgs: Record<string, unknown> = {

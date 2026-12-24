@@ -205,6 +205,27 @@ test('date builtins are explicit about timezone and injected clock', () => {
   assertExprError(() => evaluateExpression(call('date.now'), {}), 'EXPR_CALL_ARG_TYPE');
 });
 
+test('date/format year tokens are 4-digit zero-padded (pinned drift from the legacy parent formatter)', () => {
+  const yearOne = '0001-01-02T00:00:00Z';
+  assert.equal(
+    evaluateExpression(call('date.format', lit(yearOne), lit('yyyy-MM-dd'), lit('UTC'), lit('en')), {}, host),
+    '0001-01-02',
+  );
+  assert.equal(
+    evaluateExpression(call('date.format', lit(yearOne), lit('yy-MM-dd'), lit('UTC'), lit('en')), {}, host),
+    '01-01-02',
+  );
+  assert.equal(
+    evaluateExpression(call('date.format', lit(yearOne), lit('y-MM-dd'), lit('UTC'), lit('en')), {}, host),
+    'y-01-02',
+  );
+  assert.equal(
+    evaluateExpression(call('format.date', lit(yearOne), lit('yyyy/MM/dd'), lit('UTC'), lit('en')), {}, host),
+    '0001/01/02',
+  );
+  assert.equal(evalCall('date.format', lit('2026-01-02T03:04:05Z'), lit('yy'), lit('UTC')), '26');
+});
+
 test('format builtins are locale-explicit or host-locale defaulted', () => {
   assert.equal(evalCall('format.number', lit(1234.56), lit(2)), '1,234.56');
   assert.equal(evalCall('format.number', lit(1234.56), lit(2), lit('de-DE')), '1.234,56');

@@ -3,6 +3,7 @@ export {
   CONFORMANCE_SUITES,
   LEGACY_IGNORE_SENTINEL,
   ISO_UTC_RE,
+  isIsoInstant,
   isPlainRecord,
   validateManifest,
   validateFixtureWrapper,

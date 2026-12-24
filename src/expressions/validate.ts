@@ -124,7 +124,7 @@ function validateLiteral(
   location: string,
   state: ValidationState,
 ): void {
-  if (!('value' in node) || !isLiteralPrimitive(node.value)) {
+  if (!Object.hasOwn(node, 'value') || !isLiteralPrimitive(node.value)) {
     state.errors.push(
       exprError('EXPR_LITERAL_INVALID', 'Literal value must be string | number | boolean | null.', {
         nodePath: fieldPathFor(location, 'literal', 'value'),

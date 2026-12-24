@@ -105,6 +105,7 @@ export interface LambdaBinding {
 }
 
 export interface BuiltinCallContext {
+  validateLambda(lambda: unknown): void;
   invokeLambda(lambda: unknown, binding: LambdaBinding): unknown;
   nowIso(): string;
   defaultLocale(): string;

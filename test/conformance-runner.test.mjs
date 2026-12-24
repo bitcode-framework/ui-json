@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 191 expression cases and 1 skipped profile case', () => {
+test('runner passes the real manifest: 205 expression cases and 1 skipped profile case', () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = runConformance({ manifest, fixtures });
 
@@ -63,9 +63,9 @@ test('runner passes the real manifest: 191 expression cases and 1 skipped profil
   const [expressions, profiles] = report.suites;
   assert.equal(expressions.suite, 'expressions');
   assert.equal(expressions.status, 'implemented');
-  assert.equal(expressions.fixtures.length, 12);
-  assert.equal(expressions.cases, 191);
-  assert.equal(expressions.passed, 191);
+  assert.equal(expressions.fixtures.length, 13);
+  assert.equal(expressions.cases, 205);
+  assert.equal(expressions.passed, 205);
   assert.equal(expressions.failed, 0);
   assert.deepEqual(expressions.skippedCases, []);
 
@@ -80,8 +80,8 @@ test('runner passes the real manifest: 191 expression cases and 1 skipped profil
   assert.equal(typeof profiles.skippedCases[0].reason, 'string');
   assert.match(profiles.skippedCases[0].reason, /not implemented/);
 
-  assert.equal(report.totalCases, 192);
-  assert.equal(report.totalPassed, 191);
+  assert.equal(report.totalCases, 206);
+  assert.equal(report.totalPassed, 205);
   assert.equal(report.totalFailed, 0);
   assert.equal(report.totalSkipped, 1);
 });
@@ -98,7 +98,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   const onlyExpressions = runConformance({ manifest, fixtures }, { suites: ['expressions'] });
   assert.equal(onlyExpressions.ok, true);
   assert.deepEqual(onlyExpressions.suites.map((suite) => suite.suite), ['expressions']);
-  assert.equal(onlyExpressions.totalPassed, 191);
+  assert.equal(onlyExpressions.totalPassed, 205);
 
   const unsupported = runConformance({ manifest, fixtures }, { implementedSuites: ['profiles'] });
   assert.equal(unsupported.ok, false);
@@ -111,7 +111,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   const nothingImplemented = runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 192);
+  assert.equal(nothingImplemented.totalSkipped, 206);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = runConformance({ manifest, fixtures }, { suites: ['bogus'] });
@@ -449,4 +449,141 @@ test('clock and locale options are validated and forwarded to date.now', () => {
   const badLocale = runConformance({ manifest, fixtures }, { locale: '' });
   assert.equal(badLocale.ok, false);
   assert.ok(badLocale.fatal.some((message) => /options\.locale/.test(message)));
+});
+
+test('clock must be a full ISO-8601 instant with time and Z/offset', () => {
+  const manifest = probeManifest();
+  const fixtures = { 'expressions/probe.json': probeFixture([probeCase()]) };
+  for (const clock of [
+    '2026-01-01',
+    '2026-01-01T00:00:00',
+    '2026-01-01 00:00:00Z',
+    '2026-02-30T00:00:00Z',
+    '2026-13-01T00:00:00Z',
+    '2026-01-01T25:00:00Z',
+    '2026-01-01T00:00:61Z',
+    '2026-01-01T00:00:00+25:00',
+    'not-a-date',
+    '',
+  ]) {
+    const report = runConformance({ manifest, fixtures }, { clock });
+    assert.equal(report.ok, false, clock);
+    assert.ok(
+      report.fatal.some((message) => /options\.clock/.test(message)),
+      `${clock}: ${JSON.stringify(report.fatal)}`,
+    );
+    assert.deepEqual(report.suites, []);
+  }
+  for (const clock of [
+    '2026-01-01T00:00:00Z',
+    '2026-01-01T00:00:00.123Z',
+    '2026-01-01T00:00:00.123456Z',
+    '2026-01-01T00:00:00+07:00',
+    '2026-01-01T00:00:00-0530',
+  ]) {
+    const report = runConformance({ manifest, fixtures }, { clock });
+    assert.equal(report.ok, true, `${clock}: ${JSON.stringify({ fatal: report.fatal, failures: report.failures })}`);
+  }
+});
+
+test('permissions snapshots in fixtures must be objects with the supported snapshot fields', () => {
+  const badCasePermissions = [
+    null,
+    [],
+    'denied',
+    42,
+    { allowedValueFields: 'name' },
+    { allowedValueFields: ['name', 1] },
+    { allowedDataKeys: {} },
+    { allowedServices: [true] },
+    { facts: [] },
+    { facts: { canRead: 'yes' } },
+    { superuser: 'yes' },
+    { unknownField: [] },
+  ];
+  for (const permissions of badCasePermissions) {
+    const report = runProbe([probeCase({ permissions })]);
+    assert.equal(report.ok, false, JSON.stringify(permissions));
+    assert.ok(
+      report.fatal.some((message) => /permissions/.test(message)),
+      `${JSON.stringify(permissions)}: ${JSON.stringify(report.fatal)}`,
+    );
+    assert.deepEqual(report.suites, []);
+  }
+  const badScopePermissions = runProbe([
+    probeCase({ scope: { values: {}, permissions: 'denied' } }),
+  ]);
+  assert.equal(badScopePermissions.ok, false);
+  assert.ok(
+    badScopePermissions.fatal.some((message) => /scope\.permissions: permissions must be a JSON object/.test(message)),
+    JSON.stringify(badScopePermissions.fatal),
+  );
+
+  const valid = runProbe([
+    probeCase({
+      scope: {
+        values: { name: 'Ada' },
+        permissions: {
+          allowedValueFields: ['name'],
+          allowedDataKeys: [],
+          allowedServices: [],
+          facts: { canRead: true },
+          superuser: false,
+        },
+      },
+      expect: { kind: 'value', value: 1 },
+    }),
+  ]);
+  assert.equal(valid.ok, true, JSON.stringify({ fatal: valid.fatal, failures: valid.failures }));
+});
+
+test('expect.kind is enforced structurally per suite', () => {
+  const expressionsValid = runProbe([probeCase({ expect: { kind: 'valid' } })]);
+  assert.equal(expressionsValid.ok, false);
+  assert.ok(
+    expressionsValid.fatal.some((message) =>
+      /kind 'valid' is not allowed for suite 'expressions'/.test(message),
+    ),
+    JSON.stringify(expressionsValid.fatal),
+  );
+  const expressionsPlan = runProbe([
+    probeCase({ expect: { kind: 'plan', plan: { root: null } } }),
+  ]);
+  assert.equal(expressionsPlan.ok, false);
+  assert.ok(
+    expressionsPlan.fatal.some((message) =>
+      /kind 'plan' is not allowed for suite 'expressions'/.test(message),
+    ),
+  );
+
+  const profilesManifest = {
+    specVersion: 'v1',
+    name: 'probeProfiles',
+    suites: [{ suite: 'profiles', fixtures: ['profiles/probe.json'] }],
+  };
+  const profileFixture = (expect) => ({
+    specVersion: 'v1',
+    name: 'probe-profile',
+    suite: 'profiles',
+    cases: [{ id: 'profile-1', manifest: { profile: 'web' }, document: { name: 'x' }, expect }],
+  });
+  const wrongProfile = runConformance({
+    manifest: profilesManifest,
+    fixtures: { 'profiles/probe.json': profileFixture({ kind: 'value', value: 1 }) },
+  });
+  assert.equal(wrongProfile.ok, false);
+  assert.ok(
+    wrongProfile.fatal.some((message) =>
+      /kind 'value' is not allowed for suite 'profiles'/.test(message),
+    ),
+    JSON.stringify(wrongProfile.fatal),
+  );
+  const diagnosticProfile = runConformance({
+    manifest: profilesManifest,
+    fixtures: {
+      'profiles/probe.json': profileFixture({ kind: 'diagnostic', code: 'PROFILE_RAWHTML_UNSUPPORTED' }),
+    },
+  });
+  assert.equal(diagnosticProfile.ok, true, JSON.stringify(diagnosticProfile.fatal));
+  assert.equal(diagnosticProfile.totalSkipped, 1);
 });

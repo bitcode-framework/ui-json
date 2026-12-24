@@ -58,6 +58,14 @@ const EXPECT_KINDS: ReadonlySet<string> = new Set([
   'plan',
 ]);
 
+const SUITE_EXPECT_KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
+  expressions: new Set(['value', 'error', 'denied']),
+  logic: new Set(['value', 'error', 'denied']),
+  document: new Set(['valid', 'diagnostic']),
+  'render-plan': new Set(['plan', 'diagnostic']),
+  profiles: new Set(['valid', 'diagnostic']),
+};
+
 const DENIED_REASONS: ReadonlySet<string> = new Set([
   'unauthorized-field',
   'unauthorized-service',
@@ -65,6 +73,41 @@ const DENIED_REASONS: ReadonlySet<string> = new Set([
 
 export const LEGACY_IGNORE_SENTINEL = '__IGNORE__';
 export const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+const ISO_INSTANT_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:?\d{2})$/;
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    return leap ? 29 : 28;
+  }
+  const lengths = [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return lengths[month - 1] ?? 0;
+}
+
+export function isIsoInstant(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = ISO_INSTANT_RE.exec(value);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (month < 1 || month > 12) return false;
+  if (day < 1 || day > daysInMonth(year, month)) return false;
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  const zone = match[8];
+  if (zone !== undefined && zone !== 'Z') {
+    const digits = zone.slice(1).replace(':', '');
+    const offsetHours = Number(digits.slice(0, 2));
+    const offsetMinutes = Number(digits.slice(2, 4));
+    if (offsetHours > 23 || offsetMinutes > 59) return false;
+  }
+  return Number.isFinite(Date.parse(value));
+}
 
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -288,22 +331,42 @@ function validateCaseForSuite(
   switch (suite) {
     case 'expressions':
       validateExpressionCase(caseValue, label, legacy, errors);
-      return;
+      break;
     case 'logic':
       validateLogicCase(caseValue, label, errors);
-      return;
+      break;
     case 'document':
       validateDocumentCase(caseValue, label, errors);
-      return;
+      break;
     case 'render-plan':
       validateRenderPlanCase(caseValue, label, errors);
-      return;
+      break;
     case 'profiles':
       validateProfileCase(caseValue, label, errors);
-      return;
+      break;
     default:
       validateReservedSuiteCase(caseValue, label, errors);
-      return;
+      break;
+  }
+  validateSuiteExpectKind(caseValue, suite, label, errors);
+}
+
+function validateSuiteExpectKind(
+  caseValue: Record<string, unknown>,
+  suite: string,
+  label: string,
+  errors: string[],
+): void {
+  const allowed = SUITE_EXPECT_KINDS[suite];
+  if (allowed === undefined) return;
+  const expectValue = caseValue.expect;
+  if (!isPlainRecord(expectValue)) return;
+  const kind = expectValue.kind;
+  if (typeof kind !== 'string' || !EXPECT_KINDS.has(kind)) return;
+  if (!allowed.has(kind)) {
+    errors.push(
+      `${label}.expect: kind '${kind}' is not allowed for suite '${suite}' (allowed: ${[...allowed].join(', ')})`,
+    );
   }
 }
 
@@ -327,8 +390,8 @@ function validateExpressionCase(
   } else {
     validateScope(caseValue.scope, `${label}.scope`, errors);
   }
-  if (hasOwn(caseValue, 'permissions') && !isJsonValue(caseValue.permissions)) {
-    errors.push(`${label}: permissions must be a JSON value`);
+  if (hasOwn(caseValue, 'permissions')) {
+    validatePermissionSnapshot(caseValue.permissions, `${label}.permissions`, errors);
   }
   validateCommonCaseFields(caseValue, label, errors);
   const expectValue = caseValue.expect;
@@ -465,8 +528,46 @@ function validateScope(scope: unknown, label: string, errors: string[]): void {
       errors.push(`${label}.${key}: must be an object`);
     }
   }
-  if (hasOwn(scope, 'permissions') && !isJsonValue(scope.permissions)) {
-    errors.push(`${label}.permissions: must be a JSON value`);
+  if (hasOwn(scope, 'permissions')) {
+    validatePermissionSnapshot(scope.permissions, `${label}.permissions`, errors);
+  }
+}
+
+const PERMISSION_SNAPSHOT_FIELDS = [
+  'allowedValueFields',
+  'allowedDataKeys',
+  'allowedServices',
+  'facts',
+  'superuser',
+] as const;
+
+function validatePermissionSnapshot(value: unknown, label: string, errors: string[]): void {
+  if (!isPlainRecord(value)) {
+    errors.push(`${label}: permissions must be a JSON object (permission snapshot)`);
+    return;
+  }
+  checkClosed(value, PERMISSION_SNAPSHOT_FIELDS, label, errors);
+  for (const key of ['allowedValueFields', 'allowedDataKeys', 'allowedServices'] as const) {
+    if (!hasOwn(value, key)) continue;
+    const raw = value[key];
+    if (!Array.isArray(raw) || !raw.every((item) => typeof item === 'string')) {
+      errors.push(`${label}.${key}: must be an array of strings`);
+    }
+  }
+  if (hasOwn(value, 'facts')) {
+    const facts = value.facts;
+    if (!isPlainRecord(facts)) {
+      errors.push(`${label}.facts: must be an object of booleans`);
+    } else {
+      for (const [name, fact] of Object.entries(facts)) {
+        if (typeof fact !== 'boolean') {
+          errors.push(`${label}.facts.${name}: must be a boolean`);
+        }
+      }
+    }
+  }
+  if (hasOwn(value, 'superuser') && typeof value.superuser !== 'boolean') {
+    errors.push(`${label}.superuser: must be a boolean`);
   }
 }
 

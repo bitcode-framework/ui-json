@@ -47,7 +47,13 @@
     },
     {
       "suite": "text-expressions",
-      "fixtures": ["text-expressions/sample.json"]
+      "fixtures": [
+        "text-expressions/sample.json",
+        "text-expressions/grammar.json",
+        "text-expressions/sugar.json",
+        "text-expressions/lambdas.json",
+        "text-expressions/errors.json"
+      ]
     },
     {
       "suite": "router",

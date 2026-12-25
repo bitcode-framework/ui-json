@@ -4,8 +4,9 @@ Normative rules for the canonical expression AST, its evaluation semantics, scop
 budgets and error vocabulary. The canonical representation is the JSON AST below; authoring
 documents may also use expression text (strings), which the compiler canonicalizes deterministically
 to this AST. The normative text surface grammar (EBNF, precedence, A5 sugar and lambda text) lives
-in [expression-text-v1.md](expression-text-v1.md); the text parser itself is WP-UJ-02c. AST node
-kinds remain exactly five and the 214 expression conformance cases are frozen.
+in [expression-text-v1.md](expression-text-v1.md); the text parser is delivered in the TypeScript
+reference core (`parseExpressionText`, WP-UJ-02c). AST node kinds remain exactly five and the 214
+expression conformance cases are frozen.
 
 Schema definitions live in [`../schema/v1/ui-json.schema.json`](../schema/v1/ui-json.schema.json)
 (`$defs.expression`, `$defs.expressionTyped`, `$defs.jsonValue`).
@@ -44,7 +45,8 @@ An absent `optional` field is a strict path. No other extra fields are allowed.
 { "kind": "op", "op": "mul", "args": [ { "kind": "path", "path": "args.price" }, { "kind": "literal", "value": 2 } ] }
 ```
 
-`op` MUST be one of the **25** operators in §5. `args` MUST be an array of expression nodes.
+`op` MUST be one of the **25** operators in §5 (or the text-canonicalization additions `mod`/`neg`,
+see §5). `args` MUST be an array of expression nodes.
 Unknown operator or wrong arity is `EXPR_OP_ARITY` (see §5 and the legacy compatibility table
 §9.1). Operand type failures at evaluation are `EXPR_OP_TYPE`; division by zero is
 `EXPR_OP_DIV_ZERO`.
@@ -325,6 +327,15 @@ change representation.
 | `isNotEmpty` | null-empty | 1 | any | Negation of `isEmpty`. |
 | `coalesce` | null-empty | ≥2 | any | First non-null argument; `null` if all are null. |
 
+Text-canonicalization additions (WP-UJ-02c, non-breaking but recorded explicitly): expression text
+`x % y` canonicalizes to `{ "kind": "op", "op": "mod", "args": [<x>, <y>] }` (2 numeric operands;
+divisor zero -> `EXPR_OP_DIV_ZERO`) and non-literal unary negation `-x` canonicalizes to
+`{ "kind": "op", "op": "neg", "args": [<x>] }` (1 numeric operand); negative numeric literals fold
+into `literal`. The reference validator/evaluator accept these two operator names (`OPERATOR_LOOKUP`)
+alongside the frozen 25-operator `OPERATOR_SPECS`/`OPERATOR_NAMES` table, which remains unchanged
+(25 rows). This is an explicit additive wording clarification of the frozen table, not a new
+operator row (the table row count is pinned by `test/operators.test.mjs`).
+
 `if` (node, not operator) is the only conditional AST node. In authoring text syntax, `&&`, `||`,
 `!`, ternary `?:` and the A5 sugar (`== null`, `??`, `?.`, call-form operators) canonicalize to
 these same operators and nodes ([expression-text-v1.md](expression-text-v1.md)); there is no
@@ -344,12 +355,16 @@ remains `0`.
   `@bitcode/ui-schema` builtin manifest; its names and argument shapes are part of this contract),
   plus the v1 completeness namespaces `i18n.t` and `object.get` (§6.1/§6.2). Adding a builtin is
   additive only if every required runtime implements it and conformance covers it; the 70-name
-  legacy registry plus `types.*`, `i18n.t` and `object.get` forms the complete v1 expression
-  builtin surface. Additive A5 builtins (they do not change the 214 frozen cases):
-  `types.isNull(any) -> boolean` (true only for `null`), `types.toNumber(any) -> number | null`
-  (number as-is; valid numeric string -> number; otherwise `null`), `array.append(array, item) ->
-  array`, `array.removeAt(array, index) -> array` (out-of-range index returns the array unchanged),
-  `array.concat(array, array) -> array`.
+  legacy registry plus the additive A5 builtins (`types.isNull`, `types.toNumber`,
+  `array.append`, `array.removeAt`, `array.concat`) and `i18n.t`/`object.get` forms the complete v1
+  expression builtin surface (**77 names** in the canonical manifest). Additive A5 builtins (they do
+  not change the 214 frozen cases): `types.isNull(any) -> boolean` (true only for `null`),
+  `types.toNumber(any) -> number | null` (finite number as-is; whitespace-trimmed finite decimal
+  string matching `^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$` -> number; otherwise
+  `null`), `array.append(array, item) -> array` (new array),
+  `array.removeAt(array, index) -> array` (new array; non-integer index -> `EXPR_CALL_ARG_TYPE`;
+  negative/out-of-range index returns a copy unchanged), `array.concat(array, array) -> array` (new
+  array).
 - `date.now` is the **only** non-deterministic builtin: it reads the injected clock (§8), never
   the platform clock.
 - `date.*` functions take explicit timezone arguments; `format.*` take explicit locale arguments.
@@ -491,7 +506,10 @@ remains `0`.
   current locale as `meta.locale` data for documents to pass explicitly. `i18n.t` resolves its
   locale from its explicit argument, then `meta.locale`, then the host injected default locale;
   its message catalog and plural rules are injected host state (read-only) and are never read
-  from ambient platform globals.
+  from ambient platform globals. Reference host additions (optional/additive): `i18nCatalog`,
+  `i18nPluralRules(locale, count)`, and `diagnosticSink(diagnostic)` (receives one
+  `UI_I18N_KEY_MISSING` warning per missing key; deterministic defaults apply when absent,
+  including a built-in plural category table for common locales).
 - Timezone is always explicit per `date.*` contract; no ambient timezone.
 - No randomness exists in v1.
 
@@ -546,7 +564,7 @@ Canonical `EXPR_*` vocabulary (v1 final; legacy 14 plus v1 completeness codes):
 | `EXPR_I18N_ARG_TYPE` | `i18n.t` argument or param value has wrong type. |
 | `EXPR_OBJECT_PATH_INVALID` | `object.get` path empty/malformed/forbidden segment or wildcard. |
 
-Text-grammar codes (parser implementation delivered with WP-UJ-02c; recorded in [diagnostics-v1.md](diagnostics-v1.md)):
+Text-grammar codes (delivered by WP-UJ-02c; recorded in [diagnostics-v1.md](diagnostics-v1.md)):
 
 | Code | Trigger |
 |---|---|

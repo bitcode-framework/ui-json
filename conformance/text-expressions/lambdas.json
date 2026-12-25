@@ -1,0 +1,246 @@
+{
+  "specVersion": "v1",
+  "name": "textExpressionLambdas",
+  "description": "Lambda text canonicalization for higher-order builtins including nested depth 2 capture.",
+  "suite": "text-expressions",
+  "cases": [
+    {
+      "id": "text-lambda-map-01",
+      "description": "map lambda parameter becomes $self",
+      "text": "array.map(data.nums, x => x * 2)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            { "kind": "path", "path": "data.nums" },
+            {
+              "kind": "op",
+              "op": "mul",
+              "args": [
+                { "kind": "path", "path": "$self" },
+                { "kind": "literal", "value": 2 }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-map-index-01",
+      "description": "second map lambda parameter becomes args.index",
+      "text": "array.map(data.nums, (x, i) => x + i)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            { "kind": "path", "path": "data.nums" },
+            {
+              "kind": "op",
+              "op": "add",
+              "args": [
+                { "kind": "path", "path": "$self" },
+                { "kind": "path", "path": "args.index" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-filter-01",
+      "description": "filter lambda predicate canonicalizes with $self",
+      "text": "array.filter(data.nums, x => x > 2)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.filter",
+          "args": [
+            { "kind": "path", "path": "data.nums" },
+            {
+              "kind": "op",
+              "op": "gt",
+              "args": [
+                { "kind": "path", "path": "$self" },
+                { "kind": "literal", "value": 2 }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-find-01",
+      "description": "find lambda can reference scope roots",
+      "text": "array.find(data.nums, x => x == values.target)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.find",
+          "args": [
+            { "kind": "path", "path": "data.nums" },
+            {
+              "kind": "op",
+              "op": "eq",
+              "args": [
+                { "kind": "path", "path": "$self" },
+                { "kind": "path", "path": "values.target" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-reduce-01",
+      "description": "reduce lambda params map to args.acc then $self",
+      "text": "array.reduce(data.nums, (a, x) => a + x, 10)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.reduce",
+          "args": [
+            { "kind": "path", "path": "data.nums" },
+            {
+              "kind": "op",
+              "op": "add",
+              "args": [
+                { "kind": "path", "path": "args.acc" },
+                { "kind": "path", "path": "$self" }
+              ]
+            },
+            { "kind": "literal", "value": 10 }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-sort-01",
+      "description": "sort lambda comparator params map to $self and args.other",
+      "text": "array.sort(data.items, (a, b) => a - b)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.sort",
+          "args": [
+            { "kind": "path", "path": "data.items" },
+            {
+              "kind": "op",
+              "op": "sub",
+              "args": [
+                { "kind": "path", "path": "$self" },
+                { "kind": "path", "path": "args.other" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-nested-map-01",
+      "description": "nested map lambda maps outer primary param to $parent",
+      "text": "array.map(data.groups, g => array.map(g.vals, v => v * g.factor))",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            { "kind": "path", "path": "data.groups" },
+            {
+              "kind": "call",
+              "fn": "array.map",
+              "args": [
+                { "kind": "path", "path": "$self.vals" },
+                {
+                  "kind": "op",
+                  "op": "mul",
+                  "args": [
+                    { "kind": "path", "path": "$self" },
+                    { "kind": "path", "path": "$parent.factor" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-nested-filter-01",
+      "description": "nested filter lambda captures outer item via $parent",
+      "text": "array.map(data.groups, g => array.filter(g.vals, v => v > g.min))",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            { "kind": "path", "path": "data.groups" },
+            {
+              "kind": "call",
+              "fn": "array.filter",
+              "args": [
+                { "kind": "path", "path": "$self.vals" },
+                {
+                  "kind": "op",
+                  "op": "gt",
+                  "args": [
+                    { "kind": "path", "path": "$self" },
+                    { "kind": "path", "path": "$parent.min" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-parenthesized-01",
+      "description": "parenthesized lambda argument canonicalizes to the same body AST",
+      "text": "array.map(data.nums, (x => x + 1))",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            { "kind": "path", "path": "data.nums" },
+            {
+              "kind": "op",
+              "op": "add",
+              "args": [
+                { "kind": "path", "path": "$self" },
+                { "kind": "literal", "value": 1 }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-args-path-01",
+      "description": "lambda-position reference via args.fn remains a path",
+      "text": "array.map(data.nums, args.fn)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            { "kind": "path", "path": "data.nums" },
+            { "kind": "path", "path": "args.fn" }
+          ]
+        }
+      }
+    }
+  ]
+}

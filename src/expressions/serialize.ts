@@ -8,8 +8,11 @@ function canonicalize(value: unknown): unknown {
   switch (value.kind) {
     case 'literal':
       return { kind: 'literal', value: value.value };
-    case 'path':
-      return { kind: 'path', path: value.path };
+    case 'path': {
+      const out: Record<string, unknown> = { kind: 'path', path: value.path };
+      if (Object.hasOwn(value, 'optional')) out.optional = value.optional;
+      return out;
+    }
     case 'op':
       return {
         kind: 'op',

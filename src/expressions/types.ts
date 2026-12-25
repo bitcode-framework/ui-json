@@ -1,4 +1,4 @@
-import type { ExpressionError } from './errors.ts';
+import type { Diagnostic, ExpressionError } from './errors.ts';
 
 export type LiteralValue = string | number | boolean | null;
 
@@ -10,6 +10,7 @@ export interface LiteralNode {
 export interface PathNode {
   kind: 'path';
   path: string;
+  optional?: boolean;
 }
 
 export interface OpNode {
@@ -86,6 +87,9 @@ export interface EvaluateHost {
   locale?: string;
   nested?: NestedBindings;
   platformFunctions?: Iterable<string>;
+  i18nCatalog?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  i18nPluralRules?: (locale: string, count: number) => string;
+  diagnosticSink?: (diagnostic: Diagnostic) => void;
 }
 
 export interface ValidateExpressionOptions {
@@ -109,4 +113,8 @@ export interface BuiltinCallContext {
   invokeLambda(lambda: unknown, binding: LambdaBinding): unknown;
   nowIso(): string;
   defaultLocale(): string;
+  metaLocale(): string | undefined;
+  i18nCatalog(): Readonly<Record<string, Readonly<Record<string, string>>>> | undefined;
+  pluralCategory(locale: string, count: number): string;
+  emitDiagnostic(diagnostic: Diagnostic): void;
 }

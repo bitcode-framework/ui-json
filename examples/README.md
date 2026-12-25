@@ -62,8 +62,9 @@ references.
   container/transition/animation/print-break fields).
 - `positive/conformance/` - valid conformance wrappers for all 13 suites: manifest sample plus
   expression/permission/logic/document/profile/action/SSR/text-expression/render-plan/router/styles/
-  data-sources/components/codec fixtures. `profile-fixture.json` includes a router-only
-  `profileCase` (`PROFILE_ROUTER_UNSUPPORTED` on `email`).
+  data-sources/components/codec fixtures. `text-expression-fixture.json` mirrors all 75 expanded
+  `text-expressions` cases (grammar/sugar/lambdas/errors/sample); `profile-fixture.json` includes a
+  router-only `profileCase` (`PROFILE_ROUTER_UNSUPPORTED` on `email`).
 
 ## Semantic negative examples (schema-valid; test-only checker)
 
@@ -125,5 +126,7 @@ Additional lock tests:
 - `test/semantic.test.mjs` - all 32 semantic-negative cases produce exactly their expected codes.
 - `test/render-plan.test.mjs` - deterministic key algorithm, repeat/empty/slot/fragment/error plan
   shapes, inert SSR descriptors, pruned schema defs and spec assertions.
-- `test/operators.test.mjs`, `test/permission.test.mjs`, `expressions-*.test.mjs` - expression
-  reference-core semantics and the frozen legacy fixtures.
+- `test/operators.test.mjs`, `test/permission.test.mjs`, `expressions-*.test.mjs`,
+  `conformance-text-runner.test.mjs` - expression reference-core semantics (incl. text parser/
+  canonicalizer, A5/i18n/object builtins, optional paths), text-suite runner pass/fail/skip and the
+  frozen legacy fixtures.

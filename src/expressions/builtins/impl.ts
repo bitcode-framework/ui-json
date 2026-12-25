@@ -1,6 +1,8 @@
 import { deepEqual } from '../ast.ts';
 import { exprError } from '../errors.ts';
 import type { BuiltinCallContext } from '../types.ts';
+import { runI18nT } from './i18n.ts';
+import { runObjectGet } from './object-get.ts';
 
 export type BuiltinImpl = (args: unknown[], ctx: BuiltinCallContext) => unknown;
 
@@ -502,7 +504,7 @@ function invokePredicate(
   const result = ctx.invokeLambda(lambda, {
     $self: item,
     $index: index,
-    argsOverrides: { array },
+    argsOverrides: { array, index },
   });
   if (typeof result !== 'boolean') argError(fn, 'predicate must return a boolean');
   return result;
@@ -674,7 +676,7 @@ export const BUILTIN_IMPLEMENTATIONS: ReadonlyMap<string, BuiltinImpl> = new Map
           ctx.invokeLambda(args[1], {
             $self: array[i],
             $index: i,
-            argsOverrides: { array },
+            argsOverrides: { array, index: i },
           }),
         );
       }
@@ -758,6 +760,58 @@ export const BUILTIN_IMPLEMENTATIONS: ReadonlyMap<string, BuiltinImpl> = new Map
       return asArray('array.compact', args[0]).filter((item) => Boolean(item));
     },
   ],
+  [
+    'array.append',
+    (args) => {
+      expectArgs('array.append', args, 2);
+      const array = asArray('array.append', args[0]);
+      return [...array, args[1]];
+    },
+  ],
+  [
+    'array.removeAt',
+    (args) => {
+      const fn = 'array.removeAt';
+      expectArgs(fn, args, 2);
+      const array = asArray(fn, args[0]);
+      const index = asNumber(fn, args[1], 'index');
+      if (!Number.isInteger(index)) argError(fn, 'index must be an integer');
+      if (index < 0 || index >= array.length) return array.slice();
+      return [...array.slice(0, index), ...array.slice(index + 1)];
+    },
+  ],
+  [
+    'array.concat',
+    (args) => {
+      const fn = 'array.concat';
+      expectArgs(fn, args, 2);
+      const left = asArray(fn, args[0], 'argument 0');
+      const right = asArray(fn, args[1], 'argument 1');
+      return [...left, ...right];
+    },
+  ],
+  [
+    'types.isNull',
+    (args) => {
+      expectArgs('types.isNull', args, 1);
+      return args[0] === null;
+    },
+  ],
+  [
+    'types.toNumber',
+    (args) => {
+      expectArgs('types.toNumber', args, 1);
+      const value = args[0];
+      if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+      if (typeof value !== 'string') return null;
+      const text = value.trim();
+      if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(text)) return null;
+      const parsed = Number(text);
+      return Number.isFinite(parsed) ? parsed : null;
+    },
+  ],
+  ['i18n.t', (args, ctx) => runI18nT(args, ctx)],
+  ['object.get', (args) => runObjectGet(args)],
 ]);
 
 export function normalizeHostIsoString(raw: string): string | undefined {

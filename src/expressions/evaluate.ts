@@ -1,4 +1,5 @@
 import { deepEqual, isExpressionKind, isLiteralPrimitive, isRecord } from './ast.ts';
+import { defaultPluralCategory } from './builtins/i18n.ts';
 import { getBuiltinImplementation, normalizeHostIsoString } from './builtins/impl.ts';
 import { BUILTIN_FUNCTIONS } from './builtins/manifest.ts';
 import {
@@ -6,6 +7,7 @@ import {
   EXPR_MAX_STEPS,
   exprError,
   isExpressionError,
+  type Diagnostic,
   type ExpressionError,
   type ExpressionErrorCode,
   type ExpressionErrorOptions,
@@ -80,6 +82,27 @@ function rootValue(root: ScopeRoot, scope: EvalScope): unknown {
       return scope.args;
   }
 }
+
+function isArgsLambdaReference(node: unknown): boolean {
+  if (!isRecord(node) || node.kind !== 'path' || typeof node.path !== 'string') return false;
+  const path = node.path;
+  return path === 'args' || path.startsWith('args.') || path.startsWith('args[');
+}
+
+const HIGHER_ORDER_LAMBDA_FNS: ReadonlySet<string> = new Set([
+  'array.map',
+  'array.filter',
+  'array.find',
+  'array.reduce',
+  'array.sort',
+]);
+
+const LAMBDA_BINDING_SLOTS: ReadonlySet<string> = new Set([
+  'args.array',
+  'args.index',
+  'args.acc',
+  'args.other',
+]);
 
 function isNumberValue(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -234,16 +257,25 @@ class Evaluation {
         canonical,
       );
     }
+    const optional = node.optional === true;
     let current: unknown;
     if (isScopeRoot(parsed.root)) {
       current = rootValue(parsed.root, scope);
     } else {
       const lookup = lookupSigil(parsed.root, scope.raw, this.host.nested);
-      if (!lookup.found) throw this.missingPath(canonical, location);
+      if (!lookup.found) {
+        if (optional) return null;
+        throw this.missingPath(canonical, location);
+      }
       current = lookup.value;
     }
     for (const accessor of parsed.accessors) {
-      current = this.stepAccessor(current, accessor, scope, canonical, location);
+      const stepped = this.stepAccessor(current, accessor, scope);
+      if (!stepped.found) {
+        if (optional) return null;
+        throw this.missingPath(canonical, location);
+      }
+      current = stepped.value;
     }
     return current;
   }
@@ -252,31 +284,27 @@ class Evaluation {
     current: unknown,
     accessor: PathAccessor,
     scope: EvalScope,
-    canonical: string,
-    location: string,
-  ): unknown {
-    if (current === null || current === undefined) throw this.missingPath(canonical, location);
+  ): { found: boolean; value?: unknown } {
+    if (current === null || current === undefined) return { found: false };
     if (accessor.kind === 'property') {
-      if (!isRecord(current)) throw this.missingPath(canonical, location);
-      if (!Object.hasOwn(current, accessor.name)) throw this.missingPath(canonical, location);
-      return current[accessor.name];
+      if (!isRecord(current)) return { found: false };
+      if (!Object.hasOwn(current, accessor.name)) return { found: false };
+      return { found: true, value: current[accessor.name] };
     }
     let index: number;
     if (typeof accessor.value === 'number') {
       index = accessor.value;
     } else {
       const lookup = lookupSigil(accessor.value, scope.raw, this.host.nested);
-      if (!lookup.found) throw this.missingPath(canonical, location);
+      if (!lookup.found) return { found: false };
       const resolved = lookup.value;
       if (typeof resolved !== 'number' || !Number.isInteger(resolved) || resolved < 0) {
-        throw this.missingPath(canonical, location);
+        return { found: false };
       }
       index = resolved;
     }
-    if (!Array.isArray(current) || index >= current.length) {
-      throw this.missingPath(canonical, location);
-    }
-    return current[index];
+    if (!Array.isArray(current) || index >= current.length) return { found: false };
+    return { found: true, value: current[index] };
   }
 
   private evalIf(
@@ -391,10 +419,24 @@ class Evaluation {
         }
         return !value;
       }
+      case 'neg': {
+        const value = values[0];
+        if (!isNumberValue(value)) {
+          throw typeError("Operator 'neg' operand must be a number.", 0);
+        }
+        const result = -value;
+        if (!Number.isFinite(result)) {
+          throw exprError('EXPR_OP_TYPE', "Operator 'neg' result is not a finite number.", {
+            nodePath: opPath,
+          });
+        }
+        return result;
+      }
       case 'add':
       case 'sub':
       case 'mul':
-      case 'div': {
+      case 'div':
+      case 'mod': {
         const first = values[0];
         const second = values[1];
         if (!isNumberValue(first)) {
@@ -403,8 +445,8 @@ class Evaluation {
         if (!isNumberValue(second)) {
           throw typeError(`Operator '${rawOp}' operand 1 must be a number.`, 1);
         }
-        if (rawOp === 'div' && second === 0) {
-          throw exprError('EXPR_OP_DIV_ZERO', "Operator 'div' cannot divide by zero.", {
+        if ((rawOp === 'div' || rawOp === 'mod') && second === 0) {
+          throw exprError('EXPR_OP_DIV_ZERO', `Operator '${rawOp}' cannot divide by zero.`, {
             nodePath: operandPath(1),
           });
         }
@@ -415,7 +457,9 @@ class Evaluation {
               ? first - second
               : rawOp === 'mul'
                 ? first * second
-                : first / second;
+                : rawOp === 'div'
+                  ? first / second
+                  : first % second;
         if (!Number.isFinite(result)) {
           throw exprError(
             'EXPR_OP_TYPE',
@@ -611,13 +655,68 @@ class Evaluation {
     }
     const values: unknown[] = [];
     for (let i = 0; i < rawArgs.length; i += 1) {
+      if (i === 1 && HIGHER_ORDER_LAMBDA_FNS.has(rawFn)) {
+        if (!isArgsLambdaReference(rawArgs[i])) {
+          values.push(rawArgs[i]);
+          continue;
+        }
+        const rawArg = rawArgs[i] as Record<string, unknown>;
+        const rawPath = rawArg.path as string;
+        let resolved: unknown;
+        let resolvedOk = true;
+        try {
+          resolved = this.evalNode(rawArg, scope, argLocation(location, 'call', i), depth + 1);
+        } catch (error) {
+          if (
+            !LAMBDA_BINDING_SLOTS.has(rawPath) ||
+            !isExpressionError(error) ||
+            error.code !== 'EXPR_PATH_MISSING'
+          ) {
+            throw error;
+          }
+          resolvedOk = false;
+        }
+        if (
+          !resolvedOk ||
+          (LAMBDA_BINDING_SLOTS.has(rawPath) &&
+            !(isRecord(resolved) && isExpressionKind(resolved.kind)))
+        ) {
+          values.push(rawArg);
+          continue;
+        }
+        values.push(resolved);
+        continue;
+      }
       values.push(this.evalNode(rawArgs[i], scope, argLocation(location, 'call', i), depth + 1));
     }
+    const metaRecord = isRecord(scope.meta) ? scope.meta : undefined;
+    const metaLocale =
+      metaRecord !== undefined && typeof metaRecord.locale === 'string'
+        ? metaRecord.locale
+        : undefined;
     const ctx: BuiltinCallContext = {
       validateLambda: (lambda) => this.assertValidLambda(lambda),
       invokeLambda: (lambda, binding) => this.invokeLambda(lambda, binding, scope, depth + 1),
       nowIso: () => this.nowIso(),
       defaultLocale: () => this.locale,
+      metaLocale: () => metaLocale,
+      i18nCatalog: () => this.host.i18nCatalog,
+      pluralCategory: (locale, count) => {
+        const rules = this.host.i18nPluralRules;
+        if (typeof rules === 'function') {
+          try {
+            const result = rules(locale, count);
+            if (typeof result === 'string') return result;
+          } catch {
+            return defaultPluralCategory(locale, count);
+          }
+        }
+        return defaultPluralCategory(locale, count);
+      },
+      emitDiagnostic: (diagnostic: Diagnostic) => {
+        const sink = this.host.diagnosticSink;
+        if (typeof sink === 'function') sink(diagnostic);
+      },
     };
     try {
       return impl(values, ctx);

@@ -6,10 +6,12 @@ canonicalizes it deterministically into the canonical expression AST defined in
 kinds stay exactly five (`literal`, `path`, `op`, `call`, `if`) and the 214 frozen expression
 conformance cases are unchanged.
 
-> Implementation status: this document locks the grammar and canonicalization. The text parser
-> implementation is delivered by WP-UJ-02c; this package ships the normative spec, schema and
-> conformance fixture contract now (the `text-expressions` suite reports explicit `SKIP` until the
-> parser module is present).
+> Implementation status: this document locks the grammar and canonicalization. The text parser is
+> implemented by WP-UJ-02c in the TypeScript reference core (`parseExpressionText` in
+> `src/expressions/text.ts`, exported from `@bitcode/ui-json` / `@bitcode/ui-json/expressions`); the
+> `text-expressions` conformance suite is executed by the reference runner and passes all 75 cases
+> (contract fixtures in `conformance/text-expressions/`). The grammar remains normative for every
+> language implementation.
 
 ## 1. Positions that accept text
 
@@ -34,7 +36,9 @@ A plain JSON string in a value-or-expression position is a **literal string**, n
 - Input is a UTF-8 string, maximum **4096 characters** (`EXPR_TEXT_TOO_LONG`). Canonical AST depth
   derived from text must not exceed **64** (`EXPR_TEXT_TOO_LONG`; depth is measured as in
   `expressions-v1.md`); evaluation depth/steps limits remain `EXPR_DEPTH_EXCEEDED` /
-  `EXPR_STEP_BUDGET_EXCEEDED`.
+  `EXPR_STEP_BUDGET_EXCEEDED`. The reference parser also caps parser recursion at **256** nested
+  expression constructs (`EXPR_TEXT_TOO_LONG`) as a defensive bound; it does not reject valid
+  expressions whose canonical AST depth is within 64.
 - Whitespace (space, tab, CR, LF) separates tokens and is ignored elsewhere.
 - **Comments are not part of the grammar** (no `//`, `/* */`, `#`). A comment marker is
   `EXPR_TEXT_SYNTAX`.
@@ -287,6 +291,9 @@ text in RenderPlan/runtime.
 
 Suite `text-expressions` fixtures use `{ "id", "text", "expect" }` cases where `expect` is
 `{ "kind": "canonical", "ast": <canonical AST> }` or `{ "kind": "error", "code": "EXPR_TEXT_*" }`.
-The reference runner reports this suite as explicit `SKIP` while the text parser module is absent
-(delivered by WP-UJ-02c); contract fixtures for nested lambdas, sugar and errors are present and
-final, and no fixture in `conformance/expressions/*.json` is changed.
+The reference runner executes this suite (canonical AST deep equality or exact error code contrast):
+5 fixtures / 75 cases in `conformance/text-expressions/` (`sample.json` 3, `grammar.json` 22,
+`sugar.json` 10, `lambdas.json` 10, `errors.json` 30; mirrored by
+`examples/positive/conformance/text-expression-fixture.json`), covering nested lambdas, sugar,
+grammar/paths/call forms, errors and resource limits. No fixture in `conformance/expressions/*.json`
+is changed (13 files / 214 cases remain byte-identical).

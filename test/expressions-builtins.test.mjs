@@ -16,10 +16,20 @@ const callWith = (fn, ...args) => call(fn, ...args);
 const evalCall = (fn, ...args) => evaluateExpression(callWith(fn, ...args));
 const evalCallScope = (fn, scope, ...args) => evaluateExpression(callWith(fn, ...args), scope);
 
-test('builtin manifest is the canonical 70-name registry and every name has an implementation', () => {
-  assert.equal(BUILTIN_FUNCTIONS.length, 70);
-  assert.equal(BUILTIN_FUNCTION_NAMES.size, 70);
-  const namespaces = new Set(['math', 'string', 'array', 'date', 'format', 'validate']);
+test('builtin manifest is the canonical 77-name registry and every name has an implementation', () => {
+  assert.equal(BUILTIN_FUNCTIONS.length, 77);
+  assert.equal(BUILTIN_FUNCTION_NAMES.size, 77);
+  const namespaces = new Set([
+    'math',
+    'string',
+    'array',
+    'date',
+    'format',
+    'validate',
+    'types',
+    'i18n',
+    'object',
+  ]);
   const seen = new Set();
   for (const spec of BUILTIN_FUNCTIONS) {
     assert.equal(seen.has(spec.name), false, `duplicate ${spec.name}`);

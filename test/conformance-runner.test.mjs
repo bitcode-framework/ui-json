@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 214 expression cases and 35 explicitly skipped cases', () => {
+test('runner passes the real manifest: 214 expression cases, 75 text-expression cases and 32 explicitly skipped cases', () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = runConformance({ manifest, fixtures });
 
@@ -86,6 +86,21 @@ test('runner passes the real manifest: 214 expression cases and 35 explicitly sk
   assert.equal(expressions.failed, 0);
   assert.deepEqual(expressions.skippedCases, []);
 
+  const textExpressions = report.suites.find((suite) => suite.suite === 'text-expressions');
+  assert.ok(textExpressions, 'text-expressions suite report');
+  assert.equal(textExpressions.status, 'implemented');
+  assert.deepEqual(textExpressions.fixtures, [
+    'text-expressions/sample.json',
+    'text-expressions/grammar.json',
+    'text-expressions/sugar.json',
+    'text-expressions/lambdas.json',
+    'text-expressions/errors.json',
+  ]);
+  assert.equal(textExpressions.cases, 75);
+  assert.equal(textExpressions.passed, 75);
+  assert.equal(textExpressions.failed, 0);
+  assert.deepEqual(textExpressions.skippedCases, []);
+
   const skipped = [
     ['logic', 'logic/sample.json', 3],
     ['document', 'document/sample.json', 3],
@@ -93,7 +108,6 @@ test('runner passes the real manifest: 214 expression cases and 35 explicitly sk
     ['profiles', 'profiles/sample.json', 2],
     ['actions', 'actions/sample.json', 2],
     ['ssr', 'ssr/sample.json', 1],
-    ['text-expressions', 'text-expressions/sample.json', 3],
     ['router', 'router/sample.json', 3],
     ['styles', 'styles/sample.json', 2],
     ['data-sources', 'data-sources/sample.json', 3],
@@ -114,10 +128,10 @@ test('runner passes the real manifest: 214 expression cases and 35 explicitly sk
     assert.match(suite.skippedCases[0].reason, /not implemented/);
   }
 
-  assert.equal(report.totalCases, 249);
-  assert.equal(report.totalPassed, 214);
+  assert.equal(report.totalCases, 321);
+  assert.equal(report.totalPassed, 289);
   assert.equal(report.totalFailed, 0);
-  assert.equal(report.totalSkipped, 35);
+  assert.equal(report.totalSkipped, 32);
 });
 
 test('suite filter and implemented suite selection behave explicitly', () => {
@@ -134,6 +148,24 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   assert.deepEqual(onlyExpressions.suites.map((suite) => suite.suite), ['expressions']);
   assert.equal(onlyExpressions.totalPassed, 214);
 
+  const onlyText = runConformance({ manifest, fixtures }, { suites: ['text-expressions'] });
+  assert.equal(onlyText.ok, true);
+  assert.deepEqual(onlyText.suites.map((suite) => suite.suite), ['text-expressions']);
+  assert.equal(onlyText.totalPassed, 75);
+  assert.equal(onlyText.totalSkipped, 0);
+
+  const textOnlyImplemented = runConformance(
+    { manifest, fixtures },
+    { implementedSuites: ['text-expressions'] },
+  );
+  assert.equal(textOnlyImplemented.ok, true);
+  assert.equal(textOnlyImplemented.totalPassed, 75);
+  assert.equal(textOnlyImplemented.totalSkipped, 32 + 214);
+  assert.equal(
+    textOnlyImplemented.suites.find((suite) => suite.suite === 'expressions')?.status,
+    'skipped',
+  );
+
   const unsupported = runConformance({ manifest, fixtures }, { implementedSuites: ['profiles'] });
   assert.equal(unsupported.ok, false);
   assert.ok(unsupported.fatal.some((message) => /no executor for suite 'profiles'/.test(message)));
@@ -145,7 +177,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   const nothingImplemented = runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 249);
+  assert.equal(nothingImplemented.totalSkipped, 321);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = runConformance({ manifest, fixtures }, { suites: ['bogus'] });

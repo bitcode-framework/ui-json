@@ -2,7 +2,7 @@
 
 Status: **normative v1 specification (locked contract + Amendment 1 + Amendment 2 + Amendment 3),
 complete for edition v1 with zero feature deferral (WP-UJ-02d), + TypeScript reference core for
-expressions (WP-UJ-02/02b)**. The v1 spec covers Style AST + `className` utility sugar, expression
+expressions (WP-UJ-02/02b/02c)**. The v1 spec covers Style AST + `className` utility sugar, expression
 text grammar + nested lambdas, component manifest + typed commands + scoped slots + version pin,
 router (nested routes/`$outlet`/layout slots/async guards/keep-alive/transitions/route data/head +
 standalone document head), data/meta/forms/validation, runtime (race-safe dataSources, concurrency/
@@ -50,7 +50,7 @@ of the parts listed in [conformance-v1.md](conformance-v1.md) for the features i
 | [data-v1.md](data-v1.md) | `dataSources` (race/abort/dedup/status/hooks/kind), `meta` baseline (`pending`/`dirty`), event payload/`emit` boundary, `args` reserved names, `ref`/handler/`callAction` input rules, typed component `command` action, composite inputs/init order/form lifecycle/declarative validation rules. |
 | [logic-v1.md](logic-v1.md) | Inline/external exports, `computed`/`handlers`, op-keyed steps, bounded `for`/`forEach`, `switch`/`match`, naming, `uses`, limits, logic diagnostics, permanent non-goals. |
 | [runtime-v1.md](runtime-v1.md) | Event dispatch, actions (7), effects (12: incl. `focus`/`scrollTo`/`measure`), lifecycle hooks (`onStart`/`onSettled`), concurrency/pending/cancellation, `ActionResult`, scope, bindings, host services + overlay manager, hydration/SSR error handling, runtime diagnostics. |
-| [expressions-v1.md](expressions-v1.md) | Canonical expression AST, 25 operators, path grammar/authorization, 70 legacy builtins + A5 additive builtins + `i18n.t`/`object.get`, nested lambdas (depth 2), budgets, error vocabulary, validation order, legacy compatibility. |
+| [expressions-v1.md](expressions-v1.md) | Canonical expression AST, 25 operators + text-canonical `mod`/`neg`, path grammar/authorization, 70 legacy builtins + A5 additive builtins + `i18n.t`/`object.get`, nested lambdas (depth 2), budgets, error vocabulary, validation order, legacy compatibility. |
 | [expression-text-v1.md](expression-text-v1.md) | Authoring text grammar (EBNF, precedence, literals, paths/sigils, sugar, nested lambda text/canonicalization, builtins incl. `i18n.t`/`object.get`, text errors/limits). |
 | [render-plan-v1.md](render-plan-v1.md) | `CompiledDocument` vs `RenderPlan`, node kinds (5), key derivation, ordering, effective flags/bindings, `className`/style resolution, deferred descriptors/hooks, router/validation/raw-html compilation, parity, limits. |
 | [profiles-v1.md](profiles-v1.md) | Six profiles (`web`, `web-ssr`, `flutter`, `react-native`, `email`, `print`); capability manifest, fail-loud checks, `web-ssr` + hydration snapshot + parity, complete email/print contracts, Compose/SwiftUI permanent out-of-product, baseline manifests. |
@@ -130,7 +130,7 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 | WP-UJ-02 | TypeScript reference core: expression evaluator/validator + 122 migrated conformance cases + runner | Done |
 | WP-UJ-02b | In-place v1 spec revision to locked contract (+Amendment 1/2), Style AST, new specs/schemas/examples/tests, TS toolchain | Done |
 | WP-UJ-02d | v1 completeness (Amendment 3, zero deferral): every remaining v1 feature finalized in spec/schema/examples/conformance/tests; six profiles; Q66/Q75/TS dist pinned | Done (this WP) |
-| WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Planned |
+| WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Done (this WP) |
 | WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Planned |
 | WP-UJ-04 | Logic layer runtime (Layer P + Layer H) and logic/action conformance | Planned |
 | WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
@@ -139,9 +139,9 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 `src/expressions/` is the expression reference core (pure TypeScript, zero runtime dependencies,
 no host/Node access) and `src/conformance/` is the pure conformance runner module; `scripts/` and
 `test/` remain non-production checks. The v1 contract (spec, schema, examples, conformance cases)
-is complete for every edition-v1 feature; runtime implementations not yet shipped (expression text
-parser WP-UJ-02c, document validation/compiler WP-UJ-03, logic/action runtime WP-UJ-04, Go module
-WP-UJ-05, playground/codecs/manifest generator WP-UJ-06) report explicit `SKIP` in the reference
+is complete for every edition-v1 feature; runtime implementations not yet shipped (document
+validation/compiler WP-UJ-03, logic/action runtime WP-UJ-04, Go module WP-UJ-05,
+playground/codecs/manifest generator WP-UJ-06) report explicit `SKIP` in the reference
 runner and land in those later WPs. Permanent non-goals are recorded per spec (no raw method bag,
 hidden overlay registry, `$fragment`, raw CSS/SCSS, CEL cost model, unbounded loops, Compose/
 SwiftUI targets, AOT document codegen).

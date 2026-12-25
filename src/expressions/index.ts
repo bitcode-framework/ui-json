@@ -76,6 +76,8 @@ export type { BuiltinImpl } from './builtins/impl.ts';
 
 export { validateExpression } from './validate.ts';
 export { evaluateExpression } from './evaluate.ts';
+export { parseExpressionText, TEXT_EXPRESSION_MAX_LENGTH } from './text.ts';
+export type { ParseExpressionTextOptions } from './text.ts';
 export { serializeExpression, deserializeExpression, parseExpression } from './serialize.ts';
 export {
   PORTABLE_EXPRESSION_SCHEMA_VERSION,

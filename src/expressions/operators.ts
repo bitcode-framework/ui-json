@@ -44,9 +44,27 @@ export const OPERATOR_SPECS: readonly OperatorSpec[] = [
   { op: 'coalesce', family: 'null-empty', minArgs: 2, maxArgs: null, operands: 'value...', result: 'value', description: 'First non-null argument; all null gives null.' },
 ];
 
-const OPERATOR_LOOKUP: ReadonlyMap<string, OperatorSpec> = new Map(
+const OPERATOR_LOOKUP = new Map<string, OperatorSpec>(
   OPERATOR_SPECS.map((spec) => [spec.op, spec]),
 );
+OPERATOR_LOOKUP.set('mod', {
+  op: 'mod',
+  family: 'arithmetic',
+  minArgs: 2,
+  maxArgs: 2,
+  operands: 'number, number',
+  result: 'number',
+  description: 'Remainder; divisor zero is EXPR_OP_DIV_ZERO.',
+});
+OPERATOR_LOOKUP.set('neg', {
+  op: 'neg',
+  family: 'arithmetic',
+  minArgs: 1,
+  maxArgs: 1,
+  operands: 'number',
+  result: 'number',
+  description: 'Numeric negation.',
+});
 
 export const OPERATOR_NAMES: ReadonlySet<string> = new Set(OPERATOR_SPECS.map((spec) => spec.op));
 

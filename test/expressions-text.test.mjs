@@ -4,6 +4,7 @@ import {
   evaluateExpression,
   parseExpressionText,
   parsePath,
+  serializeExpression,
   validateExpression,
 } from '../src/expressions/index.ts';
 import { assertExprError, call, iff, lit, op, pathNode } from './helpers/expr.mjs';
@@ -26,6 +27,11 @@ test('text parser canonicalizes JSON primitives and rejects non-grammar literals
   assert.deepEqual(parse('1e3'), lit(1000));
   assert.deepEqual(parse('-5'), lit(-5));
   assert.deepEqual(parse('-1.5e-2'), lit(-0.015));
+  assert.deepEqual(parse('-0'), lit(0));
+  assert.equal(Object.is(parse('-0').value, 0), true);
+  assert.deepEqual(parse('-0.0'), lit(0));
+  assert.deepEqual(parse('-0e3'), lit(0));
+  assert.equal(serializeExpression(parse('-0')), '{"kind":"literal","value":0}');
   assert.deepEqual(parse('"double"'), lit('double'));
   assert.deepEqual(parse("'single'"), lit('single'));
   assert.deepEqual(parse('"line\\nfeed"'), lit('line\nfeed'));
@@ -206,8 +212,8 @@ test('text call forms map operators and keep builtin calls as call nodes', () =>
     call('math.mod', pathNode('values.a'), lit(2)),
   );
   assert.deepEqual(parse('unknownFn(data.x)'), call('unknownFn', pathNode('data.x')));
-  assert.deepEqual(parse('mod(values.a, 2)'), call('mod', pathNode('values.a'), lit(2)));
-  assert.deepEqual(parse('neg(1)'), call('neg', lit(1)));
+  assert.deepEqual(parse('mod(values.a, 2)'), op('mod', pathNode('values.a'), lit(2)));
+  assert.deepEqual(parse('neg(1)'), op('neg', lit(1)));
   assert.deepEqual(parse('array.map(data.xs, args.fn)'), call('array.map', pathNode('data.xs'), pathNode('args.fn')));
   assert.deepEqual(parse('$root.values.x'), pathNode('$root.values.x'));
   assert.deepEqual(parse('$self.id'), pathNode('$self.id'));
@@ -218,8 +224,13 @@ test('text call forms map operators and keep builtin calls as call nodes', () =>
   parseError('eq(1, 2, 3)', 'EXPR_OP_ARITY');
   parseError('min()', 'EXPR_OP_ARITY');
   parseError('not()', 'EXPR_OP_ARITY');
+  parseError('mod(1)', 'EXPR_OP_ARITY');
+  parseError('neg(1, 2)', 'EXPR_OP_ARITY');
 
   assert.equal(evaluateText('not(true)'), false);
+  assert.equal(evaluateText('mod(5, 2)'), 1);
+  assert.equal(evaluateText('neg(3)'), -3);
+  assertExprError(() => evaluateText('mod(5, 0)'), 'EXPR_OP_DIV_ZERO');
   assert.equal(evaluateText('isEmpty(data.empty)', { data: { empty: [] } }), true);
   assert.equal(evaluateText('isNotEmpty(data.empty)', { data: { empty: [] } }), false);
   assert.equal(evaluateText('sum(data.nums)', { data: { nums: [1, 2, 3] } }), 6);
@@ -272,9 +283,11 @@ test('text paths canonicalize roots, indices, sigils and optional access', () =>
     'values.constructor',
     'values.x.prototype',
     'values["not-canonical"]',
+    'values["display-name"]',
     'values["__proto__"]',
     'values["constructor"]',
     'values[values.i]',
+    'values[values.k]',
     'values["a" + "b"]',
     '$index',
     '$other',
@@ -343,12 +356,24 @@ test('text lambdas canonicalize to inline body ASTs with parameter rewriting', (
     call('array.find', pathNode('data.nums'), op('eq', pathNode('$self'), pathNode('values.target'))),
   );
   assert.deepEqual(
+    parse('array.reduce(data.nums, (acc, x) => acc + x, 10)'),
+    call('array.reduce', pathNode('data.nums'), op('add', pathNode('args.acc'), pathNode('$self')), lit(10)),
+  );
+  assert.deepEqual(
     parse('array.reduce(data.nums, (a, x) => a + x, 10)'),
     call('array.reduce', pathNode('data.nums'), op('add', pathNode('args.acc'), pathNode('$self')), lit(10)),
   );
   assert.deepEqual(
+    parse('array.sort(data.items, (other, b) => other - b)'),
+    call('array.sort', pathNode('data.items'), op('sub', pathNode('$self'), pathNode('args.other'))),
+  );
+  assert.deepEqual(
     parse('array.sort(data.items, (a, b) => a - b)'),
     call('array.sort', pathNode('data.items'), op('sub', pathNode('$self'), pathNode('args.other'))),
+  );
+  assert.deepEqual(
+    parse('array.map(data.xs, fn => fn)'),
+    call('array.map', pathNode('data.xs'), pathNode('$self')),
   );
   assert.deepEqual(
     parse('array.map(data.nums, x => x.name)'),
@@ -443,8 +468,14 @@ test('text lambda errors: depth, arity, reserved names and non-first-class posit
   parseError('array.map(data.xs, (null) => 1)', 'EXPR_TEXT_SYNTAX');
   parseError('array.map(data.xs, (new) => 1)', 'EXPR_TEXT_SYNTAX');
   parseError('array.map(data.xs, (typeof) => 1)', 'EXPR_TEXT_SYNTAX');
-  for (const reserved of ['event', 'value', 'result', 'route', 'fn', 'acc', 'other']) {
+  for (const reserved of ['event', 'value', 'result', 'route']) {
     parseError(`array.map(data.xs, (${reserved}) => 1)`, 'EXPR_TEXT_SYNTAX');
+  }
+  for (const allowed of ['fn', 'acc', 'other']) {
+    assert.deepEqual(
+      parse(`array.map(data.xs, (${allowed}) => 1)`),
+      call('array.map', pathNode('data.xs'), lit(1)),
+    );
   }
 
   parseError('array.map(data.xs, () => 1)', 'EXPR_CALL_ARG_TYPE');
@@ -488,7 +519,8 @@ test('text lambdas evaluate with nested $parent, indexes and empty arrays', () =
     evaluateText('array.map(data.nums, (x => x * 2))', scope),
     [2, 4, 6],
   );
-  assert.equal(evaluateText('array.reduce(data.nums, (a, x) => a + x, 10)', scope), 16);
+  assert.equal(evaluateText('array.reduce(data.nums, (acc, x) => acc + x, 10)', scope), 16);
+  assert.deepEqual(evaluateText('array.sort(data.items, (other, b) => other - b)', scope), [1, 2, 3]);
   assert.deepEqual(evaluateText('array.sort(data.items, (a, b) => a - b)', scope), [1, 2, 3]);
   assert.deepEqual(evaluateText('array.sort(data.items, (a, b) => b - a)', scope), [3, 2, 1]);
   assert.deepEqual(evaluateText('array.filter(data.nums, (x, i) => i > 0)', scope), [2, 3]);
@@ -497,6 +529,51 @@ test('text lambdas evaluate with nested $parent, indexes and empty arrays', () =
   assert.equal(evaluateText('array.reduce(data.empty, (a, x) => a + x, 7)', scope), 7);
   assert.deepEqual(evaluateText('array.map(data.nums, x => array.length(args.array))', scope), [3, 3, 3]);
   assert.deepEqual(evaluateText('array.map(data.nums, x => args.index)', scope), [0, 1, 2]);
+});
+
+test('text inline lambda bodies containing args paths evaluate per element', () => {
+  const scope = {
+    data: { nums: [1, 2, 3], empty: [], items: [3, 1, 2] },
+    args: { k: 10, rec: { a: 1 } },
+  };
+  assert.deepEqual(evaluateText('array.map(data.nums, x => args.k)', scope), [10, 10, 10]);
+  assert.deepEqual(evaluateText('array.map(data.nums, x => args.rec)', scope), [
+    { a: 1 },
+    { a: 1 },
+    { a: 1 },
+  ]);
+  assert.deepEqual(evaluateText('array.map(data.empty, x => args.nope)', scope), []);
+  assertExprError(
+    () => evaluateText('array.map(data.nums, x => args.nope)', scope),
+    'EXPR_PATH_MISSING',
+  );
+  assert.deepEqual(evaluateText('array.map(data.nums, x => args.index)', scope), [0, 1, 2]);
+  assert.deepEqual(evaluateText('array.map(data.nums, x => args.array)', scope), [
+    [1, 2, 3],
+    [1, 2, 3],
+    [1, 2, 3],
+  ]);
+  assert.deepEqual(evaluateText('array.map(data.empty, x => args.acc)', scope), []);
+  assertExprError(() => evaluateText('array.map(data.nums, x => args.acc)', scope), 'EXPR_PATH_MISSING');
+  assert.deepEqual(evaluateText('array.map(data.empty, x => args.other)', scope), []);
+  assertExprError(() => evaluateText('array.map(data.nums, x => args.other)', scope), 'EXPR_PATH_MISSING');
+  assert.deepEqual(evaluateText('array.sort(data.items, (other, b) => b - other)', scope), [3, 2, 1]);
+
+  assertExprError(
+    () =>
+      evaluateText('array.map(data.nums, x => args.fn)', {
+        data: { nums: [1, 2, 3] },
+        args: { fn: 5 },
+      }),
+    'EXPR_CALL_ARG_TYPE',
+  );
+  assert.deepEqual(
+    evaluateText('array.map(data.nums, x => args.fn)', {
+      data: { nums: [1, 2, 3] },
+      args: { fn: pathNode('$self') },
+    }),
+    [1, 2, 3],
+  );
 });
 
 test('text security surface and lexical constraints', () => {
@@ -535,9 +612,26 @@ test('expression text limits: length, AST depth and parser nesting', () => {
   const depth64 = parse(`${'!'.repeat(64)}values.a`);
   assert.equal(validateExpression(depth64).valid, true);
   parseError(`${'!'.repeat(65)}values.a`, 'EXPR_TEXT_TOO_LONG');
+
+  assert.deepEqual(parse(`${'('.repeat(256)}values.a${')'.repeat(256)}`), pathNode('values.a'));
+  parseError(`${'('.repeat(257)}values.a${')'.repeat(257)}`, 'EXPR_TEXT_TOO_LONG');
   parseError(`${'('.repeat(300)}values.a${')'.repeat(300)}`, 'EXPR_TEXT_TOO_LONG');
   parseError(`${'('.repeat(300)}values.a`, 'EXPR_TEXT_TOO_LONG');
   assert.deepEqual(parse(`${'('.repeat(100)}values.a${')'.repeat(100)}`), pathNode('values.a'));
+
+  const emojiBody = '😀'.repeat(2047);
+  const emojiExpr = `"${emojiBody}"`;
+  assert.equal(emojiExpr.length, 4096);
+  assert.equal([...emojiExpr].length, 2049);
+  assert.deepEqual(parse(emojiExpr), lit(emojiBody));
+  assert.throws(() => parseExpressionText(emojiExpr, { maxLength: 4095 }), (error) => {
+    assert.equal(error?.code, 'EXPR_TEXT_TOO_LONG');
+    return true;
+  });
+  const emojiTooLong = `"${emojiBody}a"`;
+  assert.equal(emojiTooLong.length, 4097);
+  assert.equal([...emojiTooLong].length, 2050);
+  parseError(emojiTooLong, 'EXPR_TEXT_TOO_LONG');
 });
 
 test('text canonicalization is deterministic with canonical field order', () => {
@@ -562,6 +656,8 @@ test('text canonicalization is deterministic with canonical field order', () => 
 
 test('text neg and mod operators evaluate with operator error codes', () => {
   assert.equal(evaluateText('-(values.a)', { values: { a: 5 } }), -5);
+  assert.equal(evaluateText('mod(5, 2)'), 1);
+  assert.equal(evaluateText('neg(3)'), -3);
   assert.equal(evaluateText('values.a % 2', { values: { a: 5 } }), 1);
   assert.equal(evaluateText('values.a % -2', { values: { a: 5 } }), 1);
   assert.equal(evaluateText('values.a % 2', { values: { a: -5 } }), -1);

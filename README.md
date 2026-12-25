@@ -37,7 +37,7 @@ runner.
 ```
 spec/               normative v1 specification (14 normative documents + index; 15 Markdown files; see spec/README.md)
 schema/v1/          7 JSON Schema draft 2020-12 files (self-contained, local $refs, Ajv-validated)
-conformance/        canonical manifest (13 suites / 321 cases): 13 expression fixtures (214 cases) + 5 text-expression fixtures (75 cases) + samples for the 11 other suites
+conformance/        canonical manifest (13 suites / 379 cases): 13 expression fixtures (214 cases) + 7 text-expression fixtures (133 cases) + samples for the 11 other suites
 examples/           71 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases
 src/expressions/    TypeScript reference core: AST, operators, paths, permissions, 77 builtins, expression text parser/canonicalizer, validator, evaluator, serializer, legacy envelope
 src/conformance/    pure conformance manifest/fixture validation + runner
@@ -58,7 +58,7 @@ Start at [`spec/README.md`](spec/README.md). The 14 normative documents (plus th
 | [`spec/data-v1.md`](spec/data-v1.md) | `dataSources`, `meta` baseline, event payload/`emit` boundary, `args` reserved names, `ref`/handler/`callAction` input rules, typed component `command` action |
 | [`spec/logic-v1.md`](spec/logic-v1.md) | Inline/external exports, `computed`/`handlers`, op-keyed steps, naming, `uses`, limits, logic diagnostics |
 | [`spec/runtime-v1.md`](spec/runtime-v1.md) | Event dispatch, actions (7), effects (12 incl. `focus`/`scrollTo`/`measure`), lifecycle/hooks, `ActionResult`, scope, bindings, host services/overlay manager, runtime diagnostics |
-| [`spec/expressions-v1.md`](spec/expressions-v1.md) | Canonical expression AST (5 kinds), 25 operators + text-canonical `mod`/`neg`, path grammar/authorization, 70 legacy builtins + A5 additions + `i18n.t`/`object.get` (77 names), budgets, error vocabulary, validation order, legacy compatibility |
+| [`spec/expressions-v1.md`](spec/expressions-v1.md) | Canonical expression AST (5 kinds), 27 operators, path grammar/authorization, 70 legacy builtins + A5 additions + `i18n.t`/`object.get` (77 names), budgets, error vocabulary, validation order, legacy compatibility |
 | [`spec/expression-text-v1.md`](spec/expression-text-v1.md) | Authoring text grammar (EBNF, precedence, literals, paths/sigils, sugar, lambda text, canonicalization, text errors/limits) |
 | [`spec/render-plan-v1.md`](spec/render-plan-v1.md) | `CompiledDocument` vs `RenderPlan`, node kinds (5: `element`/`fragment`/`slot`/`repeat`/`error`), key derivation, effective flags/bindings, inert SSR descriptors, parity, limits |
 | [`spec/profiles-v1.md`](spec/profiles-v1.md) | Output profiles: six-member v1 closed set (`web`, `web-ssr`, `flutter`, `react-native`, `email`, `print`); capability manifest, fail-loud checks, `web-ssr` + hydration snapshot + parity, email/print subsets, baseline manifests |
@@ -99,7 +99,7 @@ separate style/data root schema.
   reads only the injected host (`host.now`, `host.locale`, additive optional `i18nCatalog`,
   `i18nPluralRules`, `diagnosticSink`; never ambient platform state, `Intl`, files or network).
   `parseExpressionText` canonicalizes the v1 text grammar to deterministic, schema-valid five-kind
-  ASTs with limits (4096 chars, AST depth 64, lambda depth 2) and security rules.
+  ASTs with limits (4096 UTF-16 code units, AST depth 64, lambda depth 2, parser nesting 256) and security rules.
 - `src/conformance/` - `validateManifest`, `validateFixtureWrapper`, `runConformance`. Validates
   manifest/fixtures structurally (no fs), executes the `expressions` and `text-expressions` suites,
   reports the other 11 contract suites explicitly as skipped, accepts all 15 `expect.kind` values
@@ -111,13 +111,14 @@ separate style/data root schema.
 ## Conformance
 
 Canonical manifest and fixtures live in [`conformance/README.md`](conformance/README.md):
-13 suites / 321 total cases. The 13 expression fixtures (214 cases; 9 legacy fixtures
-byte-identical, 9/9 sha256 parity), the 5 text-expression fixtures (75 cases: `sample.json` 3,
-`grammar.json` 22, `sugar.json` 10, `lambdas.json` 10, `errors.json` 30) plus sample fixtures for
+13 suites / 379 total cases. The 13 expression fixtures (214 cases; 9 legacy fixtures
+byte-identical, 9/9 sha256 parity), the 7 text-expression fixtures (133 cases: `sample.json` 3,
+`grammar.json` 30, `sugar.json` 11, `lambdas.json` 15, `errors.json` 39, `operators.json` 27,
+`limits.json` 8) plus sample fixtures for
 `logic` (3), `document` (3), `render-plan` (2), `profiles` (2), `actions` (2), `ssr` (1),
 `router` (3), `styles` (2), `data-sources` (3), `components` (4) and `codec` (7). Today the
 reference runner passes the `expressions` suite (214/214) and the `text-expressions` suite
-(75/75), and reports the 32 cases in the 11 remaining suites explicitly as skipped (never passed).
+(133/133), and reports the 32 cases in the 11 remaining suites explicitly as skipped (never passed).
 
 Examples: [`examples/README.md`](examples/README.md) - 71 positive artifacts, 230 schema-negative
 examples and 32 semantic-negative cases per `examples/negative/semantic/` (the semantic checker is
@@ -130,7 +131,7 @@ npm ci                    # install pinned devDependencies (ajv 8.20.0, typescri
 npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 71 positives, reject 230 negatives
 npm run typecheck         # tsc --noEmit (strict, noEmit, src/**/*.ts)
 npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression suites
-npm run conformance       # reference runner: 214 expressions + 75 text-expressions cases pass; 32 cases in 11 remaining suites skipped explicitly
+npm run conformance       # reference runner: 214 expressions + 133 text-expressions cases pass; 32 cases in 11 remaining suites skipped explicitly
 ```
 
 Node `>=22.18` is required (tests and the reference core are imported as TypeScript via Node's

@@ -80,6 +80,26 @@ test('nested lambdas bind $parent to the outer $self and inherit outer args', ()
   assert.deepEqual(result, [[2, 4], [9]]);
 });
 
+test('legacy lambda reference paths resolve deterministically at the call boundary', () => {
+  const base = { data: { items: [1, 2, 3] } };
+  for (const slot of ['fn', 'outer', 'inner']) {
+    const expr = call('array.map', pathNode('data.items'), pathNode(`args.${slot}`));
+    assert.deepEqual(
+      evaluateExpression(expr, { ...base, args: { [slot]: pathNode('$self') } }),
+      [1, 2, 3],
+    );
+    assertExprError(() => evaluateExpression(expr, base), 'EXPR_PATH_MISSING', {
+      nodePath: `call.args[1].path`,
+      path: `args.${slot}`,
+    });
+    assertExprError(
+      () => evaluateExpression(expr, { ...base, args: { [slot]: 5 } }),
+      'EXPR_CALL_ARG_TYPE',
+      { nodePath: 'call' },
+    );
+  }
+});
+
 test('lambda frames inherit scope roots and $root, and permission gating still applies', () => {
   const scope = {
     values: { multiplier: 2, secret: 99 },

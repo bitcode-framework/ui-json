@@ -46,9 +46,6 @@ const RESERVED_LAMBDA_PARAMS: ReadonlySet<string> = new Set([
   'value',
   'result',
   'route',
-  'fn',
-  'acc',
-  'other',
 ]);
 
 const MULTI_CHAR_TOKENS: readonly string[] = [
@@ -476,14 +473,13 @@ class Parser {
   }
 
   private parseExpression(allowLambda: boolean): InternalNode {
-    this.nesting += 1;
     if (this.nesting > TEXT_EXPRESSION_MAX_PARSE_NESTING) {
-      this.nesting -= 1;
       throw exprError(
         'EXPR_TEXT_TOO_LONG',
         `Expression text nesting exceeds the parser limit of ${String(TEXT_EXPRESSION_MAX_PARSE_NESTING)}.`,
       );
     }
+    this.nesting += 1;
     try {
       if (this.isLambdaStart()) {
         if (!allowLambda) {
@@ -773,7 +769,7 @@ class Parser {
       }
       const value = Number(token.value);
       if (!Number.isFinite(value)) syntaxError(`Invalid number literal '${token.value}'.`);
-      return { kind: 'literal', value };
+      return { kind: 'literal', value: value === 0 ? 0 : value };
     }
     if (token.kind === 'string') {
       this.next();
@@ -1005,7 +1001,7 @@ export function parseExpressionText(
   if (text.length > maxLength) {
     throw exprError(
       'EXPR_TEXT_TOO_LONG',
-      `Expression text length ${String(text.length)} exceeds the maximum of ${String(maxLength)} characters.`,
+      `Expression text length ${String(text.length)} exceeds the maximum of ${String(maxLength)} UTF-16 code units.`,
     );
   }
   const tokens = tokenize(text);

@@ -9,7 +9,7 @@ conformance cases are unchanged.
 > Implementation status: this document locks the grammar and canonicalization. The text parser is
 > implemented by WP-UJ-02c in the TypeScript reference core (`parseExpressionText` in
 > `src/expressions/text.ts`, exported from `@bitcode/ui-json` / `@bitcode/ui-json/expressions`); the
-> `text-expressions` conformance suite is executed by the reference runner and passes all 75 cases
+> `text-expressions` conformance suite is executed by the reference runner and passes all 133 cases
 > (contract fixtures in `conformance/text-expressions/`). The grammar remains normative for every
 > language implementation.
 
@@ -33,12 +33,16 @@ A plain JSON string in a value-or-expression position is a **literal string**, n
 
 ## 2. Lexical structure
 
-- Input is a UTF-8 string, maximum **4096 characters** (`EXPR_TEXT_TOO_LONG`). Canonical AST depth
-  derived from text must not exceed **64** (`EXPR_TEXT_TOO_LONG`; depth is measured as in
-  `expressions-v1.md`); evaluation depth/steps limits remain `EXPR_DEPTH_EXCEEDED` /
-  `EXPR_STEP_BUDGET_EXCEEDED`. The reference parser also caps parser recursion at **256** nested
-  expression constructs (`EXPR_TEXT_TOO_LONG`) as a defensive bound; it does not reject valid
-  expressions whose canonical AST depth is within 64.
+- Input is a string, maximum **4096 UTF-16 code units** (`EXPR_TEXT_TOO_LONG`). Length is
+  measured in UTF-16 code units (equivalent to JavaScript `String.prototype.length`); Go and other
+  implementations MUST count UTF-16 code units (not UTF-8 bytes and not Unicode scalar values).
+  Canonical AST depth derived from text must not exceed **64** (`EXPR_TEXT_TOO_LONG`; depth is
+  measured as in `expressions-v1.md`); evaluation depth/steps limits remain `EXPR_DEPTH_EXCEEDED` /
+  `EXPR_STEP_BUDGET_EXCEEDED`. The reference parser also caps nested expression constructs at
+  **256** (`EXPR_TEXT_TOO_LONG`): up to 256 nested constructs beyond the top-level expression are
+  accepted and the 257th is rejected. This defensive parser-nesting cap is independent of the
+  canonical AST depth limit, so it can reject an expression whose canonical AST depth is within 64
+  (for example deeply parenthesized input with 257 nested parentheses has canonical AST depth 1).
 - Whitespace (space, tab, CR, LF) separates tokens and is ignored elsewhere.
 - **Comments are not part of the grammar** (no `//`, `/* */`, `#`). A comment marker is
   `EXPR_TEXT_SYNTAX`.
@@ -46,7 +50,8 @@ A plain JSON string in a value-or-expression position is a **literal string**, n
   There is no `undefined`, `typeof`, `new`, `this`, `function`, `let`, `var`, `const`, `if`, `else`,
   `for`, `while`, `return`, `export`, `import`, `eval`.
 - Numbers: JSON-style decimal literals `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`.
-  Hex/octal/binary literals, `NaN`, `Infinity`, and numeric separators are rejected.
+  Hex/octal/binary literals, `NaN`, `Infinity`, and numeric separators are rejected. A literal
+  `-0` (including `-0.0`, `-0e3`) normalizes to the canonical literal value `0`.
 - Strings: double-quoted (`"..."`) or single-quoted (`'...'`) literals. Escapes: `\"`, `\'`,
   `\\`, `\/`, `\b`, `\f`, `\n`, `\r`, `\t`, `\uXXXX` (4 hex digits). Any other escape, an unescaped
   control character, or an unterminated string is `EXPR_TEXT_SYNTAX`.
@@ -69,16 +74,29 @@ equality     = comparison ( ( "==" | "!=" ) comparison )* ;
 comparison   = additive ( ( ">" | ">=" | "<" | "<=" ) additive )* ;
 additive     = multiplicative ( ( "+" | "-" ) multiplicative )* ;
 multiplicative = unary ( ( "*" | "/" | "%" ) unary )* ;
-unary        = ( "!" | "-" ) unary | postfix ;
-postfix      = primary ( "?. " ident | "." ident | "[" expression "]" | "(" args ")" )* ;
+unary        = ( "!" | "-" ) unary | primary ;
 primary      = number | string | "true" | "false" | "null"
-             | ident
-             | "$" ident
+             | call
+             | path
              | "(" expression ")" ;
+call         = ident ( "." ident )* "(" args ")" ;
+path         = ( ident | "$" ident ) path-accessor* ;
+path-accessor = "?." ident | "." ident | "[" bracket-key "]" ;
+bracket-key  = digits | "$index" | "$self" | "$parent" | "$root" | string ;
 args         = [ expression ( "," expression )* ] ;
 ```
 
 (Spaces in `"?. "` above are illustrative; the token is `?.`.)
+
+Call recognition: an `ident` (or dotted `ident.ident` chain) immediately followed by `(` is a
+`call` primary (for example `array.map(...)`, `i18n.t(...)`, or `values.x.fn(1)` as an unknown
+call node); otherwise the leading `ident` begins a `path`. There is no postfix call syntax: calls
+are only `call` primaries, never `expr(...)`, and method calls on path values are rejected
+(`EXPR_TEXT_SYNTAX`). `path-accessor` brackets follow the canonical path grammar of
+`expressions-v1.md` §3: `digits` is a non-negative integer index (`[digits]`), the four index
+sigils are `$index`/`$self`/`$parent`/`$root`, and a quoted key is accepted only when it
+normalizes to a canonical property segment `.name` (matching `[A-Za-z_$][A-Za-z0-9_$]*` and not a
+forbidden segment); see §4.
 
 ### 3.1 Precedence and associativity (lowest to highest)
 
@@ -94,8 +112,8 @@ args         = [ expression ( "," expression )* ] ;
 | 8 | `+`, `-` | left |
 | 9 | `*`, `/`, `%` | left |
 | 10 | unary `!`, `-` | prefix |
-| 11 | postfix `.`, `?.`, `[...]`, `(...)` | left |
-| 12 | primary literals, identifiers, `$sigil`, parentheses | — |
+| 11 | path accessors: `.`, `?.`, `[...]` (on path bases only; no postfix calls) | left |
+| 12 | primary literals, identifiers, dotted calls `name(.name)*(...)`, `$sigil`, parentheses | — |
 
 Parentheses override precedence. `%` maps to the `mod` operator (with `math.mod` semantics; divisor
 zero is `EXPR_OP_DIV_ZERO`). Unary `-` maps to `op neg` on a numeric expression; `-5` as a literal
@@ -115,8 +133,17 @@ is `{ "kind": "literal", "value": -5 }`. There is no `+` unary.
 
 Path references use the same root-qualified grammar as canonical AST paths
 (`expressions-v1.md` §3): root `values | meta | data | services | permissions | args`, then
-segments `.name`, `["key"]`, or `[expression]`.
+segments `.name`, a numeric index `[digits]`, or a bracket index sigil
+(`[$index]`, `[$self]`, `[$parent]`, `[$root]`).
 
+- Quoted bracket keys (`values["first_name"]`) are accepted only when the decoded key normalizes
+  to a canonical property segment (matches `[A-Za-z_$][A-Za-z0-9_$]*` and is not a forbidden
+  segment) and canonicalize to `.name`; any other quoted key (for example `values["display-name"]`)
+  is `EXPR_PATH_MALFORMED`.
+- Arbitrary expressions in brackets (`[expression]`, for example `values[values.k]`) and
+  fractional or negative indexes (`values[1.5]`, `values[-1]`) are **not supported** in expression
+  text and are `EXPR_PATH_MALFORMED`, because a canonical `path` node is a string that cannot
+  represent arbitrary/dynamic keys. Use `object.get` for JSONPath-lite dynamic/arbitrary key lookup.
 - A bare identifier that is not `true`/`false`/`null`, not a builtin call, and not a computed name
   is rejected: there is no implicit/bare-name root (`EXPR_PATH_MALFORMED`).
 - Sigils `$self`, `$parent`, `$root`, `$index` are written literally with `$` and may appear in
@@ -133,7 +160,8 @@ segments `.name`, `["key"]`, or `[expression]`.
 `add`/`sub`/`mul`/`div`/`mod` (`%`), unary minus to `neg`, comparisons to `gt`/`gte`/`lt`/`lte`.
 `isEmpty`, `isNotEmpty`, `sum`, `count`, `min`, `max`, `avg`, `concat`, `contains`,
 `startsWith`, `endsWith`, `coalesce` are **operators** that also accept call form
-(`isEmpty(x)`, `sum(xs)`, `not(x)`). All 25 operators are available; call form maps to
+(`isEmpty(x)`, `sum(xs)`, `not(x)`). All 27 operators (including canonical `mod` and `neg`) are
+available; call form (`mod(x, y)`, `neg(x)`, etc.) maps to
 `{ "kind": "op", "op": "<name>", "args": [...] }` and rejects wrong arity with `EXPR_OP_ARITY`
 (call-form arity errors are reported as `EXPR_OP_ARITY` at canonicalization; builtin namespace
 functions use `EXPR_CALL_ARG_TYPE` for argument count/type errors).
@@ -188,7 +216,7 @@ Calls are `name(args...)` or `namespace.name(args...)`:
 | `!x` | `{ "kind": "op", "op": "not", "args": [<x>] }` | |
 | `a && b` (chain) | `{ "kind": "op", "op": "and", "args": [...] }` | short-circuit, min 2 args |
 | `a \|\| b` (chain) | `{ "kind": "op", "op": "or", "args": [...] }` | short-circuit, min 2 args |
-| `isEmpty(x)`, `not(x)`, `sum(xs)`, … | `{ "kind": "op", "op": "<op>", "args": [...] }` | operator call form |
+| `isEmpty(x)`, `not(x)`, `sum(xs)`, `mod(x, y)`, `neg(x)` (any of the 27 operators) | `{ "kind": "op", "op": "<op>", "args": [...] }` | operator call form; wrong arity is `EXPR_OP_ARITY` |
 | `-x` | `{ "kind": "op", "op": "neg", "args": [<x>] }` | literal negative numbers stay literal |
 | `x % y` | `{ "kind": "op", "op": "mod", "args": [<x>, <y>] }` | |
 
@@ -231,11 +259,25 @@ to the existing convention using `args.fn` as the lambda value, the bound variab
   diagnostic message). Captured lambda parameters are lexical: the inner body may reference
   `$parent` (the outer lambda's `$self`) and any scope roots, but not the outer lambda's other
   bound names; an unresolved bare identifier remains `EXPR_PATH_MALFORMED`.
-- Lambda parameters must be unique identifiers and must not be reserved `args` names
-  (`event`, `value`, `result`, `route`, `fn`, `acc`, `other`); a violation is `EXPR_TEXT_SYNTAX`.
+- Lambda parameters must be unique identifiers and must not be the A4 reserved `args` names
+  (`event`, `value`, `result`, `route`); a violation is `EXPR_TEXT_SYNTAX`. `fn`, `acc`, and
+  `other` are allowed parameter names because parameters are rewritten positionally to canonical
+  slots (`array.sort(..., (other, b) => other - b)` maps the first parameter to `$self` and the
+  second to `args.other`; `array.reduce(..., (acc, x) => acc + x, 0)` maps `acc` to `args.acc`).
   Lambda arity is validated eagerly against the higher-order builtin at canonicalization
   (`EXPR_CALL_ARG_TYPE` for arity/type mismatch); evaluation shares the outer AST depth (64) and step
   budgets (10,000).
+- Lambda-position evaluation is deterministic (see `expressions-v1.md` §6): at the 2nd argument of
+  a higher-order builtin, an argument that is exactly a canonical `path` node with path `args.fn`,
+  `args.outer`, or `args.inner` is a legacy lambda reference resolved from `args` at the call
+  boundary (missing → `EXPR_PATH_MISSING`; non-AST → `EXPR_CALL_ARG_TYPE`; AST → used). All other
+  lambda-position arguments are inline lambda body ASTs passed as-is without call-boundary
+  evaluation, including bodies such as `x => args.k`, `x => args.rec`, `x => args.nope`, or
+  `x => args.index`; the body paths are evaluated per element inside the lambda frame (`x =>
+  args.nope` returns `[]` over an empty array and raises `EXPR_PATH_MISSING` over a non-empty
+  array). Limitation: an inline body that is exactly `args.fn`/`args.outer`/`args.inner` is
+  indistinguishable from a legacy reference and is treated as one (fail-loud `EXPR_CALL_ARG_TYPE`
+  when its value is not an AST).
 - A lambda expression is canonicalized to a canonical AST value following the existing lambda
   representation in `expressions-v1.md` (`args.fn` scope value or inline lambda-position AST,
   `$self`/`$parent`); no new node kind and no new operator.
@@ -267,7 +309,7 @@ frozen 214 conformance cases).
 | Code | Trigger |
 |---|---|
 | `EXPR_TEXT_SYNTAX` | any grammar/lexing violation: unknown token, comment, array/object literal, forbidden keyword/construct, bad escape, unbalanced parentheses, invalid lambda params, lambda in non-argument position, missing `:` in ternary, trailing tokens |
-| `EXPR_TEXT_TOO_LONG` | text > 4096 characters, or canonicalized AST depth > 64 |
+| `EXPR_TEXT_TOO_LONG` | text length > 4096 UTF-16 code units, parser nesting > 256 nested expression constructs, or canonicalized AST depth > 64 |
 | `EXPR_TEXT_LAMBDA_DEPTH` | nested lambda nesting depth > 2 levels |
 | `EXPR_PATH_MALFORMED` | malformed path root/segment/bracket inside text |
 | `EXPR_OP_ARITY` | operator call form with wrong arity |
@@ -292,8 +334,9 @@ text in RenderPlan/runtime.
 Suite `text-expressions` fixtures use `{ "id", "text", "expect" }` cases where `expect` is
 `{ "kind": "canonical", "ast": <canonical AST> }` or `{ "kind": "error", "code": "EXPR_TEXT_*" }`.
 The reference runner executes this suite (canonical AST deep equality or exact error code contrast):
-5 fixtures / 75 cases in `conformance/text-expressions/` (`sample.json` 3, `grammar.json` 22,
-`sugar.json` 10, `lambdas.json` 10, `errors.json` 30; mirrored by
-`examples/positive/conformance/text-expression-fixture.json`), covering nested lambdas, sugar,
-grammar/paths/call forms, errors and resource limits. No fixture in `conformance/expressions/*.json`
-is changed (13 files / 214 cases remain byte-identical).
+7 fixtures / 133 cases in `conformance/text-expressions/` (`sample.json` 3, `grammar.json` 30,
+`sugar.json` 11, `lambdas.json` 15, `errors.json` 39, `operators.json` 27, `limits.json` 8; mirrored
+by `examples/positive/conformance/text-expression-fixture.json`), covering all 27 operator call forms,
+nested lambdas, sugar, grammar/paths/call forms, A4 reserved lambda params, errors and resource
+limits (4096 UTF-16 code units, AST depth 64, parser nesting 256, `-0`). No fixture in
+`conformance/expressions/*.json` is changed (13 files / 214 cases remain byte-identical).

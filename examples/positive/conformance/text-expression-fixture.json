@@ -513,6 +513,148 @@
       }
     },
     {
+      "id": "text-grammar-precedence-assoc-01",
+      "description": "subtraction is left associative",
+      "text": "values.a - values.b - values.c",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "sub",
+          "args": [
+            {
+              "kind": "op",
+              "op": "sub",
+              "args": [
+                {
+                  "kind": "path",
+                  "path": "values.a"
+                },
+                {
+                  "kind": "path",
+                  "path": "values.b"
+                }
+              ]
+            },
+            {
+              "kind": "path",
+              "path": "values.c"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-grammar-string-escape-02",
+      "description": "unicode escape and tab escape canonicalize",
+      "text": "\"\\u0041\\t\"",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "literal",
+          "value": "A\t"
+        }
+      }
+    },
+    {
+      "id": "text-grammar-number-decimal-01",
+      "description": "decimal number literal canonicalizes",
+      "text": "1.5",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "literal",
+          "value": 1.5
+        }
+      }
+    },
+    {
+      "id": "text-grammar-path-sigil-parent-01",
+      "description": "$parent sigil path canonicalizes",
+      "text": "$parent.name",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "path",
+          "path": "$parent.name"
+        }
+      }
+    },
+    {
+      "id": "text-grammar-path-bracket-index-self-01",
+      "description": "$self bracket index canonicalizes",
+      "text": "data.items[$self]",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "path",
+          "path": "data.items[$self]"
+        }
+      }
+    },
+    {
+      "id": "text-grammar-unknown-call-01",
+      "description": "unknown call stays a canonical call node",
+      "text": "unknownFn(data.x)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "unknownFn",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.x"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-grammar-builtin-call-05",
+      "description": "i18n.t with default params call shape",
+      "text": "i18n.t(\"common.ok\")",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "i18n.t",
+          "args": [
+            {
+              "kind": "literal",
+              "value": "common.ok"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-grammar-builtin-call-06",
+      "description": "object.get with default call shape",
+      "text": "object.get(data.record, \"a.b[0]\", values.fallback)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "object.get",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.record"
+            },
+            {
+              "kind": "literal",
+              "value": "a.b[0]"
+            },
+            {
+              "kind": "path",
+              "path": "values.fallback"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "text-sugar-null-ne-01",
       "description": "x != null canonicalizes to not(types.isNull(x))",
       "text": "values.x != null",
@@ -768,6 +910,30 @@
       }
     },
     {
+      "id": "text-sugar-null-ne-left-01",
+      "description": "null != x sugar canonicalizes to negated types.isNull",
+      "text": "null != values.x",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "not",
+          "args": [
+            {
+              "kind": "call",
+              "fn": "types.isNull",
+              "args": [
+                {
+                  "kind": "path",
+                  "path": "values.x"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "text-lambda-map-01",
       "description": "map lambda parameter becomes $self",
       "text": "array.map(data.nums, x => x * 2)",
@@ -897,8 +1063,8 @@
     },
     {
       "id": "text-lambda-reduce-01",
-      "description": "reduce lambda params map to args.acc then $self",
-      "text": "array.reduce(data.nums, (a, x) => a + x, 10)",
+      "description": "reduce lambda with (acc, x) parameters maps acc to args.acc and x to $self",
+      "text": "array.reduce(data.nums, (acc, x) => acc + x, 10)",
       "expect": {
         "kind": "canonical",
         "ast": {
@@ -933,8 +1099,8 @@
     },
     {
       "id": "text-lambda-sort-01",
-      "description": "sort lambda comparator params map to $self and args.other",
-      "text": "array.sort(data.items, (a, b) => a - b)",
+      "description": "sort lambda with (other, b) parameters maps other to $self and b to args.other",
+      "text": "array.sort(data.items, (other, b) => other - b)",
       "expect": {
         "kind": "canonical",
         "ast": {
@@ -1096,6 +1262,154 @@
             {
               "kind": "path",
               "path": "args.fn"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-map-param-fn-01",
+      "description": "lambda parameter named fn is allowed and maps to $self",
+      "text": "array.map(data.xs, fn => fn)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.xs"
+            },
+            {
+              "kind": "path",
+              "path": "$self"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-map-param-acc-01",
+      "description": "lambda parameter named acc is allowed",
+      "text": "array.reduce(data.nums, (acc, x) => acc + x, 0)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.reduce",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.nums"
+            },
+            {
+              "kind": "op",
+              "op": "add",
+              "args": [
+                {
+                  "kind": "path",
+                  "path": "args.acc"
+                },
+                {
+                  "kind": "path",
+                  "path": "$self"
+                }
+              ]
+            },
+            {
+              "kind": "literal",
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-nested-reduce-01",
+      "description": "nested lambda inside reduce captures $parent",
+      "text": "array.reduce(data.groups, (acc, g) => array.map(g.vals, v => v + g.n), 0)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.reduce",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.groups"
+            },
+            {
+              "kind": "call",
+              "fn": "array.map",
+              "args": [
+                {
+                  "kind": "path",
+                  "path": "$self.vals"
+                },
+                {
+                  "kind": "op",
+                  "op": "add",
+                  "args": [
+                    {
+                      "kind": "path",
+                      "path": "$self"
+                    },
+                    {
+                      "kind": "path",
+                      "path": "$parent.n"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "literal",
+              "value": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-inline-args-k-01",
+      "description": "inline lambda body args.k canonicalizes to path args.k",
+      "text": "array.map(data.nums, x => args.k)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.nums"
+            },
+            {
+              "kind": "path",
+              "path": "args.k"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-lambda-inline-args-nope-01",
+      "description": "inline lambda body args.nope canonicalizes to path args.nope",
+      "text": "array.map(data.nums, x => args.nope)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "array.map",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.nums"
+            },
+            {
+              "kind": "path",
+              "path": "args.nope"
             }
           ]
         }
@@ -1369,6 +1683,1452 @@
       "expect": {
         "kind": "error",
         "code": "EXPR_TEXT_TOO_LONG"
+      }
+    },
+    {
+      "id": "text-error-syntax-18",
+      "description": "lambda parameter value is reserved",
+      "text": "array.map(data.xs, (value) => value)",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_TEXT_SYNTAX"
+      }
+    },
+    {
+      "id": "text-error-syntax-19",
+      "description": "lambda parameter result is reserved",
+      "text": "array.map(data.xs, (result) => result)",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_TEXT_SYNTAX"
+      }
+    },
+    {
+      "id": "text-error-syntax-20",
+      "description": "lambda parameter route is reserved",
+      "text": "array.map(data.xs, (route) => route)",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_TEXT_SYNTAX"
+      }
+    },
+    {
+      "id": "text-error-path-07",
+      "description": "arbitrary expression in path brackets is rejected",
+      "text": "values[values.k]",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED"
+      }
+    },
+    {
+      "id": "text-error-path-08",
+      "description": "quoted key that is not a canonical property is rejected",
+      "text": "values[\"display-name\"]",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED"
+      }
+    },
+    {
+      "id": "text-error-path-09",
+      "description": "negative index is rejected in text path brackets",
+      "text": "values[-1]",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED"
+      }
+    },
+    {
+      "id": "text-error-path-10",
+      "description": "index beyond safe integer is rejected",
+      "text": "values[9999999999999999999999]",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_PATH_MALFORMED"
+      }
+    },
+    {
+      "id": "text-error-op-arity-03",
+      "description": "mod call form requires two arguments",
+      "text": "mod(1)",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_ARITY"
+      }
+    },
+    {
+      "id": "text-error-op-arity-04",
+      "description": "neg call form requires one argument",
+      "text": "neg(1, 2)",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_ARITY"
+      }
+    },
+    {
+      "id": "text-operator-call-eq-01",
+      "description": "operator call form eq maps to canonical op eq",
+      "text": "eq(values.a, values.b)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "eq",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-ne-01",
+      "description": "operator call form ne maps to canonical op ne",
+      "text": "ne(values.a, values.b)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "ne",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-gt-01",
+      "description": "operator call form gt maps to canonical op gt",
+      "text": "gt(values.a, values.b)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "gt",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-gte-01",
+      "description": "operator call form gte maps to canonical op gte",
+      "text": "gte(values.a, values.b)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "gte",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-lt-01",
+      "description": "operator call form lt maps to canonical op lt",
+      "text": "lt(values.a, values.b)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "lt",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-lte-01",
+      "description": "operator call form lte maps to canonical op lte",
+      "text": "lte(values.a, values.b)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "lte",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-and-01",
+      "description": "operator call form and maps to canonical op and",
+      "text": "and(values.a, values.b, values.c)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "and",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            },
+            {
+              "kind": "path",
+              "path": "values.c"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-or-01",
+      "description": "operator call form or maps to canonical op or",
+      "text": "or(values.a, values.b, values.c)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "or",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            },
+            {
+              "kind": "path",
+              "path": "values.c"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-not-01",
+      "description": "operator call form not maps to canonical op not",
+      "text": "not(values.flag)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "not",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.flag"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-add-01",
+      "description": "operator call form add maps to canonical op add",
+      "text": "add(1, 2)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "add",
+          "args": [
+            {
+              "kind": "literal",
+              "value": 1
+            },
+            {
+              "kind": "literal",
+              "value": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-sub-01",
+      "description": "operator call form sub maps to canonical op sub",
+      "text": "sub(5, 2)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "sub",
+          "args": [
+            {
+              "kind": "literal",
+              "value": 5
+            },
+            {
+              "kind": "literal",
+              "value": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-mul-01",
+      "description": "operator call form mul maps to canonical op mul",
+      "text": "mul(3, 4)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "mul",
+          "args": [
+            {
+              "kind": "literal",
+              "value": 3
+            },
+            {
+              "kind": "literal",
+              "value": 4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-div-01",
+      "description": "operator call form div maps to canonical op div",
+      "text": "div(8, 2)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "div",
+          "args": [
+            {
+              "kind": "literal",
+              "value": 8
+            },
+            {
+              "kind": "literal",
+              "value": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-mod-01",
+      "description": "operator call form mod maps to canonical op mod",
+      "text": "mod(5, 2)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "mod",
+          "args": [
+            {
+              "kind": "literal",
+              "value": 5
+            },
+            {
+              "kind": "literal",
+              "value": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-neg-01",
+      "description": "operator call form neg maps to canonical op neg",
+      "text": "neg(values.a)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "neg",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-sum-01",
+      "description": "operator call form sum maps to canonical op sum",
+      "text": "sum(data.a, data.b)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "sum",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.a"
+            },
+            {
+              "kind": "path",
+              "path": "data.b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-count-01",
+      "description": "operator call form count maps to canonical op count",
+      "text": "count(data.items)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "count",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.items"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-min-01",
+      "description": "operator call form min maps to canonical op min",
+      "text": "min(data.items)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "min",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.items"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-max-01",
+      "description": "operator call form max maps to canonical op max",
+      "text": "max(data.items)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "max",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.items"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-avg-01",
+      "description": "operator call form avg maps to canonical op avg",
+      "text": "avg(data.items)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "avg",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.items"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-concat-01",
+      "description": "operator call form concat maps to canonical op concat",
+      "text": "concat(\"a\", \"b\")",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "concat",
+          "args": [
+            {
+              "kind": "literal",
+              "value": "a"
+            },
+            {
+              "kind": "literal",
+              "value": "b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-contains-01",
+      "description": "operator call form contains maps to canonical op contains",
+      "text": "contains(values.text, \"x\")",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "contains",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.text"
+            },
+            {
+              "kind": "literal",
+              "value": "x"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-startsWith-01",
+      "description": "operator call form startsWith maps to canonical op startsWith",
+      "text": "startsWith(values.text, \"pre\")",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "startsWith",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.text"
+            },
+            {
+              "kind": "literal",
+              "value": "pre"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-endsWith-01",
+      "description": "operator call form endsWith maps to canonical op endsWith",
+      "text": "endsWith(values.text, \"suf\")",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "endsWith",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.text"
+            },
+            {
+              "kind": "literal",
+              "value": "suf"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-isEmpty-01",
+      "description": "operator call form isEmpty maps to canonical op isEmpty",
+      "text": "isEmpty(data.items)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "isEmpty",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.items"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-isNotEmpty-01",
+      "description": "operator call form isNotEmpty maps to canonical op isNotEmpty",
+      "text": "isNotEmpty(data.items)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "isNotEmpty",
+          "args": [
+            {
+              "kind": "path",
+              "path": "data.items"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-operator-call-coalesce-01",
+      "description": "operator call form coalesce maps to canonical op coalesce",
+      "text": "coalesce(values.a, values.b, values.c)",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "coalesce",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.a"
+            },
+            {
+              "kind": "path",
+              "path": "values.b"
+            },
+            {
+              "kind": "path",
+              "path": "values.c"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-limits-length-4096-padded-01",
+      "description": "expression text of exactly 4096 UTF-16 code units is accepted",
+      "text": "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        values.x",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "path",
+          "path": "values.x"
+        }
+      }
+    },
+    {
+      "id": "text-limits-length-4096-utf16-01",
+      "description": "4096 UTF-16 code units (2049 Unicode code points) is accepted",
+      "text": "\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "literal",
+          "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+        }
+      }
+    },
+    {
+      "id": "text-limits-length-4097-utf16-01",
+      "description": "4097 UTF-16 code units (2050 Unicode code points) exceeds the text limit",
+      "text": "\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\"",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_TEXT_TOO_LONG"
+      }
+    },
+    {
+      "id": "text-limits-ast-depth-64-01",
+      "description": "canonical AST depth 64 (64 nested ternaries) is accepted",
+      "text": "true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : 0",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "if",
+          "test": {
+            "kind": "literal",
+            "value": true
+          },
+          "then": {
+            "kind": "literal",
+            "value": 1
+          },
+          "else": {
+            "kind": "if",
+            "test": {
+              "kind": "literal",
+              "value": true
+            },
+            "then": {
+              "kind": "literal",
+              "value": 1
+            },
+            "else": {
+              "kind": "if",
+              "test": {
+                "kind": "literal",
+                "value": true
+              },
+              "then": {
+                "kind": "literal",
+                "value": 1
+              },
+              "else": {
+                "kind": "if",
+                "test": {
+                  "kind": "literal",
+                  "value": true
+                },
+                "then": {
+                  "kind": "literal",
+                  "value": 1
+                },
+                "else": {
+                  "kind": "if",
+                  "test": {
+                    "kind": "literal",
+                    "value": true
+                  },
+                  "then": {
+                    "kind": "literal",
+                    "value": 1
+                  },
+                  "else": {
+                    "kind": "if",
+                    "test": {
+                      "kind": "literal",
+                      "value": true
+                    },
+                    "then": {
+                      "kind": "literal",
+                      "value": 1
+                    },
+                    "else": {
+                      "kind": "if",
+                      "test": {
+                        "kind": "literal",
+                        "value": true
+                      },
+                      "then": {
+                        "kind": "literal",
+                        "value": 1
+                      },
+                      "else": {
+                        "kind": "if",
+                        "test": {
+                          "kind": "literal",
+                          "value": true
+                        },
+                        "then": {
+                          "kind": "literal",
+                          "value": 1
+                        },
+                        "else": {
+                          "kind": "if",
+                          "test": {
+                            "kind": "literal",
+                            "value": true
+                          },
+                          "then": {
+                            "kind": "literal",
+                            "value": 1
+                          },
+                          "else": {
+                            "kind": "if",
+                            "test": {
+                              "kind": "literal",
+                              "value": true
+                            },
+                            "then": {
+                              "kind": "literal",
+                              "value": 1
+                            },
+                            "else": {
+                              "kind": "if",
+                              "test": {
+                                "kind": "literal",
+                                "value": true
+                              },
+                              "then": {
+                                "kind": "literal",
+                                "value": 1
+                              },
+                              "else": {
+                                "kind": "if",
+                                "test": {
+                                  "kind": "literal",
+                                  "value": true
+                                },
+                                "then": {
+                                  "kind": "literal",
+                                  "value": 1
+                                },
+                                "else": {
+                                  "kind": "if",
+                                  "test": {
+                                    "kind": "literal",
+                                    "value": true
+                                  },
+                                  "then": {
+                                    "kind": "literal",
+                                    "value": 1
+                                  },
+                                  "else": {
+                                    "kind": "if",
+                                    "test": {
+                                      "kind": "literal",
+                                      "value": true
+                                    },
+                                    "then": {
+                                      "kind": "literal",
+                                      "value": 1
+                                    },
+                                    "else": {
+                                      "kind": "if",
+                                      "test": {
+                                        "kind": "literal",
+                                        "value": true
+                                      },
+                                      "then": {
+                                        "kind": "literal",
+                                        "value": 1
+                                      },
+                                      "else": {
+                                        "kind": "if",
+                                        "test": {
+                                          "kind": "literal",
+                                          "value": true
+                                        },
+                                        "then": {
+                                          "kind": "literal",
+                                          "value": 1
+                                        },
+                                        "else": {
+                                          "kind": "if",
+                                          "test": {
+                                            "kind": "literal",
+                                            "value": true
+                                          },
+                                          "then": {
+                                            "kind": "literal",
+                                            "value": 1
+                                          },
+                                          "else": {
+                                            "kind": "if",
+                                            "test": {
+                                              "kind": "literal",
+                                              "value": true
+                                            },
+                                            "then": {
+                                              "kind": "literal",
+                                              "value": 1
+                                            },
+                                            "else": {
+                                              "kind": "if",
+                                              "test": {
+                                                "kind": "literal",
+                                                "value": true
+                                              },
+                                              "then": {
+                                                "kind": "literal",
+                                                "value": 1
+                                              },
+                                              "else": {
+                                                "kind": "if",
+                                                "test": {
+                                                  "kind": "literal",
+                                                  "value": true
+                                                },
+                                                "then": {
+                                                  "kind": "literal",
+                                                  "value": 1
+                                                },
+                                                "else": {
+                                                  "kind": "if",
+                                                  "test": {
+                                                    "kind": "literal",
+                                                    "value": true
+                                                  },
+                                                  "then": {
+                                                    "kind": "literal",
+                                                    "value": 1
+                                                  },
+                                                  "else": {
+                                                    "kind": "if",
+                                                    "test": {
+                                                      "kind": "literal",
+                                                      "value": true
+                                                    },
+                                                    "then": {
+                                                      "kind": "literal",
+                                                      "value": 1
+                                                    },
+                                                    "else": {
+                                                      "kind": "if",
+                                                      "test": {
+                                                        "kind": "literal",
+                                                        "value": true
+                                                      },
+                                                      "then": {
+                                                        "kind": "literal",
+                                                        "value": 1
+                                                      },
+                                                      "else": {
+                                                        "kind": "if",
+                                                        "test": {
+                                                          "kind": "literal",
+                                                          "value": true
+                                                        },
+                                                        "then": {
+                                                          "kind": "literal",
+                                                          "value": 1
+                                                        },
+                                                        "else": {
+                                                          "kind": "if",
+                                                          "test": {
+                                                            "kind": "literal",
+                                                            "value": true
+                                                          },
+                                                          "then": {
+                                                            "kind": "literal",
+                                                            "value": 1
+                                                          },
+                                                          "else": {
+                                                            "kind": "if",
+                                                            "test": {
+                                                              "kind": "literal",
+                                                              "value": true
+                                                            },
+                                                            "then": {
+                                                              "kind": "literal",
+                                                              "value": 1
+                                                            },
+                                                            "else": {
+                                                              "kind": "if",
+                                                              "test": {
+                                                                "kind": "literal",
+                                                                "value": true
+                                                              },
+                                                              "then": {
+                                                                "kind": "literal",
+                                                                "value": 1
+                                                              },
+                                                              "else": {
+                                                                "kind": "if",
+                                                                "test": {
+                                                                  "kind": "literal",
+                                                                  "value": true
+                                                                },
+                                                                "then": {
+                                                                  "kind": "literal",
+                                                                  "value": 1
+                                                                },
+                                                                "else": {
+                                                                  "kind": "if",
+                                                                  "test": {
+                                                                    "kind": "literal",
+                                                                    "value": true
+                                                                  },
+                                                                  "then": {
+                                                                    "kind": "literal",
+                                                                    "value": 1
+                                                                  },
+                                                                  "else": {
+                                                                    "kind": "if",
+                                                                    "test": {
+                                                                      "kind": "literal",
+                                                                      "value": true
+                                                                    },
+                                                                    "then": {
+                                                                      "kind": "literal",
+                                                                      "value": 1
+                                                                    },
+                                                                    "else": {
+                                                                      "kind": "if",
+                                                                      "test": {
+                                                                        "kind": "literal",
+                                                                        "value": true
+                                                                      },
+                                                                      "then": {
+                                                                        "kind": "literal",
+                                                                        "value": 1
+                                                                      },
+                                                                      "else": {
+                                                                        "kind": "if",
+                                                                        "test": {
+                                                                          "kind": "literal",
+                                                                          "value": true
+                                                                        },
+                                                                        "then": {
+                                                                          "kind": "literal",
+                                                                          "value": 1
+                                                                        },
+                                                                        "else": {
+                                                                          "kind": "if",
+                                                                          "test": {
+                                                                            "kind": "literal",
+                                                                            "value": true
+                                                                          },
+                                                                          "then": {
+                                                                            "kind": "literal",
+                                                                            "value": 1
+                                                                          },
+                                                                          "else": {
+                                                                            "kind": "if",
+                                                                            "test": {
+                                                                              "kind": "literal",
+                                                                              "value": true
+                                                                            },
+                                                                            "then": {
+                                                                              "kind": "literal",
+                                                                              "value": 1
+                                                                            },
+                                                                            "else": {
+                                                                              "kind": "if",
+                                                                              "test": {
+                                                                                "kind": "literal",
+                                                                                "value": true
+                                                                              },
+                                                                              "then": {
+                                                                                "kind": "literal",
+                                                                                "value": 1
+                                                                              },
+                                                                              "else": {
+                                                                                "kind": "if",
+                                                                                "test": {
+                                                                                  "kind": "literal",
+                                                                                  "value": true
+                                                                                },
+                                                                                "then": {
+                                                                                  "kind": "literal",
+                                                                                  "value": 1
+                                                                                },
+                                                                                "else": {
+                                                                                  "kind": "if",
+                                                                                  "test": {
+                                                                                    "kind": "literal",
+                                                                                    "value": true
+                                                                                  },
+                                                                                  "then": {
+                                                                                    "kind": "literal",
+                                                                                    "value": 1
+                                                                                  },
+                                                                                  "else": {
+                                                                                    "kind": "if",
+                                                                                    "test": {
+                                                                                      "kind": "literal",
+                                                                                      "value": true
+                                                                                    },
+                                                                                    "then": {
+                                                                                      "kind": "literal",
+                                                                                      "value": 1
+                                                                                    },
+                                                                                    "else": {
+                                                                                      "kind": "if",
+                                                                                      "test": {
+                                                                                        "kind": "literal",
+                                                                                        "value": true
+                                                                                      },
+                                                                                      "then": {
+                                                                                        "kind": "literal",
+                                                                                        "value": 1
+                                                                                      },
+                                                                                      "else": {
+                                                                                        "kind": "if",
+                                                                                        "test": {
+                                                                                          "kind": "literal",
+                                                                                          "value": true
+                                                                                        },
+                                                                                        "then": {
+                                                                                          "kind": "literal",
+                                                                                          "value": 1
+                                                                                        },
+                                                                                        "else": {
+                                                                                          "kind": "if",
+                                                                                          "test": {
+                                                                                            "kind": "literal",
+                                                                                            "value": true
+                                                                                          },
+                                                                                          "then": {
+                                                                                            "kind": "literal",
+                                                                                            "value": 1
+                                                                                          },
+                                                                                          "else": {
+                                                                                            "kind": "if",
+                                                                                            "test": {
+                                                                                              "kind": "literal",
+                                                                                              "value": true
+                                                                                            },
+                                                                                            "then": {
+                                                                                              "kind": "literal",
+                                                                                              "value": 1
+                                                                                            },
+                                                                                            "else": {
+                                                                                              "kind": "if",
+                                                                                              "test": {
+                                                                                                "kind": "literal",
+                                                                                                "value": true
+                                                                                              },
+                                                                                              "then": {
+                                                                                                "kind": "literal",
+                                                                                                "value": 1
+                                                                                              },
+                                                                                              "else": {
+                                                                                                "kind": "if",
+                                                                                                "test": {
+                                                                                                  "kind": "literal",
+                                                                                                  "value": true
+                                                                                                },
+                                                                                                "then": {
+                                                                                                  "kind": "literal",
+                                                                                                  "value": 1
+                                                                                                },
+                                                                                                "else": {
+                                                                                                  "kind": "if",
+                                                                                                  "test": {
+                                                                                                    "kind": "literal",
+                                                                                                    "value": true
+                                                                                                  },
+                                                                                                  "then": {
+                                                                                                    "kind": "literal",
+                                                                                                    "value": 1
+                                                                                                  },
+                                                                                                  "else": {
+                                                                                                    "kind": "if",
+                                                                                                    "test": {
+                                                                                                      "kind": "literal",
+                                                                                                      "value": true
+                                                                                                    },
+                                                                                                    "then": {
+                                                                                                      "kind": "literal",
+                                                                                                      "value": 1
+                                                                                                    },
+                                                                                                    "else": {
+                                                                                                      "kind": "if",
+                                                                                                      "test": {
+                                                                                                        "kind": "literal",
+                                                                                                        "value": true
+                                                                                                      },
+                                                                                                      "then": {
+                                                                                                        "kind": "literal",
+                                                                                                        "value": 1
+                                                                                                      },
+                                                                                                      "else": {
+                                                                                                        "kind": "if",
+                                                                                                        "test": {
+                                                                                                          "kind": "literal",
+                                                                                                          "value": true
+                                                                                                        },
+                                                                                                        "then": {
+                                                                                                          "kind": "literal",
+                                                                                                          "value": 1
+                                                                                                        },
+                                                                                                        "else": {
+                                                                                                          "kind": "if",
+                                                                                                          "test": {
+                                                                                                            "kind": "literal",
+                                                                                                            "value": true
+                                                                                                          },
+                                                                                                          "then": {
+                                                                                                            "kind": "literal",
+                                                                                                            "value": 1
+                                                                                                          },
+                                                                                                          "else": {
+                                                                                                            "kind": "if",
+                                                                                                            "test": {
+                                                                                                              "kind": "literal",
+                                                                                                              "value": true
+                                                                                                            },
+                                                                                                            "then": {
+                                                                                                              "kind": "literal",
+                                                                                                              "value": 1
+                                                                                                            },
+                                                                                                            "else": {
+                                                                                                              "kind": "if",
+                                                                                                              "test": {
+                                                                                                                "kind": "literal",
+                                                                                                                "value": true
+                                                                                                              },
+                                                                                                              "then": {
+                                                                                                                "kind": "literal",
+                                                                                                                "value": 1
+                                                                                                              },
+                                                                                                              "else": {
+                                                                                                                "kind": "if",
+                                                                                                                "test": {
+                                                                                                                  "kind": "literal",
+                                                                                                                  "value": true
+                                                                                                                },
+                                                                                                                "then": {
+                                                                                                                  "kind": "literal",
+                                                                                                                  "value": 1
+                                                                                                                },
+                                                                                                                "else": {
+                                                                                                                  "kind": "if",
+                                                                                                                  "test": {
+                                                                                                                    "kind": "literal",
+                                                                                                                    "value": true
+                                                                                                                  },
+                                                                                                                  "then": {
+                                                                                                                    "kind": "literal",
+                                                                                                                    "value": 1
+                                                                                                                  },
+                                                                                                                  "else": {
+                                                                                                                    "kind": "if",
+                                                                                                                    "test": {
+                                                                                                                      "kind": "literal",
+                                                                                                                      "value": true
+                                                                                                                    },
+                                                                                                                    "then": {
+                                                                                                                      "kind": "literal",
+                                                                                                                      "value": 1
+                                                                                                                    },
+                                                                                                                    "else": {
+                                                                                                                      "kind": "if",
+                                                                                                                      "test": {
+                                                                                                                        "kind": "literal",
+                                                                                                                        "value": true
+                                                                                                                      },
+                                                                                                                      "then": {
+                                                                                                                        "kind": "literal",
+                                                                                                                        "value": 1
+                                                                                                                      },
+                                                                                                                      "else": {
+                                                                                                                        "kind": "if",
+                                                                                                                        "test": {
+                                                                                                                          "kind": "literal",
+                                                                                                                          "value": true
+                                                                                                                        },
+                                                                                                                        "then": {
+                                                                                                                          "kind": "literal",
+                                                                                                                          "value": 1
+                                                                                                                        },
+                                                                                                                        "else": {
+                                                                                                                          "kind": "if",
+                                                                                                                          "test": {
+                                                                                                                            "kind": "literal",
+                                                                                                                            "value": true
+                                                                                                                          },
+                                                                                                                          "then": {
+                                                                                                                            "kind": "literal",
+                                                                                                                            "value": 1
+                                                                                                                          },
+                                                                                                                          "else": {
+                                                                                                                            "kind": "if",
+                                                                                                                            "test": {
+                                                                                                                              "kind": "literal",
+                                                                                                                              "value": true
+                                                                                                                            },
+                                                                                                                            "then": {
+                                                                                                                              "kind": "literal",
+                                                                                                                              "value": 1
+                                                                                                                            },
+                                                                                                                            "else": {
+                                                                                                                              "kind": "if",
+                                                                                                                              "test": {
+                                                                                                                                "kind": "literal",
+                                                                                                                                "value": true
+                                                                                                                              },
+                                                                                                                              "then": {
+                                                                                                                                "kind": "literal",
+                                                                                                                                "value": 1
+                                                                                                                              },
+                                                                                                                              "else": {
+                                                                                                                                "kind": "if",
+                                                                                                                                "test": {
+                                                                                                                                  "kind": "literal",
+                                                                                                                                  "value": true
+                                                                                                                                },
+                                                                                                                                "then": {
+                                                                                                                                  "kind": "literal",
+                                                                                                                                  "value": 1
+                                                                                                                                },
+                                                                                                                                "else": {
+                                                                                                                                  "kind": "if",
+                                                                                                                                  "test": {
+                                                                                                                                    "kind": "literal",
+                                                                                                                                    "value": true
+                                                                                                                                  },
+                                                                                                                                  "then": {
+                                                                                                                                    "kind": "literal",
+                                                                                                                                    "value": 1
+                                                                                                                                  },
+                                                                                                                                  "else": {
+                                                                                                                                    "kind": "if",
+                                                                                                                                    "test": {
+                                                                                                                                      "kind": "literal",
+                                                                                                                                      "value": true
+                                                                                                                                    },
+                                                                                                                                    "then": {
+                                                                                                                                      "kind": "literal",
+                                                                                                                                      "value": 1
+                                                                                                                                    },
+                                                                                                                                    "else": {
+                                                                                                                                      "kind": "if",
+                                                                                                                                      "test": {
+                                                                                                                                        "kind": "literal",
+                                                                                                                                        "value": true
+                                                                                                                                      },
+                                                                                                                                      "then": {
+                                                                                                                                        "kind": "literal",
+                                                                                                                                        "value": 1
+                                                                                                                                      },
+                                                                                                                                      "else": {
+                                                                                                                                        "kind": "if",
+                                                                                                                                        "test": {
+                                                                                                                                          "kind": "literal",
+                                                                                                                                          "value": true
+                                                                                                                                        },
+                                                                                                                                        "then": {
+                                                                                                                                          "kind": "literal",
+                                                                                                                                          "value": 1
+                                                                                                                                        },
+                                                                                                                                        "else": {
+                                                                                                                                          "kind": "literal",
+                                                                                                                                          "value": 0
+                                                                                                                                        }
+                                                                                                                                      }
+                                                                                                                                    }
+                                                                                                                                  }
+                                                                                                                                }
+                                                                                                                              }
+                                                                                                                            }
+                                                                                                                          }
+                                                                                                                        }
+                                                                                                                      }
+                                                                                                                    }
+                                                                                                                  }
+                                                                                                                }
+                                                                                                              }
+                                                                                                            }
+                                                                                                          }
+                                                                                                        }
+                                                                                                      }
+                                                                                                    }
+                                                                                                  }
+                                                                                                }
+                                                                                              }
+                                                                                            }
+                                                                                          }
+                                                                                        }
+                                                                                      }
+                                                                                    }
+                                                                                  }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "text-limits-ast-depth-65-01",
+      "description": "canonical AST depth 65 (65 nested ternaries) exceeds the depth limit",
+      "text": "true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : true ? 1 : 0",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_TEXT_TOO_LONG"
+      }
+    },
+    {
+      "id": "text-limits-parser-nesting-256-01",
+      "description": "256 nested parser constructs are accepted",
+      "text": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((values.x))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "path",
+          "path": "values.x"
+        }
+      }
+    },
+    {
+      "id": "text-limits-parser-nesting-257-01",
+      "description": "257 nested parser constructs exceed the parser nesting limit",
+      "text": "(((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((values.x)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_TEXT_TOO_LONG"
+      }
+    },
+    {
+      "id": "text-limits-minus-zero-01",
+      "description": "literal -0 normalizes to canonical literal 0",
+      "text": "-0",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "literal",
+          "value": 0
+        }
       }
     }
   ]

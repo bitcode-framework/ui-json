@@ -83,10 +83,15 @@ function rootValue(root: ScopeRoot, scope: EvalScope): unknown {
   }
 }
 
-function isArgsLambdaReference(node: unknown): boolean {
+const LEGACY_LAMBDA_REFERENCE_PATHS: ReadonlySet<string> = new Set([
+  'args.fn',
+  'args.outer',
+  'args.inner',
+]);
+
+function isLegacyLambdaReference(node: unknown): boolean {
   if (!isRecord(node) || node.kind !== 'path' || typeof node.path !== 'string') return false;
-  const path = node.path;
-  return path === 'args' || path.startsWith('args.') || path.startsWith('args[');
+  return LEGACY_LAMBDA_REFERENCE_PATHS.has(node.path);
 }
 
 const HIGHER_ORDER_LAMBDA_FNS: ReadonlySet<string> = new Set([
@@ -95,13 +100,6 @@ const HIGHER_ORDER_LAMBDA_FNS: ReadonlySet<string> = new Set([
   'array.find',
   'array.reduce',
   'array.sort',
-]);
-
-const LAMBDA_BINDING_SLOTS: ReadonlySet<string> = new Set([
-  'args.array',
-  'args.index',
-  'args.acc',
-  'args.other',
 ]);
 
 function isNumberValue(value: unknown): value is number {
@@ -656,35 +654,11 @@ class Evaluation {
     const values: unknown[] = [];
     for (let i = 0; i < rawArgs.length; i += 1) {
       if (i === 1 && HIGHER_ORDER_LAMBDA_FNS.has(rawFn)) {
-        if (!isArgsLambdaReference(rawArgs[i])) {
-          values.push(rawArgs[i]);
+        if (isLegacyLambdaReference(rawArgs[i])) {
+          values.push(this.evalNode(rawArgs[i], scope, argLocation(location, 'call', i), depth + 1));
           continue;
         }
-        const rawArg = rawArgs[i] as Record<string, unknown>;
-        const rawPath = rawArg.path as string;
-        let resolved: unknown;
-        let resolvedOk = true;
-        try {
-          resolved = this.evalNode(rawArg, scope, argLocation(location, 'call', i), depth + 1);
-        } catch (error) {
-          if (
-            !LAMBDA_BINDING_SLOTS.has(rawPath) ||
-            !isExpressionError(error) ||
-            error.code !== 'EXPR_PATH_MISSING'
-          ) {
-            throw error;
-          }
-          resolvedOk = false;
-        }
-        if (
-          !resolvedOk ||
-          (LAMBDA_BINDING_SLOTS.has(rawPath) &&
-            !(isRecord(resolved) && isExpressionKind(resolved.kind)))
-        ) {
-          values.push(rawArg);
-          continue;
-        }
-        values.push(resolved);
+        values.push(rawArgs[i]);
         continue;
       }
       values.push(this.evalNode(rawArgs[i], scope, argLocation(location, 'call', i), depth + 1));

@@ -45,8 +45,7 @@ An absent `optional` field is a strict path. No other extra fields are allowed.
 { "kind": "op", "op": "mul", "args": [ { "kind": "path", "path": "args.price" }, { "kind": "literal", "value": 2 } ] }
 ```
 
-`op` MUST be one of the **25** operators in §5 (or the text-canonicalization additions `mod`/`neg`,
-see §5). `args` MUST be an array of expression nodes.
+`op` MUST be one of the **27** operators in §5. `args` MUST be an array of expression nodes.
 Unknown operator or wrong arity is `EXPR_OP_ARITY` (see §5 and the legacy compatibility table
 §9.1). Operand type failures at evaluation are `EXPR_OP_TYPE`; division by zero is
 `EXPR_OP_DIV_ZERO`.
@@ -290,11 +289,13 @@ conformance and the reference core follow §4.2.
 
 ## 5. Operators
 
-Operators are a closed set of **25**. `arity` is exact; variadic operators use
+Operators are a closed set of **27**. `arity` is exact; variadic operators use
 `minArgs`/`maxArgs`. Unknown operators and arity violations are `EXPR_OP_ARITY` (arity and
 membership are checked by semantic validation and at evaluation; see §9.2). The canonical
-operator table lives in `@bitcode/ui-schema` `operators.ts` (`PORTABLE_OPERATORS` /
-`OPERATOR_SPECS`); the names and arities below are locked by `test/operators.test.mjs`.
+operator table lives in `@bitcode/ui-json` `operators.ts` (`OPERATOR_SPECS`; `mod` and `neg` are
+canonical members added for expression-text `%`/unary `-` and operator call forms) and mirrors the
+frozen `@bitcode/ui-schema` `PORTABLE_OPERATORS` plus the additive `mod`/`neg` rows; the names and
+arities below are locked by `test/operators.test.mjs`.
 Operand type mismatches are `EXPR_OP_TYPE`. There is **no implicit coercion**:
 strings are not numbers; numbers are not booleans; null is not zero/false. Only explicit operators
 change representation.
@@ -314,6 +315,8 @@ change representation.
 | `sub` | arithmetic | 2 | number | Numeric subtraction. |
 | `mul` | arithmetic | 2 | number | Numeric multiplication. |
 | `div` | arithmetic | 2 | number | Numeric division; divisor `0` → `EXPR_OP_DIV_ZERO`. |
+| `mod` | arithmetic | 2 | number | Numeric remainder; divisor `0` → `EXPR_OP_DIV_ZERO`. |
+| `neg` | arithmetic | 1 | number | Numeric negation. |
 | `sum` | aggregation | ≥1 | list | Sum of all numbers across the given list args (empty total = 0). Non-number elements → `EXPR_OP_TYPE`. |
 | `count` | aggregation | ≥1 | list | Total number of elements across the given list args. |
 | `min` | aggregation | ≥1 | list | Minimum number across all elements. Empty → `EXPR_OP_TYPE`. |
@@ -327,14 +330,12 @@ change representation.
 | `isNotEmpty` | null-empty | 1 | any | Negation of `isEmpty`. |
 | `coalesce` | null-empty | ≥2 | any | First non-null argument; `null` if all are null. |
 
-Text-canonicalization additions (WP-UJ-02c, non-breaking but recorded explicitly): expression text
-`x % y` canonicalizes to `{ "kind": "op", "op": "mod", "args": [<x>, <y>] }` (2 numeric operands;
-divisor zero -> `EXPR_OP_DIV_ZERO`) and non-literal unary negation `-x` canonicalizes to
-`{ "kind": "op", "op": "neg", "args": [<x>] }` (1 numeric operand); negative numeric literals fold
-into `literal`. The reference validator/evaluator accept these two operator names (`OPERATOR_LOOKUP`)
-alongside the frozen 25-operator `OPERATOR_SPECS`/`OPERATOR_NAMES` table, which remains unchanged
-(25 rows). This is an explicit additive wording clarification of the frozen table, not a new
-operator row (the table row count is pinned by `test/operators.test.mjs`).
+`mod` and `neg` are canonical operators (the table above has 27 rows), added for the
+expression-text forms `x % y` → `op mod` and non-literal unary negation `-x` → `op neg`, and
+available in canonical AST and operator call form (`mod(x, y)`, `neg(x)`) like every other
+row. Negative numeric literals fold into `literal` (including `-0` normalizing to `0`). The
+frozen legacy semantics are unchanged; the 214 frozen expression conformance fixtures remain
+byte-identical.
 
 `if` (node, not operator) is the only conditional AST node. In authoring text syntax, `&&`, `||`,
 `!`, ternary `?:` and the A5 sugar (`== null`, `??`, `?.`, call-form operators) canonicalize to
@@ -375,6 +376,19 @@ remains `0`.
   AST node kind exists; canonical text lambdas are the body AST with parameters rewritten per
   [expression-text-v1.md](expression-text-v1.md) §8, and higher-order call lambda-position
   arguments carry that body AST as the lambda value.
+- Lambda-position resolution is deterministic, with no runtime type probing: at the lambda
+  argument position (the 2nd argument) of the higher-order builtins, an argument that is exactly a
+  canonical `path` node with path `args.fn`, `args.outer`, or `args.inner` is a **legacy lambda
+  reference** and is resolved from the evaluation scope's `args` at the call boundary (missing
+  path → `EXPR_PATH_MISSING`; non-AST value → `EXPR_CALL_ARG_TYPE`; valid AST → used as the
+  lambda). Every other lambda-position argument is an **inline lambda body AST** and is passed
+  through as-is without call-boundary evaluation, including bodies consisting only of paths such
+  as `args.k`, `args.rec`, `args.array`, `args.index`, `args.acc`, `args.other`, or `args.nope`;
+  those paths are evaluated per element inside the lambda frame (so `x => args.nope` returns `[]`
+  for an empty array and raises `EXPR_PATH_MISSING` for a non-empty array). Limitation: an inline
+  lambda whose entire body is exactly `args.fn`, `args.outer`, or `args.inner` is indistinguishable
+  from a legacy reference and is treated as one (fail-loud `EXPR_CALL_ARG_TYPE` when its value is
+  not an AST).
 - Lambda binding rules: the AST is supplied as a lambda value (for example `args.fn` or an inline
   lambda-position argument AST) and is validated as an expression AST; an invalid AST or non-AST
   value raises `EXPR_CALL_ARG_TYPE`. Validation happens **eagerly at the call boundary** — each
@@ -421,9 +435,11 @@ remains `0`.
   exact normalized locale (for example `pt-BR`) → base language (`pt`) → `en` → the key itself.
 - Catalog: the host provides a read-only message catalog map `locale -> key -> message` through the
   expression host (`i18nCatalog`); `i18n.t` never reads files, network, globals or platform
-  `Intl` state. Missing key across the fallback chain emits the existing single warning
-  `UI_I18N_KEY_MISSING` (reported through the host diagnostic sink) and returns the key string.
-  Missing/empty catalog is treated as missing keys (never throws).
+  `Intl` state. Missing key across the fallback chain emits one warning
+  `UI_I18N_KEY_MISSING` per missing-key lookup/evaluation (reported through the host diagnostic
+  sink; there is no cross-call deduplication, so each repeated evaluation of a missing key emits
+  its own warning) and returns the key string. Missing/empty catalog is treated as missing keys
+  (never throws).
 - Message format (closed ICU subset): plain text, `{name}` simple interpolation,
   `{name, plural, =0{...} one{...} other{...}}` and `{name, select, value{...} other{...}}`.
   Whitespace inside the message is significant; single quotes escape syntax (`'{'`/`'}'`, `''` is
@@ -459,11 +475,15 @@ remains `0`.
   wildcards (`*`), recursive descent (`..`), filters/slices/unions and malformed brackets are
   `EXPR_OBJECT_PATH_INVALID`. Prototype-pollution segments (`__proto__`, `constructor`,
   `prototype`) are forbidden in any segment (`EXPR_OBJECT_PATH_INVALID`).
-- Resolution: own-property access only (`Object.hasOwn`); traversing objects/arrays; missing
+- Resolution: own-property access only (`Object.hasOwn`); traversing objects/arrays; for the root
+  path `$` (zero segments) the root is returned only when it is an object or array, and a
+  primitive or `null` root returns the `default` argument (when provided) or `null`; missing
   property, out-of-range index, `null`/primitive intermediate, or root not object/array returns the
-  `default` argument (when provided) or `null`. Never throws for missing data; never mutates
-  `value`. Result is deterministic and locale-neutral. This helper is value access only, not a
-  replacement for scope path expressions (which retain permission gating and missing-path errors).
+  `default` argument (when provided) or `null`. Array traversal uses numeric index segments only;
+  property access on an array (for example `length`) is not supported and returns the default.
+  Never throws for missing data; never mutates `value`. Result is deterministic and locale-neutral.
+  This helper is value access only, not a replacement for scope path expressions (which retain
+  permission gating and missing-path errors).
 
 - Date/format pattern tokens (clarification, non-breaking): `date.format` and `format.date` accept
   the tokens `yyyy` (zero-padded year), `yy` (absolute year modulo 100, two digits, zero-padded),
@@ -508,8 +528,9 @@ remains `0`.
   its message catalog and plural rules are injected host state (read-only) and are never read
   from ambient platform globals. Reference host additions (optional/additive): `i18nCatalog`,
   `i18nPluralRules(locale, count)`, and `diagnosticSink(diagnostic)` (receives one
-  `UI_I18N_KEY_MISSING` warning per missing key; deterministic defaults apply when absent,
-  including a built-in plural category table for common locales).
+  `UI_I18N_KEY_MISSING` warning per missing-key lookup/evaluation, with no cross-call
+  deduplication; deterministic defaults apply when absent, including a built-in plural category
+  table for common locales).
 - Timezone is always explicit per `date.*` contract; no ambient timezone.
 - No randomness exists in v1.
 
@@ -569,7 +590,7 @@ Text-grammar codes (delivered by WP-UJ-02c; recorded in [diagnostics-v1.md](diag
 | Code | Trigger |
 |---|---|
 | `EXPR_TEXT_SYNTAX` | Expression text fails the grammar of [expression-text-v1.md](expression-text-v1.md) (including invalid lambda params and lambda in a non-argument position). |
-| `EXPR_TEXT_TOO_LONG` | Expression text exceeds 4096 characters (or depth exceeds 64, see the text spec). |
+| `EXPR_TEXT_TOO_LONG` | Expression text exceeds 4096 UTF-16 code units, parser nesting exceeds 256 nested expression constructs, or canonical text AST depth exceeds 64 (see the text spec). |
 | `EXPR_TEXT_LAMBDA_DEPTH` | Nested lambda nesting depth exceeds 2 levels. |
 
 ### 9.1 Legacy fixture compatibility (migration note)

@@ -62,8 +62,9 @@ references.
   container/transition/animation/print-break fields).
 - `positive/conformance/` - valid conformance wrappers for all 13 suites: manifest sample plus
   expression/permission/logic/document/profile/action/SSR/text-expression/render-plan/router/styles/
-  data-sources/components/codec fixtures. `text-expression-fixture.json` mirrors all 75 expanded
-  `text-expressions` cases (grammar/sugar/lambdas/errors/sample); `profile-fixture.json` includes a
+  data-sources/components/codec fixtures. `text-expression-fixture.json` mirrors all 133
+  `text-expressions` cases across 7 fixtures (sample 3, grammar 30, sugar 11, lambdas 15, errors 39,
+  operators 27, limits 8); `profile-fixture.json` includes a
   router-only `profileCase` (`PROFILE_ROUTER_UNSUPPORTED` on `email`).
 
 ## Semantic negative examples (schema-valid; test-only checker)

@@ -833,7 +833,7 @@ function validateTextExpressionCase(
   checkClosed(caseValue, ['id', 'description', 'notes', 'text', 'expect'], label, errors);
   if (typeof caseValue.text !== 'string' || caseValue.text.length === 0) {
     errors.push(`${label}: text must be a non-empty string`);
-  } else if (caseValue.text.length > 4096) {
+  } else if (Array.from(caseValue.text).length > 4096) {
     errors.push(`${label}: text must be at most 4096 characters`);
   }
   validateCommonCaseFields(caseValue, label, errors);

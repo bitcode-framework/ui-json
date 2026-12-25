@@ -30,6 +30,8 @@ export const OPERATOR_SPECS: readonly OperatorSpec[] = [
   { op: 'sub', family: 'arithmetic', minArgs: 2, maxArgs: 2, operands: 'number, number', result: 'number', description: 'Subtraction.' },
   { op: 'mul', family: 'arithmetic', minArgs: 2, maxArgs: 2, operands: 'number, number', result: 'number', description: 'Multiplication.' },
   { op: 'div', family: 'arithmetic', minArgs: 2, maxArgs: 2, operands: 'number, number', result: 'number', description: 'Division; divisor zero is EXPR_OP_DIV_ZERO.' },
+  { op: 'mod', family: 'arithmetic', minArgs: 2, maxArgs: 2, operands: 'number, number', result: 'number', description: 'Remainder; divisor zero is EXPR_OP_DIV_ZERO.' },
+  { op: 'neg', family: 'arithmetic', minArgs: 1, maxArgs: 1, operands: 'number', result: 'number', description: 'Numeric negation.' },
   { op: 'sum', family: 'aggregation', minArgs: 1, maxArgs: null, operands: 'list...', result: 'number', description: 'Sum of numeric list elements; empty gives 0.' },
   { op: 'count', family: 'aggregation', minArgs: 1, maxArgs: null, operands: 'list...', result: 'number', description: 'Element count across lists.' },
   { op: 'min', family: 'aggregation', minArgs: 1, maxArgs: null, operands: 'list...', result: 'number', description: 'Minimum of numeric list elements; empty is EXPR_OP_TYPE.' },
@@ -47,24 +49,6 @@ export const OPERATOR_SPECS: readonly OperatorSpec[] = [
 const OPERATOR_LOOKUP = new Map<string, OperatorSpec>(
   OPERATOR_SPECS.map((spec) => [spec.op, spec]),
 );
-OPERATOR_LOOKUP.set('mod', {
-  op: 'mod',
-  family: 'arithmetic',
-  minArgs: 2,
-  maxArgs: 2,
-  operands: 'number, number',
-  result: 'number',
-  description: 'Remainder; divisor zero is EXPR_OP_DIV_ZERO.',
-});
-OPERATOR_LOOKUP.set('neg', {
-  op: 'neg',
-  family: 'arithmetic',
-  minArgs: 1,
-  maxArgs: 1,
-  operands: 'number',
-  result: 'number',
-  description: 'Numeric negation.',
-});
 
 export const OPERATOR_NAMES: ReadonlySet<string> = new Set(OPERATOR_SPECS.map((spec) => spec.op));
 

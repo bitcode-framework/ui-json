@@ -7,7 +7,7 @@ wrapper schema is [`../schema/v1/conformance.schema.json`](../schema/v1/conforma
 ## Fixtures
 
 - `manifest.json` - the v1 manifest (`specVersion: "v1"`) registering all 13 suites and their fixture
-  paths relative to this folder (321 cases total).
+  paths relative to this folder (379 cases total).
 - `expressions/aggregation.json`, `comparisons.json`, `dates.json`, `errors.json`, `functions.json`, `null-propagation.json`, `paths.json`, `permission-denial.json`, `strings-lists.json` - the 9 legacy expression fixtures migrated byte-identically from `@bitcode/ui-schema` (122 cases total, 9/9 sha256 parity locked by `test/fixtures-legacy.test.mjs`). They omit `specVersion`/`suite` (implicitly v1 and `expressions`). These files are frozen and MUST NOT be modified.
 - `expressions/sample.json` - sample expression fixture using the existing `GoldenFixture`/`GoldenCase` shape (3 cases).
 - `expressions/core-edge.json` - 45 new v1 edge cases: validation node paths, short-circuiting, budgets, path grammar, and permission modes.
@@ -20,19 +20,21 @@ wrapper schema is [`../schema/v1/conformance.schema.json`](../schema/v1/conforma
 - `actions/sample.json` - 2 cases: local action effects trace and operation timeout (`ACTION_TIMEOUT`).
 - `ssr/sample.json` - 1 `web-ssr` case with expected HTML skeleton, inert plan descriptor and `expect.kind: "ssr"`.
 - `text-expressions/sample.json` - 3 expression-text grammar cases: two canonical AST expectations (`expect.kind: "canonical"`) and one `EXPR_TEXT_SYNTAX` error.
-- `text-expressions/grammar.json` - 22 expression-text grammar cases: precedence/associativity, literals, paths/optional access, call forms and operator mapping.
-- `text-expressions/sugar.json` - 10 A5 text sugar cases: `== null`/`!= null` canonicalization, boolean/coalesce chains and optional paths.
-- `text-expressions/lambdas.json` - 10 lambda text cases: parameter rewriting to `$self`/`args.index`/`args.acc`/`args.other` and nested depth-2 `$parent` capture.
-- `text-expressions/errors.json` - 30 expression-text error cases: syntax/lexical violations, path/operator-arity errors, lambda depth/arity/params and resource limits.
+- `text-expressions/grammar.json` - 30 expression-text grammar cases: precedence/associativity, literals, paths/optional access, call forms, unknown call canonical node and operator mapping.
+- `text-expressions/sugar.json` - 11 A5 text sugar cases: `== null`/`!= null` canonicalization, boolean/coalesce chains and optional paths.
+- `text-expressions/lambdas.json` - 15 lambda text cases: parameter rewriting to `$self`/`args.index`/`args.acc`/`args.other` (`(acc, x)`, `(other, b)`, `fn`), nested depth-2 `$parent` capture and inline lambda bodies.
+- `text-expressions/errors.json` - 39 expression-text error cases: syntax/lexical violations, path/bracket/operator-arity errors, lambda depth/arity/params and resource limits.
+- `text-expressions/operators.json` - 27 operator call-form cases covering all 27 canonical operators (`eq` through `coalesce`, including `mod`/`neg`).
+- `text-expressions/limits.json` - 8 resource-boundary cases: UTF-16 length 4096 valid / 4097 error (astral boundary), canonical AST depth 64 valid / 65 error, parser nesting 256 valid / 257 error, and `-0` normalization.
 - `router/sample.json` - 3 cases: nested route resolution with async guard/outlet/head, forbidden guard (HTTP 403) and redirect (HTTP 302).
 - `styles/sample.json` - 2 cases: `className` + transition canonical style resolution and email profile style rejection (`PROFILE_STYLE_UNSUPPORTED`).
 - `data-sources/sample.json` - 3 cases: race/stale discard trace, `when` false idle trace and manifest `kind` mismatch (`DATA_SOURCE_KIND_INVALID`).
 - `components/sample.json` - 4 cases: manifest validity (i18n/dataSources/deprecated/slot accept), semver version resolution, deprecation diagnostic (`UI_VERSION_DEPRECATED`) and scoped slot arg diagnostic (`UI_SLOT_ARG_UNKNOWN`).
 - `codec/sample.json` - 7 cases: JSONC comments/trailing-comma error, YAML tag decode/unsupported-tag error and typed UI-XML v1 decode/XXE rejection/canonical encode (`decoded`/`encoded`/`diagnostic`).
 
-Manifest totals: 13 suites / 321 cases. `expressions` has 214 cases across 13 fixtures (122 legacy +
-3 sample + 45 core-edge + 31 core-lambda + 13 core-format); `text-expressions` has 75 cases across 5
-fixtures (3 sample + 22 grammar + 10 sugar + 10 lambdas + 30 errors); `logic` 3; `document` 3;
+Manifest totals: 13 suites / 379 cases. `expressions` has 214 cases across 13 fixtures (122 legacy +
+3 sample + 45 core-edge + 31 core-lambda + 13 core-format); `text-expressions` has 133 cases across 7
+fixtures (3 sample + 30 grammar + 11 sugar + 15 lambdas + 39 errors + 27 operators + 8 limits); `logic` 3; `document` 3;
 `render-plan` 2; `profiles` 2; `actions` 2; `ssr` 1; `router` 3; `styles` 2; `data-sources` 3;
 `components` 4; `codec` 7. The `expressions` fixture directory contains exactly the 13 fixtures
 registered in `manifest.json`.

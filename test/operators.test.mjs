@@ -25,6 +25,8 @@ const CANONICAL = {
   sub: { family: 'arithmetic', min: 2, max: 2 },
   mul: { family: 'arithmetic', min: 2, max: 2 },
   div: { family: 'arithmetic', min: 2, max: 2 },
+  mod: { family: 'arithmetic', min: 2, max: 2 },
+  neg: { family: 'arithmetic', min: 1, max: 1 },
   sum: { family: 'aggregation', min: 1, max: null },
   count: { family: 'aggregation', min: 1, max: null },
   min: { family: 'aggregation', min: 1, max: null },
@@ -46,8 +48,8 @@ function parseArity(raw) {
   return { min: exact, max: exact };
 }
 
-test('canonical operator set is exactly 25 names with pinned arities and families (M3)', () => {
-  assert.equal(Object.keys(CANONICAL).length, 25);
+test('canonical operator set is exactly 27 names with pinned arities and families (M3)', () => {
+  assert.equal(Object.keys(CANONICAL).length, 27);
   assert.deepEqual(
     Object.entries(CANONICAL)
       .filter(([, spec]) => spec.max === null)
@@ -57,7 +59,7 @@ test('canonical operator set is exactly 25 names with pinned arities and familie
   );
 });
 
-test('spec/expressions-v1.md operator table matches the canonical 25-op table', () => {
+test('spec/expressions-v1.md operator table matches the canonical 27-op table', () => {
   const text = readFileSync(path.join(root, 'spec', 'expressions-v1.md'), 'utf8');
   const start = text.indexOf('## 5. Operators');
   const end = text.indexOf('## 6. Calls and builtins');
@@ -68,7 +70,7 @@ test('spec/expressions-v1.md operator table matches the canonical 25-op table', 
     family: m[2].trim(),
     arity: parseArity(m[3]),
   }));
-  assert.equal(rows.length, 25, `spec table rows: ${rows.map((r) => r.op).join(', ')}`);
+  assert.equal(rows.length, 27, `spec table rows: ${rows.map((r) => r.op).join(', ')}`);
   assert.deepEqual(
     rows.map((r) => r.op).sort(),
     Object.keys(CANONICAL).sort(),

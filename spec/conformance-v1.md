@@ -63,7 +63,7 @@ rejected. `expect` is a strict closed object per `kind` (§4).
 | `profiles` | reserved/skipped | `profileCase` |
 | `actions` | reserved/skipped | `actionCase` |
 | `ssr` | reserved/skipped | `ssrCase` |
-| `text-expressions` | **implemented** (75 cases, WP-UJ-02c) | `textExpressionCase` |
+| `text-expressions` | **implemented** (133 cases, WP-UJ-02c) | `textExpressionCase` |
 | `router` | reserved/skipped | `routerCase` |
 | `styles` | reserved/skipped | `styleCase` |
 | `data-sources` | reserved/skipped | `dataSourceCase` |
@@ -132,11 +132,13 @@ expects `html` with accessible fallback and `diagnostics` including `SSR_RENDER_
 
 ### 3.8 `textExpressionCase`
 
-`{ id, text, expect }`. `text` is a non-empty string up to 4096 characters. `expect` is
+`{ id, text, expect }`. `text` is a non-empty string; the fixture wrapper schema bounds `text` at
+`maxLength: 4096`, while the normative parser length limit is 4096 UTF-16 code units (see
+[expression-text-v1.md](expression-text-v1.md) §2, including astral boundary fixtures). `expect` is
 `canonical | error` (canonical AST or error code `EXPR_TEXT_*`). Covers nested lambdas (depth 2),
-sugar, grammar/call-form/path canonicalization, errors and resource limits; the reference runner
-executes the suite (canonical AST deep equality or exact error-code compare) and passes 75/75
-cases across 5 fixtures.
+sugar, grammar/call-form/path canonicalization, all 27 operator call forms, errors and resource
+limits (text length, AST depth, parser nesting, `-0`); the reference runner executes the suite
+(canonical AST deep equality or exact error-code compare) and passes 133/133 cases across 7 fixtures.
 
 ### 3.9 `routerCase`
 
@@ -251,7 +253,7 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 - `--suite <name>` filters suites; unknown or non-manifest suites are fatal.
 - A fatal wrapper error exits non-zero before executing cases.
 - `expressions` output must remain `PASS expressions: 214/214 cases, 0 failed`; `text-expressions`
-  output must be `PASS text-expressions: 75/75 cases, 0 failed`. New suites
+  output must be `PASS text-expressions: 133/133 cases, 0 failed`. New suites
   (`logic`, `document`, `render-plan`, `profiles`, `actions`, `ssr`, `router`, `styles`,
   `data-sources`, `components`, `codec`) must print explicit `SKIP` lines until implemented, never
   be omitted or counted as passed.

@@ -52,7 +52,9 @@
         "text-expressions/grammar.json",
         "text-expressions/sugar.json",
         "text-expressions/lambdas.json",
-        "text-expressions/errors.json"
+        "text-expressions/errors.json",
+        "text-expressions/operators.json",
+        "text-expressions/limits.json"
       ]
     },
     {

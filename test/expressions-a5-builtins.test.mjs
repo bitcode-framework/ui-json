@@ -198,6 +198,10 @@ test('i18n.t resolves locales, fallback chain and meta.locale with missing-key d
   evalArgs('i18n.t', ['missing.key', {}, 'pt-BR'], host);
   assert.equal(diagnostics.length, 2);
   assert.match(diagnostics[1].message, /pt-BR/);
+  evalArgs('i18n.t', ['missing.key', {}, 'pt-BR'], host);
+  assert.equal(diagnostics.length, 3);
+  assert.equal(diagnostics[2].code, 'UI_I18N_KEY_MISSING');
+  assert.match(diagnostics[2].message, /pt-BR/);
 
   assert.equal(
     evaluateExpression(call('i18n.t', lit('missing.key')), {}, { i18nCatalog: {} }),
@@ -422,6 +426,14 @@ test('object.get resolves own properties, arrays, quoted keys and defaults', () 
   };
 
   assert.deepEqual(get('$'), record);
+  assert.deepEqual(evalArgs('object.get', [[1, 2], '$']), [1, 2]);
+  assert.deepEqual(evalArgs('object.get', [[1, 2], '$', 'FB']), [1, 2]);
+  assert.equal(evalArgs('object.get', ['primitive', '$']), null);
+  assert.equal(evalArgs('object.get', ['primitive', '$', 'FB']), 'FB');
+  assert.equal(evalArgs('object.get', [5, '$', 3]), 3);
+  assert.equal(evalArgs('object.get', [null, '$']), null);
+  assert.equal(evalArgs('object.get', [null, '$', 'FB']), 'FB');
+  assert.equal(evalArgs('object.get', [true, '$', false]), false);
   assert.equal(get('a.b[0].c["display-name"]'), 'X');
   assert.equal(get("$.a.b[0].c['display-name']"), 'X');
   assert.equal(get('items[1]'), 20);
@@ -446,7 +458,6 @@ test('object.get resolves own properties, arrays, quoted keys and defaults', () 
   assert.equal(get('undef', 'fallback'), 'fallback');
   assert.equal(get('items.length', 'no'), 'no');
   assert.equal(get('a.b[0].c[0]', 'no'), 'no');
-  assert.equal(evalArgs('object.get', ['primitive', '$']), 'primitive');
   assert.equal(evalArgs('object.get', [null, 'a']), null);
   assert.equal(evalArgs('object.get', [5, 'a', 3]), 3);
   assert.equal(evalArgs('object.get', ['x', '[0]', 4]), 4);

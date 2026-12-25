@@ -124,6 +124,10 @@ export function runObjectGet(args: unknown[]): unknown {
   }
   const segments = parseObjectPath(path);
   const fallback = args.length === 3 ? args[2] : null;
+  if (segments.length === 0) {
+    const root: unknown = args[0];
+    return isObjectValue(root) || Array.isArray(root) ? root : fallback;
+  }
   let current: unknown = args[0];
   for (const segment of segments) {
     if (segment.kind === 'property') {

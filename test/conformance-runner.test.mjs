@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 214 expression cases, 75 text-expression cases and 32 explicitly skipped cases', () => {
+test('runner passes the real manifest: 214 expression cases, 133 text-expression cases and 32 explicitly skipped cases', () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = runConformance({ manifest, fixtures });
 
@@ -95,9 +95,11 @@ test('runner passes the real manifest: 214 expression cases, 75 text-expression 
     'text-expressions/sugar.json',
     'text-expressions/lambdas.json',
     'text-expressions/errors.json',
+    'text-expressions/operators.json',
+    'text-expressions/limits.json',
   ]);
-  assert.equal(textExpressions.cases, 75);
-  assert.equal(textExpressions.passed, 75);
+  assert.equal(textExpressions.cases, 133);
+  assert.equal(textExpressions.passed, 133);
   assert.equal(textExpressions.failed, 0);
   assert.deepEqual(textExpressions.skippedCases, []);
 
@@ -128,8 +130,8 @@ test('runner passes the real manifest: 214 expression cases, 75 text-expression 
     assert.match(suite.skippedCases[0].reason, /not implemented/);
   }
 
-  assert.equal(report.totalCases, 321);
-  assert.equal(report.totalPassed, 289);
+  assert.equal(report.totalCases, 379);
+  assert.equal(report.totalPassed, 347);
   assert.equal(report.totalFailed, 0);
   assert.equal(report.totalSkipped, 32);
 });
@@ -151,7 +153,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   const onlyText = runConformance({ manifest, fixtures }, { suites: ['text-expressions'] });
   assert.equal(onlyText.ok, true);
   assert.deepEqual(onlyText.suites.map((suite) => suite.suite), ['text-expressions']);
-  assert.equal(onlyText.totalPassed, 75);
+  assert.equal(onlyText.totalPassed, 133);
   assert.equal(onlyText.totalSkipped, 0);
 
   const textOnlyImplemented = runConformance(
@@ -159,7 +161,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
     { implementedSuites: ['text-expressions'] },
   );
   assert.equal(textOnlyImplemented.ok, true);
-  assert.equal(textOnlyImplemented.totalPassed, 75);
+  assert.equal(textOnlyImplemented.totalPassed, 133);
   assert.equal(textOnlyImplemented.totalSkipped, 32 + 214);
   assert.equal(
     textOnlyImplemented.suites.find((suite) => suite.suite === 'expressions')?.status,
@@ -177,7 +179,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   const nothingImplemented = runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 321);
+  assert.equal(nothingImplemented.totalSkipped, 379);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = runConformance({ manifest, fixtures }, { suites: ['bogus'] });

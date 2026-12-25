@@ -228,7 +228,7 @@ Severity:
 | `EXPR_DEPTH_EXCEEDED` | expression depth > 64 |
 | `EXPR_STEP_BUDGET_EXCEEDED` | expression step budget > 10,000 |
 | `EXPR_TEXT_SYNTAX` | expression text grammar violation (`spec/expression-text-v1.md`) including invalid lambda params and lambda in non-argument position |
-| `EXPR_TEXT_TOO_LONG` | expression text > 4096 characters or text AST depth > 64 |
+| `EXPR_TEXT_TOO_LONG` | expression text > 4096 UTF-16 code units, parser nesting > 256 nested expression constructs, or text AST depth > 64 |
 | `EXPR_TEXT_LAMBDA_DEPTH` | nested lambda nesting depth > 2 levels |
 | `EXPR_I18N_MESSAGE_INVALID` | `i18n.t` key grammar or ICU subset message/plural-category syntax invalid |
 | `EXPR_I18N_ARG_MISSING` | `i18n.t` message placeholder/plural/select variable missing from `params` |

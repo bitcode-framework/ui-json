@@ -1,0 +1,25 @@
+{
+  "profile": "web",
+  "capabilities": {
+    "rawHtml": true,
+    "layerH": true,
+    "actions": [
+      "operation",
+      "model",
+      "url",
+      "local",
+      "handler",
+      "ref",
+      "command"
+    ],
+    "styles": {
+      "reactive": true,
+      "states": [
+        "hover"
+      ],
+      "breakpoints": [
+        "sm"
+      ]
+    }
+  }
+}

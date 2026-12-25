@@ -111,10 +111,10 @@ A composite is a normal ui-json document plus a manifest:
 | `version` | yes | semver |
 | `tier` | yes | `"composite"` |
 | `source` | yes | document path relative to the manifest |
-| `profiles` | yes | non-empty unique subset of `web`, `web-ssr`, `flutter`, `react-native` |
+| `profiles` | yes | non-empty unique subset of `web`, `web-ssr`, `flutter`, `react-native` (the four interactive profiles in WP-UJ-02b; `email`/`print` profile family members arrive with WP-UJ-02d in the same v1 edition) |
 | `events` | no | emitted events + typed payloads (keys are canonical trigger names); contract for `emit` boundary and `args.event` |
 | `commands` | no | typed commands: map name → `{ params?: { <name>: <type> }, result?: <type>, forward: { target, command } }`; `forward.target` is a child node `id` in the composite document, `forward.command` a command the child declares or forwards |
-| `dependencies` | no | map component type → semver range; **decorative/documentation in v1** (no range resolution yet; per-node version pin and range resolution are v1 scope, WP-UJ-02d) |
+| `dependencies` | no | map component type → semver range; the field is carried in this surface and range resolution plus per-node `version` pin enforcement are v1 scope defined by WP-UJ-02d in the same edition v1 (Amendment 3) - not documentation-only and not deferred outside v1 |
 
 Composite contract sources (single source of truth):
 
@@ -156,6 +156,11 @@ Required: `type`, `version`, `tier: "native"`, `profiles`, `props` (non-empty), 
 (non-empty map profile → adapter path). Optional: `events`, `commands`, `slots`, `a11y`,
 `dependencies`. There is no `requires` field.
 
+Native `profiles` and `implementation` MUST be the exact same set: every profile listed in
+`profiles` has an `implementation.<profile>` adapter path, and every key in `implementation` is a
+declared profile. A missing or extra implementation/profile entry is schema rejection and
+`UI_MANIFEST_INVALID`; there are no implicit adapters.
+
 `props.<name>` declaration: `type` (closed type set), `required?`, `bindable?`, `default?` (JSON),
 `description?`. `slots.<name>`: `required?`, `description?`. `commands.<name>`:
 `{ params?: { <param>: <type> }, result?: <type> }`.
@@ -164,7 +169,9 @@ Required: `type`, `version`, `tier: "native"`, `profiles`, `props` (non-empty), 
 
 `any | string | number | boolean | null | object | array`. Nested object maps are allowed where a
 map field → type is declared (`events.<trigger>.payload`, `commands.<name>.params`, nested payload
-fields). Any other type string is `UI_MANIFEST_INVALID`. An omitted `payload` means `{}`.
+fields). Any other type string is `UI_MANIFEST_INVALID`. An omitted `payload` means `{}`. Native
+`profiles`/`implementation` exact-set equality is enforced structurally by the manifest schema and
+reported as `UI_MANIFEST_INVALID`.
 
 ### 3.4 Typed commands (Amendment 2)
 

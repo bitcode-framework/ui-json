@@ -22,6 +22,35 @@ const RESERVED_NAMES = new Set([
 ]);
 const RESERVED_ARGS = new Set(['event', 'value', 'result', 'route']);
 const META_RESERVED = new Set(['mode', 'locale', 'dir', 'errors', 'touched', 'pending', 'data']);
+const STYLE_COLOR_TOKEN_PROPERTIES = new Set(['color', 'backgroundColor', 'borderColor']);
+const STYLE_SPACE_TOKEN_PROPERTIES = new Set([
+  'padding',
+  'paddingTop',
+  'paddingRight',
+  'paddingBottom',
+  'paddingLeft',
+  'paddingX',
+  'paddingY',
+  'margin',
+  'marginTop',
+  'marginRight',
+  'marginBottom',
+  'marginLeft',
+  'marginX',
+  'marginY',
+  'gap',
+  'rowGap',
+  'columnGap',
+  'width',
+  'height',
+  'minWidth',
+  'minHeight',
+  'maxWidth',
+  'maxHeight',
+  'borderWidth',
+]);
+const STYLE_RADIUS_TOKEN_PROPERTIES = new Set(['borderRadius']);
+const STYLE_FONT_TOKEN_PROPERTIES = new Set(['fontFamily']);
 const EXPR_KINDS = new Set(['literal', 'path', 'op', 'call', 'if']);
 const OPERATOR_ARITY = {
   eq: [2, 2],
@@ -156,6 +185,19 @@ const BUILTIN_MANIFESTS = {
   },
 };
 
+function styleTokenNamespaces(prop) {
+  if (STYLE_COLOR_TOKEN_PROPERTIES.has(prop)) return ['color'];
+  if (STYLE_SPACE_TOKEN_PROPERTIES.has(prop)) return ['space'];
+  if (STYLE_RADIUS_TOKEN_PROPERTIES.has(prop)) return ['radius'];
+  if (STYLE_FONT_TOKEN_PROPERTIES.has(prop)) return ['font'];
+  return [];
+}
+
+function tokenNamespace(token) {
+  const dot = token.indexOf('.');
+  return dot === -1 ? '' : token.slice(0, dot);
+}
+
 function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -224,6 +266,14 @@ export function analyzeDocument(
   const tokenSet = tokens ? new Set(tokens) : DEFAULT_TOKENS;
   const profileCaps =
     isPlainObject(manifest) && isPlainObject(manifest.capabilities) ? manifest.capabilities : null;
+  const profileId = isPlainObject(manifest) && typeof manifest.profile === 'string' ? manifest.profile : null;
+  const styleCaps =
+    profileCaps && isPlainObject(profileCaps.styles) ? profileCaps.styles : null;
+  const styleStates =
+    styleCaps && Array.isArray(styleCaps.states) ? new Set(styleCaps.states) : null;
+  const styleBreakpoints =
+    styleCaps && Array.isArray(styleCaps.breakpoints) ? new Set(styleCaps.breakpoints) : null;
+  const styleReactiveAllowed = !styleCaps || styleCaps.reactive !== false;
 
   const docInputs = isPlainObject(doc.inputs) ? doc.inputs : {};
   const docSlots = isPlainObject(doc.slots) ? doc.slots : {};
@@ -606,17 +656,32 @@ export function analyzeDocument(
         if (prop === 'states' || prop === 'breakpoints') {
           if (isPlainObject(value)) {
             for (const [name, nested] of Object.entries(value)) {
+              if (profileCaps) {
+                const supported =
+                  prop === 'states'
+                    ? styleStates !== null && styleStates.has(name)
+                    : styleBreakpoints !== null && styleBreakpoints.has(name);
+                if (!supported) add('PROFILE_STYLE_UNSUPPORTED', `${base}.${prop}.${name}`);
+              }
               checkLayer(nested, `${base}.${prop}.${name}`);
             }
           }
           continue;
         }
+        if (profileCaps && profileId === 'react-native' && prop === 'visibility') {
+          add('PROFILE_STYLE_UNSUPPORTED', `${base}.${prop}`);
+        }
         if (!isPlainObject(value)) continue;
         if (Object.hasOwn(value, '$token')) {
           if (typeof value.$token !== 'string' || !tokenSet.has(value.$token)) {
             add('STYLE_TOKEN_UNKNOWN', `${base}.${prop}`);
+          } else if (!styleTokenNamespaces(prop).includes(tokenNamespace(value.$token))) {
+            add('STYLE_VALUE_INVALID', `${base}.${prop}`);
           }
         } else if (Object.hasOwn(value, '$expr')) {
+          if (profileCaps && !styleReactiveAllowed) {
+            add('PROFILE_STYLE_UNSUPPORTED', `${base}.${prop}.$expr`);
+          }
           checkExprTyped(value.$expr, `${base}.${prop}.$expr`);
         }
       }

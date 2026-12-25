@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/profile.schema.json",
   "title": "ui-json output profile capability manifest v1",
-  "description": "Capability declaration for one of the four v1 profile families (web, web-ssr, flutter, react-native). Capability mismatches are fail-loud (PROFILE_*); there is no platform x framework profile.",
+  "description": "Capability declaration for one v1 output profile family. The v1 family closed set has six members (web, web-ssr, flutter, react-native, email, print); this WP-UJ-02b schema covers the four interactive profiles (web, web-ssr, flutter, react-native), while email and print capability manifests are v1 completeness normative in WP-UJ-02d in the same edition v1 (no deferral outside v1). Capability mismatches are fail-loud (PROFILE_*); there is no platform x framework profile.",
   "type": "object",
   "additionalProperties": false,
   "required": [

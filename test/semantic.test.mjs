@@ -108,6 +108,64 @@ test('semantic checker flags $slot inside $for but allows a declared slot outlet
   assert.deepEqual(analyzeDocument(ok), []);
 });
 
+test('semantic checker locks style token namespaces and profile style capability gating', () => {
+  const web = readJson(path.join(positiveProfiles, 'web.json'));
+  const reactNative = readJson(path.join(positiveProfiles, 'react-native.json'));
+
+  const mismatch = {
+    name: 'style-token-namespace-mismatch',
+    root: {
+      type: 'ui/text',
+      props: { textKey: 'probe.text' },
+      style: { padding: { $token: 'color.primary' } },
+    },
+  };
+  assert.equal(validateUiJson(mismatch), true, ajv.errorsText(validateUiJson.errors));
+  assert.deepEqual(
+    [...new Set(analyzeDocument(mismatch, { manifest: web }).map((f) => f.code))],
+    ['STYLE_VALUE_INVALID'],
+  );
+
+  const visibility = {
+    name: 'profile-style-visibility',
+    root: {
+      type: 'ui/text',
+      props: { textKey: 'probe.text' },
+      style: { visibility: 'hidden' },
+    },
+  };
+  assert.equal(validateUiJson(visibility), true, ajv.errorsText(validateUiJson.errors));
+  assert.deepEqual(
+    [...new Set(analyzeDocument(visibility, { manifest: reactNative }).map((f) => f.code))],
+    ['PROFILE_STYLE_UNSUPPORTED'],
+  );
+  assert.deepEqual(analyzeDocument(visibility, { manifest: web }), []);
+
+  const stateLayer = {
+    name: 'profile-style-state',
+    root: {
+      type: 'ui/text',
+      props: { textKey: 'probe.text' },
+      style: { states: { focus: { color: { $token: 'color.primary' } } } },
+    },
+  };
+  assert.equal(validateUiJson(stateLayer), true, ajv.errorsText(validateUiJson.errors));
+  const limited = {
+    profile: 'web',
+    capabilities: {
+      rawHtml: true,
+      layerH: true,
+      actions: ['local'],
+      styles: { reactive: true, states: ['hover'], breakpoints: ['sm'] },
+    },
+  };
+  assert.deepEqual(
+    [...new Set(analyzeDocument(stateLayer, { manifest: limited }).map((f) => f.code))],
+    ['PROFILE_STYLE_UNSUPPORTED'],
+  );
+  assert.deepEqual(analyzeDocument(stateLayer, { manifest: web }), []);
+});
+
 test('semantic checker covers profile capability gating against web-ssr', () => {
   const modules = loadAllLogicModules();
   const manifests = loadAllManifests();

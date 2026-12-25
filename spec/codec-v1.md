@@ -7,8 +7,9 @@ YAML or XML decodes to the same JSON value and therefore the same semantics. No 
 content or adds a second semantic language. Aligned with
 `ADR-026` (monorepo `docs/adr/026-ui-json-v1-locked-contract.md`) §12.
 
-> Implementation status: codec implementation is out of scope for WP-UJ-02b. It belongs in an
-> optional package/subpath outside the zero-dependency core (a later WP); Go/Flutter runtimes
+> Implementation status: codec implementation is out of scope for WP-UJ-02b. Codecs live in an
+> optional package/subpath outside the zero-dependency core; the final codec spec is completed in
+> WP-UJ-02d and the v1 tooling implementation is delivered in WP-UJ-06. Go/Flutter runtimes
 > consume canonical JSON/RenderPlan only.
 
 ## 1. JSON (canonical)

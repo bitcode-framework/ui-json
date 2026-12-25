@@ -15,14 +15,14 @@ Every example is validated by `npm run validate:schema` and `npm test`.
 | `positive/conformance/` (9) | `schema/v1/conformance.schema.json` | validate |
 | `negative/ui-json/` (49) | `schema/v1/ui-json.schema.json` | be rejected |
 | `negative/logic/` (14) | `schema/v1/logic.schema.json` | be rejected |
-| `negative/component-manifest/` (20) | `schema/v1/component-manifest.schema.json` | be rejected |
+| `negative/component-manifest/` (22) | `schema/v1/component-manifest.schema.json` | be rejected |
 | `negative/router/` (14) | `schema/v1/router.schema.json` | be rejected |
 | `negative/profile/` (22) | `schema/v1/profile.schema.json` | be rejected |
 | `negative/render-plan/` (20) | `schema/v1/render-plan.schema.json` | be rejected |
 | `negative/conformance/` (25) | `schema/v1/conformance.schema.json` | be rejected |
-| `negative/semantic/<name>/` (29) | none (schema-valid on purpose) | trigger the expected semantic codes via the test-only checker |
+| `negative/semantic/<name>/` (31) | none (schema-valid on purpose) | trigger the expected semantic codes via the test-only checker |
 
-Totals: 53 positive artifacts, 164 schema-negative examples, 29 semantic-negative cases.
+Totals: 53 positive artifacts, 166 schema-negative examples, 31 semantic-negative cases.
 
 Examples are plain definition documents: they contain no `$schema`, `schema_version`,
 `specVersion` (except conformance wrappers), no profile field inside documents, and no host
@@ -42,9 +42,10 @@ references.
   `composite-order-card`, `composite-layout`) and native manifests (`native-input`, `native-chart`,
   `native-raw-html`), including typed `commands` with `params`/`result` and composite `forward`.
 - `positive/router/` - minimal router, guards, redirects and a full ERP router.
-- `positive/profile/` - the four v1 capability manifests: `web` (`rawHtml: true`, `layerH: true`),
-  `web-ssr` (`rawHtml: false`, `layerH: false`), `flutter` (`rawHtml: false`) and `react-native`
-  (`rawHtml: false`).
+- `positive/profile/` - the four interactive v1 capability manifests: `web` (`rawHtml: true`,
+  `layerH: true`), `web-ssr` (`rawHtml: false`, `layerH: false`), `flutter` (`rawHtml: false`) and
+  `react-native` (`rawHtml: false`). `email`/`print` profile families are v1 in WP-UJ-02d (same
+  edition).
 - `positive/render-plan/` - `element`, `fragment`, `slot`, `repeat` (items + empty) and `error`
   plan artifacts, including slot root/nested and SSR inert descriptors.
 - `positive/conformance/` - valid conformance wrappers: manifest sample, expression/permission
@@ -89,18 +90,22 @@ runtime validator and it is not claimed as one. The normative rules and codes li
 | `profile-command-unsupported` | `PROFILE_COMMAND_UNSUPPORTED` |
 | `profile-effect-unsupported` | `PROFILE_EFFECT_UNSUPPORTED` |
 | `profile-rawhtml-unsupported` | `PROFILE_RAWHTML_UNSUPPORTED` |
+| `profile-style-unsupported` | `PROFILE_STYLE_UNSUPPORTED` |
 | `slot-repeat-forbidden` | `UI_SLOT_REPEAT_FORBIDDEN` |
 | `slot-undeclared` | `UI_SLOT_UNDECLARED` |
+| `style-token-namespace-mismatch` | `STYLE_VALUE_INVALID` |
 | `style-token-unknown` | `STYLE_TOKEN_UNKNOWN` |
 
 The checker also runs over all 18 positive `ui-json` documents against the `web` profile with all
-positive manifests and logic modules loaded, and asserts zero findings.
+positive manifests and logic modules loaded, and asserts zero findings. Style checks additionally map
+each property to its allowed token namespace (`STYLE_VALUE_INVALID`) and gate style support against
+the profile capability manifest/table (`PROFILE_STYLE_UNSUPPORTED`).
 
 Additional lock tests:
 - `test/schema.test.mjs` - schema-level probes for every schema surface (wrappers, control nodes,
   commands, manifest tiers, router guards/redirects, style tokens, logic steps, profile
   invariants, render-plan kinds, conformance expect kinds, path grammar).
-- `test/semantic.test.mjs` - all 29 semantic-negative cases produce exactly their expected codes.
+- `test/semantic.test.mjs` - all 31 semantic-negative cases produce exactly their expected codes.
 - `test/render-plan.test.mjs` - deterministic key algorithm, repeat/empty/slot/fragment/error plan
   shapes, inert SSR descriptors, pruned schema defs and spec assertions.
 - `test/operators.test.mjs`, `test/permission.test.mjs`, `expressions-*.test.mjs` - expression

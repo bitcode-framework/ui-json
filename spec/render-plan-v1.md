@@ -240,4 +240,6 @@ before render (`spec/profiles-v1.md`).
   validates the resolved RenderPlan (per `conformance.schema.json` and `spec/conformance-v1.md`).
 - Suite `ssr`: fixture `{ document, manifest, scope, expect: { kind: "ssr", html, plan? } }`
   validates SSR HTML skeleton + client plan parity.
-- An optional future `compile` suite may test `CompiledDocument`; it is not part of v1 conformance.
+- Suite `render-plan` in v1 covers `RenderPlan`; `CompiledDocument` is normative in §2 and is an
+  internal cacheable artifact (not a wire schema), so it does not require a separate conformance
+  suite in v1.

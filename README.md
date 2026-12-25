@@ -33,7 +33,7 @@ tests, and introduces the strict TypeScript toolchain.
 spec/               normative v1 specification (15 documents; see spec/README.md)
 schema/v1/          7 JSON Schema draft 2020-12 files (self-contained, local $refs, Ajv-validated)
 conformance/        canonical conformance manifest + 13 expression fixtures (214 cases) + profiles/render-plan/ssr/text-expressions samples
-examples/           53 positive artifacts, 164 schema-negative examples, 29 semantic-negative cases
+examples/           53 positive artifacts, 166 schema-negative examples, 31 semantic-negative cases
 src/expressions/    TypeScript reference core: AST, operators, paths, permissions, 70 builtins, validator, evaluator, serializer, legacy envelope
 src/conformance/    pure conformance manifest/fixture validation + runner
 scripts/            non-production checks: schema validation + conformance runner (fs + Ajv live here only)
@@ -56,7 +56,7 @@ Start at [`spec/README.md`](spec/README.md). The 15 normative files are:
 | [`spec/expressions-v1.md`](spec/expressions-v1.md) | Canonical expression AST (5 kinds), 25 operators, path grammar/authorization, 70 builtins + additive A5 builtins, budgets, error vocabulary, validation order, legacy compatibility |
 | [`spec/expression-text-v1.md`](spec/expression-text-v1.md) | Authoring text grammar (EBNF, precedence, literals, paths/sigils, sugar, lambda text, canonicalization, text errors/limits) |
 | [`spec/render-plan-v1.md`](spec/render-plan-v1.md) | `CompiledDocument` vs `RenderPlan`, node kinds (5: `element`/`fragment`/`slot`/`repeat`/`error`), key derivation, effective flags/bindings, inert SSR descriptors, parity, limits |
-| [`spec/profiles-v1.md`](spec/profiles-v1.md) | Four profiles, capability manifest, fail-loud checks, `web-ssr` + hydration snapshot + parity, baseline manifests |
+| [`spec/profiles-v1.md`](spec/profiles-v1.md) | Interactive profiles (`web`, `web-ssr`, `flutter`, `react-native`); v1 profile family closed set is six with `email`/`print` normative in WP-UJ-02d (same edition); capability manifest, fail-loud checks, `web-ssr` + hydration snapshot + parity, baseline manifests |
 | [`spec/components-v1.md`](spec/components-v1.md) | Manifest as static ABI (+ strict manifest gates `generate`/`check`/semver guard), composite/native shapes, typed commands/forward, registry/resolution, props/slots/events/a11y, `$bind` forwarding, baseline `ui/*` catalog + `ui/raw-html` sanitizer |
 | [`spec/router-v1.md`](spec/router-v1.md) | `RouterDocument` shape, path grammar/first-match, params/query, route scope/guards, redirects, layout/title, navigate, SSR HTTP mapping, diagnostics |
 | [`spec/codec-v1.md`](spec/codec-v1.md) | Canonical JSON, YAML 1.2 data-mode rules/round-trip, typed UI-XML direction, JSONC/YAML tags, codec package placement, formatter, tooling diagnostics |
@@ -72,7 +72,7 @@ Start at [`spec/README.md`](spec/README.md). The 15 normative files are:
 | [`schema/v1/component-manifest.schema.json`](schema/v1/component-manifest.schema.json) | composite and native component manifests (incl. typed `commands`) |
 | [`schema/v1/router.schema.json`](schema/v1/router.schema.json) | `RouterDocument` artifacts |
 | [`schema/v1/render-plan.schema.json`](schema/v1/render-plan.schema.json) | `RenderPlan` artifacts (`element`/`fragment`/`slot`/`repeat`/`error`) |
-| [`schema/v1/profile.schema.json`](schema/v1/profile.schema.json) | profile capability manifests (4 profiles) |
+| [`schema/v1/profile.schema.json`](schema/v1/profile.schema.json) | profile capability manifests (4 interactive profiles; `email`/`print` v1 families in WP-UJ-02d, same edition) |
 | [`schema/v1/conformance.schema.json`](schema/v1/conformance.schema.json) | conformance manifest and fixture wrappers |
 
 `$id` base: `https://bitcode-framework.github.io/ui-json/schema/v1/` (identifiers only; no API
@@ -106,15 +106,15 @@ the 13 frozen expression fixtures (214 cases; 9 legacy fixtures byte-identical, 
 reference runner passes the `expressions` suite (214/214) and reports the 8 remaining cases as
 explicitly skipped (never passed).
 
-Examples: [`examples/README.md`](examples/README.md) - 53 positive artifacts, 164 schema-negative
-examples and 29 semantic-negative cases per `examples/negative/semantic/` (the semantic checker is
+Examples: [`examples/README.md`](examples/README.md) - 53 positive artifacts, 166 schema-negative
+examples and 31 semantic-negative cases per `examples/negative/semantic/` (the semantic checker is
 test-only and explicitly not a runtime validator).
 
 ## Running checks
 
 ```bash
 npm ci                    # install pinned devDependencies (ajv 8.20.0, typescript 7.1.2; exact)
-npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 53 positives, reject 164 negatives
+npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 53 positives, reject 166 negatives
 npm run typecheck         # tsc --noEmit (strict, noEmit, src/**/*.ts)
 npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression suites
 npm run conformance       # reference runner: 214 expressions cases pass; 8 cases in 4 new suites skipped explicitly

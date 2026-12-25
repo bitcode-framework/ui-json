@@ -50,7 +50,7 @@ of the parts listed in [conformance-v1.md](conformance-v1.md) for the features i
 | [expressions-v1.md](expressions-v1.md) | Canonical expression AST, 25 operators, path grammar/authorization, 70 builtins + A5 additive builtins, budgets, error vocabulary, validation order, legacy compatibility. |
 | [expression-text-v1.md](expression-text-v1.md) | Authoring text grammar (EBNF, precedence, literals, paths/sigils, sugar, lambda text, canonicalization, text errors/limits). |
 | [render-plan-v1.md](render-plan-v1.md) | `CompiledDocument` vs `RenderPlan`, node kinds (5), key derivation, ordering, effective flags/bindings, deferred descriptors, parity, limits. |
-| [profiles-v1.md](profiles-v1.md) | Four profiles, capability manifest, fail-loud checks, `web-ssr` + hydration snapshot + parity, baseline manifests. |
+| [profiles-v1.md](profiles-v1.md) | Interactive profiles (`web`, `web-ssr`, `flutter`, `react-native`); v1 profile family closed set is six with `email`/`print` normative in WP-UJ-02d (same edition); capability manifest, fail-loud checks, `web-ssr` + hydration snapshot + parity, baseline manifests. |
 | [components-v1.md](components-v1.md) | Manifest as static ABI (+ strict manifest gates `generate`/`check`/semver guard), composite/native shapes, typed commands/forward, registry/resolution, props/slots/events/a11y, `$bind` forwarding, baseline `ui/*` catalog + `ui/raw-html` sanitizer. |
 | [router-v1.md](router-v1.md) | `RouterDocument` shape, path grammar/first-match, params/query, route scope/guards, redirects, layout/title, navigate, SSR HTTP mapping, diagnostics. |
 | [codec-v1.md](codec-v1.md) | Canonical JSON, YAML 1.2 data-mode rules/round-trip, typed UI-XML direction, codec package placement, formatter, tooling diagnostics. |
@@ -66,7 +66,7 @@ of the parts listed in [conformance-v1.md](conformance-v1.md) for the features i
 | `component-manifest.schema.json` | `…/schema/v1/component-manifest.schema.json` | A composite or native component manifest (incl. typed `commands`). |
 | `router.schema.json` | `…/schema/v1/router.schema.json` | A `RouterDocument`. |
 | `render-plan.schema.json` | `…/schema/v1/render-plan.schema.json` | A `RenderPlan` artifact. |
-| `profile.schema.json` | `…/schema/v1/profile.schema.json` | A profile capability manifest (4 profiles). |
+| `profile.schema.json` | `…/schema/v1/profile.schema.json` | A profile capability manifest (4 interactive profiles; `email`/`print` v1 families in WP-UJ-02d, same edition). |
 | `conformance.schema.json` | `…/schema/v1/conformance.schema.json` | A conformance manifest or fixture wrapper. |
 
 `$id` base is `https://bitcode-framework.github.io/ui-json/schema/v1/`. Schemas are self-contained:

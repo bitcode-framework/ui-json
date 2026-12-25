@@ -281,7 +281,193 @@
         "dependencies": {
           "$ref": "#/$defs/dependenciesMap"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "web"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "web"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "web"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "web"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "web-ssr"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "web-ssr"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "web-ssr"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "web-ssr"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "flutter"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "flutter"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "flutter"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "flutter"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "react-native"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "react-native"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "react-native"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "react-native"
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "a11y": {
       "type": "object",

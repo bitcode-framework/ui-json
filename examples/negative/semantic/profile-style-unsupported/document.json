@@ -1,0 +1,21 @@
+{
+  "name": "profile-style-unsupported",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    },
+    "style": {
+      "padding": {
+        "$token": "space.4"
+      },
+      "states": {
+        "focus": {
+          "color": {
+            "$token": "color.primary"
+          }
+        }
+      }
+    }
+  }
+}

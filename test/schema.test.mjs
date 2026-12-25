@@ -89,7 +89,7 @@ test('schema-negative examples are rejected', () => {
       count += 1;
     }
   }
-  assert.equal(count, 164, 'expected 164 schema-negative examples rejected');
+  assert.equal(count, 166, 'expected 166 schema-negative examples rejected');
 });
 
 test('semantic-negative documents are schema-valid (they require semantic rules)', () => {
@@ -581,6 +581,45 @@ test('component manifest schema: composite and native tiers plus strict commands
     'profiles must be unique',
   );
   assert.equal(validate('component-manifest', { ...native, profiles: ['email'] }), false);
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      profiles: ['web', 'flutter', 'react-native'],
+      implementation: {
+        web: './chart.ts',
+        flutter: './chart.dart',
+        'react-native': './chart.tsx',
+      },
+    }),
+    true,
+    errors('component-manifest'),
+  );
+  assert.equal(
+    validate('component-manifest', { ...native, implementation: { web: './chart.ts' } }),
+    false,
+    'every declared native profile requires an implementation adapter',
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      profiles: ['web'],
+      implementation: { web: './chart.ts', flutter: './chart.dart' },
+    }),
+    false,
+    'implementation keys must be declared in profiles',
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      profiles: ['web', 'web-ssr', 'flutter', 'react-native'],
+      implementation: {
+        web: './chart.ts',
+        'react-native': './chart.tsx',
+      },
+    }),
+    false,
+    'profiles and implementation keys must be the exact same set',
+  );
   assert.equal(
     validate('component-manifest', {
       ...native,

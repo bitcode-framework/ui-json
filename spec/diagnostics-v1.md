@@ -134,7 +134,7 @@ Severity:
 | `UI_NAMESPACE_RESERVED` | compiler/registry | user component declares reserved namespace `ui` |
 | `UI_TYPE_UNSUPPORTED_PROFILE` | compiler | resolved component does not support the selected profile (`manifest.profiles`) |
 | `UI_COMPONENT_CYCLE` | compiler | composite component dependency cycle |
-| `UI_MANIFEST_INVALID` | compiler/registry | invalid manifest: composite `document.name` ≠ manifest `type` name segment, bad payload type, invalid `commands`/`forward`, missing required manifest field |
+| `UI_MANIFEST_INVALID` | compiler/registry | invalid manifest: composite `document.name` ≠ manifest `type` name segment, bad payload type, invalid `commands`/`forward`, native `profiles`/`implementation` set mismatch, missing required manifest field |
 | `PROFILE_UNKNOWN` | compiler | unknown/invalid profile id (for example `web:react`, `flutter-web`) |
 | `PROFILE_RAWHTML_UNSUPPORTED` | compiler (host capability) | `ui/raw-html` used where `capabilities.rawHtml` is `false` (always in `web-ssr`/`flutter`/`react-native`) |
 | `PROFILE_LAYER_H_UNSUPPORTED` | runtime/compiler | Layer H would have to execute during render (never at document level in `web-ssr` v1) |
@@ -209,7 +209,7 @@ The following old codes are removed and replaced:
 | Removed | Replacement |
 |---|---|
 | `UI_NODE_VARIANT_INVALID` | `UI_UNKNOWN_NODE_KIND` / `UI_DISCRIMINATOR_CONFLICT` |
-| `UI_NODE_VERSION_TARGET` | node `version` pin removed from v1; `UI_PROP_UNKNOWN`/schema rejection |
+| `UI_NODE_VERSION_TARGET` | pre-release code name removed; node `version` pin + semver resolution are v1 scope defined by WP-UJ-02d (Amendment 3) with their own final codes; the WP-UJ-02b node envelope has no `version` field yet (schema rejection) |
 | `UI_COMPONENT_UNRESOLVED` | `UI_TYPE_UNRESOLVED` |
 | `UI_COMPONENT_INVALID` | `UI_MANIFEST_INVALID` / `UI_TYPE_UNSUPPORTED_PROFILE` |
 | `UI_ELSE_WITHOUT_IF` | structurally impossible (`else`/`elif` exist only on `$if`); schema rejection |

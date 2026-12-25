@@ -1,11 +1,21 @@
 # ui-json profiles v1
 
-Normative rules for the four v1 output profiles, their capability manifests, SSR + hydration
-(`web-ssr`) and fail-loud capability checks. Aligned with
+Normative rules for the v1 output profile families (closed set of six: `web`, `web-ssr`,
+`flutter`, `react-native`, `email`, `print`), their capability manifests, SSR + hydration
+(`web-ssr`) and fail-loud capability checks. This WP-UJ-02b schema/spec revision covers the
+**four interactive profiles** (`web`, `web-ssr`, `flutter`, `react-native`) in full; `email` and
+`print` (capability manifests, mappings, conformance) are v1 completeness normative in WP-UJ-02d
+in the same edition v1 (Amendment 3), not deferred outside v1. Aligned with
 `ADR-026` (monorepo `docs/adr/026-ui-json-v1-locked-contract.md`) §10.1, §11, §13 (Amendment 1 A7/A10).
 Machine-readable shape: [`../schema/v1/profile.schema.json`](../schema/v1/profile.schema.json).
 
-## 1. Four profile families (closed set)
+## 1. Profile families (v1 closed set: six)
+
+The v1 profile family closed set is **six**: `web`, `web-ssr`, `flutter`, `react-native`,
+`email`, `print`. This WP-UJ-02b schema/spec revision ships and validates the **four interactive
+profiles** (`web`, `web-ssr`, `flutter`, `react-native`); `email` and `print` (capability manifests,
+mappings, conformance) are v1 completeness normative in WP-UJ-02d in the same edition v1
+(Amendment 3) - there is no deferral outside edition v1.
 
 | Profile | Renderer / capability family | Notes |
 |---|---|---|

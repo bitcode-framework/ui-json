@@ -1,0 +1,9 @@
+{
+  "name": "profile-style-unsupported",
+  "description": "Semantic: style state is not declared by the selected profile capability manifest.",
+  "document": "document.json",
+  "manifest": "profile-style-limited.json",
+  "expect": [
+    "PROFILE_STYLE_UNSUPPORTED"
+  ]
+}

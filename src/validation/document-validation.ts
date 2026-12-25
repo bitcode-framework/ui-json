@@ -11,6 +11,9 @@ import {
   parsePathRoot,
   secondSegment,
 } from './common.ts';
+import { DEFAULT_TOKENS, styleGate } from '../style/index.ts';
+import { parseClassName } from '../style/classname.ts';
+import { validateStyleNode } from '../style/validate.ts';
 
 const SCOPE_ROOTS = ['values', 'meta', 'data', 'services', 'permissions', 'args'];
 const RESERVED_NAMES = new Set<string>([
@@ -31,35 +34,7 @@ const RESERVED_NAMES = new Set<string>([
 ]);
 const RESERVED_ARGS = new Set(['event', 'value', 'result', 'route']);
 const META_RESERVED = new Set(['mode', 'locale', 'dir', 'errors', 'touched', 'pending', 'data']);
-const STYLE_COLOR_TOKEN_PROPERTIES = new Set(['color', 'backgroundColor', 'borderColor']);
-const STYLE_SPACE_TOKEN_PROPERTIES = new Set([
-  'padding',
-  'paddingTop',
-  'paddingRight',
-  'paddingBottom',
-  'paddingLeft',
-  'paddingX',
-  'paddingY',
-  'margin',
-  'marginTop',
-  'marginRight',
-  'marginBottom',
-  'marginLeft',
-  'marginX',
-  'marginY',
-  'gap',
-  'rowGap',
-  'columnGap',
-  'width',
-  'height',
-  'minWidth',
-  'minHeight',
-  'maxWidth',
-  'maxHeight',
-  'borderWidth',
-]);
-const STYLE_RADIUS_TOKEN_PROPERTIES = new Set(['borderRadius']);
-const STYLE_FONT_TOKEN_PROPERTIES = new Set(['fontFamily']);
+export { DEFAULT_TOKENS } from '../style/catalog.ts';
 const EXPR_KINDS = new Set(['literal', 'path', 'op', 'call', 'if']);
 const OPERATOR_ARITY = new Map<string, readonly [number, number | null]>(
   OPERATOR_SPECS.map((spec) => [spec.op, [spec.minArgs, spec.maxArgs] as const]),
@@ -74,34 +49,6 @@ const BUILTIN_NAMESPACES = new Set([
   'types',
   'i18n',
   'object',
-]);
-
-export const DEFAULT_TOKENS: ReadonlySet<string> = new Set([
-  'color.background',
-  'color.foreground',
-  'color.primary',
-  'color.card',
-  'color.destructive',
-  'color.accent',
-  'color.border',
-  'space.0',
-  'space.1',
-  'space.2',
-  'space.3',
-  'space.4',
-  'space.5',
-  'space.6',
-  'space.8',
-  'space.10',
-  'space.12',
-  'radius.none',
-  'radius.sm',
-  'radius.md',
-  'radius.lg',
-  'radius.full',
-  'font.sans',
-  'font.serif',
-  'font.mono',
 ]);
 
 interface BuiltinInfo {
@@ -194,19 +141,6 @@ interface ManifestInfo {
   raw: JsonRecord;
 }
 
-function styleTokenNamespaces(prop: string): string[] {
-  if (STYLE_COLOR_TOKEN_PROPERTIES.has(prop)) return ['color'];
-  if (STYLE_SPACE_TOKEN_PROPERTIES.has(prop)) return ['space'];
-  if (STYLE_RADIUS_TOKEN_PROPERTIES.has(prop)) return ['radius'];
-  if (STYLE_FONT_TOKEN_PROPERTIES.has(prop)) return ['font'];
-  return [];
-}
-
-function tokenNamespace(token: string): string {
-  const dot = token.indexOf('.');
-  return dot === -1 ? '' : token.slice(0, dot);
-}
-
 function normalizeManifestInfo(manifest: unknown): ManifestInfo | null {
   if (!isPlainObject(manifest)) return null;
   const events = Array.isArray(manifest.events)
@@ -281,18 +215,10 @@ export function validateDocument(
   const tokenSet = tokens === null ? DEFAULT_TOKENS : tokens instanceof Set ? tokens : new Set(tokens);
   const profileCaps =
     isPlainObject(manifest) && isPlainObject(manifest.capabilities) ? manifest.capabilities : null;
-  const profileId =
-    isPlainObject(manifest) && typeof manifest.profile === 'string' ? manifest.profile : null;
-  const styleCaps = profileCaps !== null && isPlainObject(profileCaps.styles) ? profileCaps.styles : null;
-  const styleStates =
-    styleCaps !== null && Array.isArray(styleCaps.states)
-      ? new Set(styleCaps.states.filter((item): item is string => typeof item === 'string'))
-      : null;
-  const styleBreakpoints =
-    styleCaps !== null && Array.isArray(styleCaps.breakpoints)
-      ? new Set(styleCaps.breakpoints.filter((item): item is string => typeof item === 'string'))
-      : null;
-  const styleReactiveAllowed = styleCaps === null || styleCaps.reactive !== false;
+  const styleGateValue = styleGate(
+    isPlainObject(manifest) && typeof manifest.profile === 'string' ? manifest.profile : null,
+    manifest,
+  );
 
   const docInputs = isPlainObject(doc.inputs) ? doc.inputs : {};
   const docSlots = isPlainObject(doc.slots) ? doc.slots : {};
@@ -674,45 +600,37 @@ export function validateDocument(
     }
   };
 
-  const checkStyle = (style: unknown, p: string): void => {
+  const containerNames = new Set<string>();
+  const checkStyle = (
+    style: unknown,
+    p: string,
+    hasAncestorContainer: boolean,
+  ): void => {
+    const styleDiagnostics = validateStyleNode(style, p, {
+      gate: styleGateValue,
+      tokens: tokenSet,
+      hasAncestorContainer,
+      onExpr: (expr, exprPath) => checkExprTyped(expr, exprPath),
+    });
+    for (const diagnostic of styleDiagnostics) {
+      add(diagnostic.code, diagnostic.path, diagnostic.message);
+    }
     if (!isPlainObject(style)) return;
-    const checkLayer = (layer: unknown, base: string): void => {
-      if (!isPlainObject(layer)) return;
-      for (const [prop, value] of Object.entries(layer)) {
-        if (prop === 'states' || prop === 'breakpoints') {
-          if (isPlainObject(value)) {
-            for (const [name, nested] of Object.entries(value)) {
-              if (profileCaps !== null) {
-                const supported =
-                  prop === 'states'
-                    ? styleStates !== null && styleStates.has(name)
-                    : styleBreakpoints !== null && styleBreakpoints.has(name);
-                if (!supported) add('PROFILE_STYLE_UNSUPPORTED', `${base}.${prop}.${name}`);
-              }
-              checkLayer(nested, `${base}.${prop}.${name}`);
-            }
-          }
-          continue;
-        }
-        if (profileCaps !== null && profileId === 'react-native' && prop === 'visibility') {
-          add('PROFILE_STYLE_UNSUPPORTED', `${base}.${prop}`);
-        }
-        if (!isPlainObject(value)) continue;
-        if (Object.hasOwn(value, '$token')) {
-          if (typeof value.$token !== 'string' || !tokenSet.has(value.$token)) {
-            add('STYLE_TOKEN_UNKNOWN', `${base}.${prop}`);
-          } else if (!styleTokenNamespaces(prop).includes(tokenNamespace(value.$token))) {
-            add('STYLE_VALUE_INVALID', `${base}.${prop}`);
-          }
-        } else if (Object.hasOwn(value, '$expr')) {
-          if (profileCaps !== null && !styleReactiveAllowed) {
-            add('PROFILE_STYLE_UNSUPPORTED', `${base}.${prop}.$expr`);
-          }
-          checkExprTyped(value.$expr, `${base}.${prop}.$expr`);
-        }
+    const container = style.container;
+    if (isPlainObject(container) && typeof container.name === 'string') {
+      if (containerNames.has(container.name)) {
+        add('STYLE_CONTAINER_INVALID', `${p}.container.name`);
+      } else {
+        containerNames.add(container.name);
       }
-    };
-    checkLayer(style, p);
+    }
+  };
+
+  const checkClassName = (className: unknown, p: string): void => {
+    const parsed = parseClassName(className, p, styleGateValue, tokenSet);
+    for (const diagnostic of parsed.diagnostics) {
+      add(diagnostic.code, diagnostic.path, diagnostic.message);
+    }
   };
 
   const checkI18nProps = (props: unknown, p: string): void => {
@@ -859,6 +777,7 @@ export function validateDocument(
   interface WalkContext {
     inFor: boolean;
     forNames: Set<string>;
+    hasAncestorContainer: boolean;
   }
 
   const walkNode = (node: unknown, p: string, ctx: WalkContext): void => {
@@ -900,11 +819,21 @@ export function validateDocument(
           checkActionItem(item, `${p}.events.${trigger}`);
         }
       }
-      if (node.style !== undefined) checkStyle(node.style, `${p}.style`);
-      if (node.children !== undefined) walkNode(node.children, `${p}.children`, ctx);
+      const declaresContainer =
+        isPlainObject(node.style) && isPlainObject(node.style.container);
+      if (node.style !== undefined) {
+        checkStyle(node.style, `${p}.style`, ctx.hasAncestorContainer || declaresContainer);
+      }
+      if (node.className !== undefined) {
+        checkClassName(node.className, `${p}.className`);
+      }
+      const childCtx: WalkContext = declaresContainer
+        ? { ...ctx, hasAncestorContainer: true }
+        : ctx;
+      if (node.children !== undefined) walkNode(node.children, `${p}.children`, childCtx);
       if (isPlainObject(node.slots)) {
         for (const [slotName, content] of Object.entries(node.slots)) {
-          walkNode(content, `${p}.slots.${slotName}`, ctx);
+          walkNode(content, `${p}.slots.${slotName}`, childCtx);
         }
       }
       return;
@@ -961,14 +890,22 @@ export function validateDocument(
       const nextForNames = new Set(ctx.forNames);
       nextForNames.add(asName);
       nextForNames.add(indexName);
-      walkNode(node.children, `${p}.children`, { inFor: true, forNames: nextForNames });
+      walkNode(node.children, `${p}.children`, {
+        inFor: true,
+        forNames: nextForNames,
+        hasAncestorContainer: ctx.hasAncestorContainer,
+      });
       if (Object.hasOwn(node, 'empty')) walkNode(node.empty, `${p}.empty`, ctx);
     }
   };
 
   for (const [key, value] of Object.entries(docSlots)) {
     if (isPlainObject(value) && value.fallback !== undefined) {
-      walkNode(value.fallback, `slots.${key}.fallback`, { inFor: false, forNames: new Set() });
+      walkNode(value.fallback, `slots.${key}.fallback`, {
+        inFor: false,
+        forNames: new Set(),
+        hasAncestorContainer: false,
+      });
     }
   }
   if (isPlainObject(doc.state)) {
@@ -1009,7 +946,7 @@ export function validateDocument(
     for (const child of Object.values(value)) collectIds(child);
   };
   collectIds(doc.root);
-  walkNode(doc.root, 'root', { inFor: false, forNames: new Set() });
+  walkNode(doc.root, 'root', { inFor: false, forNames: new Set(), hasAncestorContainer: false });
 
   void isWrapper;
   return findings;

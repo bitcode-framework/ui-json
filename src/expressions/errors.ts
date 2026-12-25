@@ -66,7 +66,18 @@ export function isExpressionError(value: unknown): value is ExpressionError {
 }
 
 export type DiagnosticSeverity = 'error' | 'warning';
-export type DiagnosticSource = 'language' | 'expression' | 'logic' | 'profile' | 'runtime';
+export type DiagnosticSource =
+  | 'language'
+  | 'expression'
+  | 'logic'
+  | 'profile'
+  | 'runtime'
+  | 'style'
+  | 'router'
+  | 'form'
+  | 'ssr'
+  | 'codec'
+  | 'manifest';
 
 export interface Diagnostic {
   code: string;

@@ -63,7 +63,7 @@ rejected. `expect` is a strict closed object per `kind` (§4).
 | `profiles` | reserved/skipped | `profileCase` |
 | `actions` | reserved/skipped | `actionCase` |
 | `ssr` | reserved/skipped | `ssrCase` |
-| `text-expressions` | reserved/skipped (parser WP-UJ-02c) | `textExpressionCase` |
+| `text-expressions` | **implemented** (133 cases, WP-UJ-02c) | `textExpressionCase` |
 | `router` | reserved/skipped | `routerCase` |
 | `styles` | reserved/skipped | `styleCase` |
 | `data-sources` | reserved/skipped | `dataSourceCase` |
@@ -132,10 +132,13 @@ expects `html` with accessible fallback and `diagnostics` including `SSR_RENDER_
 
 ### 3.8 `textExpressionCase`
 
-`{ id, text, expect }`. `text` is a non-empty string up to 4096 characters. `expect` is
+`{ id, text, expect }`. `text` is a non-empty string; the fixture wrapper schema bounds `text` at
+`maxLength: 4096`, while the normative parser length limit is 4096 UTF-16 code units (see
+[expression-text-v1.md](expression-text-v1.md) §2, including astral boundary fixtures). `expect` is
 `canonical | error` (canonical AST or error code `EXPR_TEXT_*`). Covers nested lambdas (depth 2),
-sugar and grammar errors; the reference runner reports the suite as explicit `SKIP` until the
-text parser module is implemented (WP-UJ-02c).
+sugar, grammar/call-form/path canonicalization, all 27 operator call forms, errors and resource
+limits (text length, AST depth, parser nesting, `-0`); the reference runner executes the suite
+(canonical AST deep equality or exact error-code compare) and passes 133/133 cases across 7 fixtures.
 
 ### 3.9 `routerCase`
 
@@ -242,17 +245,18 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 
 - A runner loads the manifest and every listed fixture, validates wrappers, and dispatches each
   suite through the same case semantics. The TypeScript reference runner (`src/conformance/`)
-  implements `expressions` only; all other suites are reported with status `skipped` and per-case
-  skipped entries (never passed, never silently ignored, never fake-passed).
+  implements `expressions` and `text-expressions`; all other suites are reported with status
+  `skipped` and per-case skipped entries (never passed, never silently ignored, never fake-passed).
 - Fixed defaults: clock `2026-01-01T00:00:00.000Z`, locale `en`. The clock option must be a full
   ISO-8601 instant (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:?\d{2})$`)
   with valid calendar/clock components and offset in range.
 - `--suite <name>` filters suites; unknown or non-manifest suites are fatal.
 - A fatal wrapper error exits non-zero before executing cases.
-- `expressions` output must remain `PASS expressions: 214/214 cases, 0 failed`. New suites
-  (`logic`, `document`, `render-plan`, `profiles`, `actions`, `ssr`, `text-expressions`, `router`,
-  `styles`, `data-sources`, `components`, `codec`) must print explicit `SKIP` lines until
-  implemented, never be omitted or counted as passed.
+- `expressions` output must remain `PASS expressions: 214/214 cases, 0 failed`; `text-expressions`
+  output must be `PASS text-expressions: 133/133 cases, 0 failed`. New suites
+  (`logic`, `document`, `render-plan`, `profiles`, `actions`, `ssr`, `router`, `styles`,
+  `data-sources`, `components`, `codec`) must print explicit `SKIP` lines until implemented, never
+  be omitted or counted as passed.
 - `conformance/expressions/*.json` is frozen: 13 files, 214 cases; 9 legacy files are byte-identical
   to their original sha256 (pinned by `test/fixtures-legacy.test.mjs`; 4 v1 files pinned by the same
   suite). No WP may modify these fixtures.
@@ -274,7 +278,11 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `render-plan/sample.json` | `render-plan` | plan fixture (schema-valid, SKIP) |
 | `actions/sample.json` | `actions` | action trace fixture (schema-valid, SKIP) |
 | `ssr/sample.json` | `ssr` | SSR fixture (schema-valid, SKIP) |
-| `text-expressions/sample.json` | `text-expressions` | text grammar fixture (nested lambda/sugar, schema-valid, SKIP) |
+| `text-expressions/sample.json` | `text-expressions` | 3 text grammar cases (nested lambda/sugar, executed) |
+| `text-expressions/grammar.json` | `text-expressions` | 22 precedence/literal/path/optional/call-form cases (executed) |
+| `text-expressions/sugar.json` | `text-expressions` | 10 A5 sugar/null-check/optional-path cases (executed) |
+| `text-expressions/lambdas.json` | `text-expressions` | 10 lambda/nested-depth-2 cases (executed) |
+| `text-expressions/errors.json` | `text-expressions` | 30 syntax/path/arity/lambda/limit error cases (executed) |
 | `router/sample.json` | `router` | router fixture (nested/guard/head, schema-valid, SKIP) |
 | `styles/sample.json` | `styles` | style fixture (`className`/container/transition, schema-valid, SKIP) |
 | `data-sources/sample.json` | `data-sources` | race/status trace fixture (schema-valid, SKIP) |

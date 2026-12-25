@@ -138,6 +138,13 @@ function validatePath(
   location: string,
   state: ValidationState,
 ): void {
+  if (Object.hasOwn(node, 'optional') && typeof node.optional !== 'boolean') {
+    state.errors.push(
+      exprError('EXPR_NODE_INVALID', 'Path optional field must be a boolean.', {
+        nodePath: fieldPathFor(location, 'path', 'optional'),
+      }),
+    );
+  }
   const rawPath: unknown = node.path;
   const parsed = parsePath(rawPath);
   if (!parsed.ok) {

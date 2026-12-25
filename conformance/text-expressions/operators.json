@@ -1,0 +1,170 @@
+{
+  "specVersion": "v1",
+  "name": "textExpressionOperators",
+  "description": "Expression text operator call forms for all 27 canonical operators.",
+  "suite": "text-expressions",
+  "cases": [
+    {
+      "id": "text-operator-call-eq-01",
+      "description": "operator call form eq maps to canonical op eq",
+      "text": "eq(values.a, values.b)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"eq","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"}]}}
+    },
+    {
+      "id": "text-operator-call-ne-01",
+      "description": "operator call form ne maps to canonical op ne",
+      "text": "ne(values.a, values.b)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"ne","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"}]}}
+    },
+    {
+      "id": "text-operator-call-gt-01",
+      "description": "operator call form gt maps to canonical op gt",
+      "text": "gt(values.a, values.b)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"gt","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"}]}}
+    },
+    {
+      "id": "text-operator-call-gte-01",
+      "description": "operator call form gte maps to canonical op gte",
+      "text": "gte(values.a, values.b)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"gte","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"}]}}
+    },
+    {
+      "id": "text-operator-call-lt-01",
+      "description": "operator call form lt maps to canonical op lt",
+      "text": "lt(values.a, values.b)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"lt","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"}]}}
+    },
+    {
+      "id": "text-operator-call-lte-01",
+      "description": "operator call form lte maps to canonical op lte",
+      "text": "lte(values.a, values.b)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"lte","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"}]}}
+    },
+    {
+      "id": "text-operator-call-and-01",
+      "description": "operator call form and maps to canonical op and",
+      "text": "and(values.a, values.b, values.c)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"and","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"},{"kind":"path","path":"values.c"}]}}
+    },
+    {
+      "id": "text-operator-call-or-01",
+      "description": "operator call form or maps to canonical op or",
+      "text": "or(values.a, values.b, values.c)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"or","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"},{"kind":"path","path":"values.c"}]}}
+    },
+    {
+      "id": "text-operator-call-not-01",
+      "description": "operator call form not maps to canonical op not",
+      "text": "not(values.flag)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"not","args":[{"kind":"path","path":"values.flag"}]}}
+    },
+    {
+      "id": "text-operator-call-add-01",
+      "description": "operator call form add maps to canonical op add",
+      "text": "add(1, 2)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"add","args":[{"kind":"literal","value":1},{"kind":"literal","value":2}]}}
+    },
+    {
+      "id": "text-operator-call-sub-01",
+      "description": "operator call form sub maps to canonical op sub",
+      "text": "sub(5, 2)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"sub","args":[{"kind":"literal","value":5},{"kind":"literal","value":2}]}}
+    },
+    {
+      "id": "text-operator-call-mul-01",
+      "description": "operator call form mul maps to canonical op mul",
+      "text": "mul(3, 4)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"mul","args":[{"kind":"literal","value":3},{"kind":"literal","value":4}]}}
+    },
+    {
+      "id": "text-operator-call-div-01",
+      "description": "operator call form div maps to canonical op div",
+      "text": "div(8, 2)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"div","args":[{"kind":"literal","value":8},{"kind":"literal","value":2}]}}
+    },
+    {
+      "id": "text-operator-call-mod-01",
+      "description": "operator call form mod maps to canonical op mod",
+      "text": "mod(5, 2)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"mod","args":[{"kind":"literal","value":5},{"kind":"literal","value":2}]}}
+    },
+    {
+      "id": "text-operator-call-neg-01",
+      "description": "operator call form neg maps to canonical op neg",
+      "text": "neg(values.a)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"neg","args":[{"kind":"path","path":"values.a"}]}}
+    },
+    {
+      "id": "text-operator-call-sum-01",
+      "description": "operator call form sum maps to canonical op sum",
+      "text": "sum(data.a, data.b)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"sum","args":[{"kind":"path","path":"data.a"},{"kind":"path","path":"data.b"}]}}
+    },
+    {
+      "id": "text-operator-call-count-01",
+      "description": "operator call form count maps to canonical op count",
+      "text": "count(data.items)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"count","args":[{"kind":"path","path":"data.items"}]}}
+    },
+    {
+      "id": "text-operator-call-min-01",
+      "description": "operator call form min maps to canonical op min",
+      "text": "min(data.items)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"min","args":[{"kind":"path","path":"data.items"}]}}
+    },
+    {
+      "id": "text-operator-call-max-01",
+      "description": "operator call form max maps to canonical op max",
+      "text": "max(data.items)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"max","args":[{"kind":"path","path":"data.items"}]}}
+    },
+    {
+      "id": "text-operator-call-avg-01",
+      "description": "operator call form avg maps to canonical op avg",
+      "text": "avg(data.items)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"avg","args":[{"kind":"path","path":"data.items"}]}}
+    },
+    {
+      "id": "text-operator-call-concat-01",
+      "description": "operator call form concat maps to canonical op concat",
+      "text": "concat(\"a\", \"b\")",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"concat","args":[{"kind":"literal","value":"a"},{"kind":"literal","value":"b"}]}}
+    },
+    {
+      "id": "text-operator-call-contains-01",
+      "description": "operator call form contains maps to canonical op contains",
+      "text": "contains(values.text, \"x\")",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"contains","args":[{"kind":"path","path":"values.text"},{"kind":"literal","value":"x"}]}}
+    },
+    {
+      "id": "text-operator-call-startsWith-01",
+      "description": "operator call form startsWith maps to canonical op startsWith",
+      "text": "startsWith(values.text, \"pre\")",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"startsWith","args":[{"kind":"path","path":"values.text"},{"kind":"literal","value":"pre"}]}}
+    },
+    {
+      "id": "text-operator-call-endsWith-01",
+      "description": "operator call form endsWith maps to canonical op endsWith",
+      "text": "endsWith(values.text, \"suf\")",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"endsWith","args":[{"kind":"path","path":"values.text"},{"kind":"literal","value":"suf"}]}}
+    },
+    {
+      "id": "text-operator-call-isEmpty-01",
+      "description": "operator call form isEmpty maps to canonical op isEmpty",
+      "text": "isEmpty(data.items)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"isEmpty","args":[{"kind":"path","path":"data.items"}]}}
+    },
+    {
+      "id": "text-operator-call-isNotEmpty-01",
+      "description": "operator call form isNotEmpty maps to canonical op isNotEmpty",
+      "text": "isNotEmpty(data.items)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"isNotEmpty","args":[{"kind":"path","path":"data.items"}]}}
+    },
+    {
+      "id": "text-operator-call-coalesce-01",
+      "description": "operator call form coalesce maps to canonical op coalesce",
+      "text": "coalesce(values.a, values.b, values.c)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"coalesce","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"},{"kind":"path","path":"values.c"}]}}
+    }
+  ]
+}

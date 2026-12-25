@@ -1,0 +1,188 @@
+{
+  "specVersion": "v1",
+  "name": "textExpressionGrammar",
+  "description": "Expression text precedence, literals, paths, optional access, call forms and operator mapping.",
+  "suite": "text-expressions",
+  "cases": [
+    {
+      "id": "text-grammar-precedence-01",
+      "description": "multiplication binds tighter than addition",
+      "text": "values.a + values.b * 2",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"add","args":[{"kind":"path","path":"values.a"},{"kind":"op","op":"mul","args":[{"kind":"path","path":"values.b"},{"kind":"literal","value":2}]}]}}
+    },
+    {
+      "id": "text-grammar-parens-01",
+      "description": "parentheses override precedence",
+      "text": "(1 + 2) * 3",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"mul","args":[{"kind":"op","op":"add","args":[{"kind":"literal","value":1},{"kind":"literal","value":2}]},{"kind":"literal","value":3}]}}
+    },
+    {
+      "id": "text-grammar-negative-literal-01",
+      "description": "directly written negative number stays a literal",
+      "text": "-5",
+      "expect": {"kind":"canonical","ast":{"kind":"literal","value":-5}}
+    },
+    {
+      "id": "text-grammar-negative-expr-01",
+      "description": "unary minus on a parenthesized expression maps to op neg",
+      "text": "-(values.a)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"neg","args":[{"kind":"path","path":"values.a"}]}}
+    },
+    {
+      "id": "text-grammar-remainder-01",
+      "description": "percent maps to the mod operator",
+      "text": "values.a % 2",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"mod","args":[{"kind":"path","path":"values.a"},{"kind":"literal","value":2}]}}
+    },
+    {
+      "id": "text-grammar-boolean-01",
+      "description": "unary ! and && map to not/and",
+      "text": "!values.flag && values.ok",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"and","args":[{"kind":"op","op":"not","args":[{"kind":"path","path":"values.flag"}]},{"kind":"path","path":"values.ok"}]}}
+    },
+    {
+      "id": "text-grammar-coalesce-01",
+      "description": "coalesce chains flatten into one left-associative op",
+      "text": "values.a ?? values.b ?? values.c",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"coalesce","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"},{"kind":"path","path":"values.c"}]}}
+    },
+    {
+      "id": "text-grammar-ternary-01",
+      "description": "ternary is right-associative and maps to if",
+      "text": "values.a ? values.b : values.c ? values.d : values.e",
+      "expect": {"kind":"canonical","ast":{"kind":"if","test":{"kind":"path","path":"values.a"},"then":{"kind":"path","path":"values.b"},"else":{"kind":"if","test":{"kind":"path","path":"values.c"},"then":{"kind":"path","path":"values.d"},"else":{"kind":"path","path":"values.e"}}}}
+    },
+    {
+      "id": "text-grammar-comparison-chain-01",
+      "description": "comparison operators map to gt/gte/lt/lte and bind tighter than &&",
+      "text": "values.a < values.b && values.b <= values.c",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"and","args":[{"kind":"op","op":"lt","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"}]},{"kind":"op","op":"lte","args":[{"kind":"path","path":"values.b"},{"kind":"path","path":"values.c"}]}]}}
+    },
+    {
+      "id": "text-grammar-string-escape-01",
+      "description": "single-quoted string with escaped quote and newline escapes",
+      "text": "'it\\'s\\n'",
+      "expect": {"kind":"canonical","ast":{"kind":"literal","value":"it's\n"}}
+    },
+    {
+      "id": "text-grammar-number-exponent-01",
+      "description": "exponent number literal canonicalizes to its numeric value",
+      "text": "1e3",
+      "expect": {"kind":"canonical","ast":{"kind":"literal","value":1000}}
+    },
+    {
+      "id": "text-grammar-path-index-01",
+      "description": "bracketed numeric index normalizes leading zeros",
+      "text": "data.items[007].name",
+      "expect": {"kind":"canonical","ast":{"kind":"path","path":"data.items[7].name"}}
+    },
+    {
+      "id": "text-grammar-path-index-sigil-01",
+      "description": "bracketed $index sigil is a valid index accessor",
+      "text": "data.items[$index]",
+      "expect": {"kind":"canonical","ast":{"kind":"path","path":"data.items[$index]"}}
+    },
+    {
+      "id": "text-grammar-path-root-sigil-01",
+      "description": "$root is a valid path root",
+      "text": "$root.values.x",
+      "expect": {"kind":"canonical","ast":{"kind":"path","path":"$root.values.x"}}
+    },
+    {
+      "id": "text-grammar-path-optional-01",
+      "description": "optional access canonicalizes to one path node with optional true",
+      "text": "data.customer?.address.zip",
+      "expect": {"kind":"canonical","ast":{"kind":"path","path":"data.customer.address.zip","optional":true}}
+    },
+    {
+      "id": "text-grammar-path-quoted-key-01",
+      "description": "quoted key that normalizes to a canonical property segment",
+      "text": "values[\"first_name\"]",
+      "expect": {"kind":"canonical","ast":{"kind":"path","path":"values.first_name"}}
+    },
+    {
+      "id": "text-grammar-operator-call-01",
+      "description": "operator call form maps to op with the same name",
+      "text": "isEmpty(data.items)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"isEmpty","args":[{"kind":"path","path":"data.items"}]}}
+    },
+    {
+      "id": "text-grammar-operator-call-02",
+      "description": "multi-argument operator call form keeps source argument order",
+      "text": "sum(data.a, data.b)",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"sum","args":[{"kind":"path","path":"data.a"},{"kind":"path","path":"data.b"}]}}
+    },
+    {
+      "id": "text-grammar-builtin-call-01",
+      "description": "builtin namespace call stays a call node",
+      "text": "array.length(data.items)",
+      "expect": {"kind":"canonical","ast":{"kind":"call","fn":"array.length","args":[{"kind":"path","path":"data.items"}]}}
+    },
+    {
+      "id": "text-grammar-builtin-call-02",
+      "description": "math.mod call is the builtin, not the % operator",
+      "text": "math.mod(values.a, 2)",
+      "expect": {"kind":"canonical","ast":{"kind":"call","fn":"math.mod","args":[{"kind":"path","path":"values.a"},{"kind":"literal","value":2}]}}
+    },
+    {
+      "id": "text-grammar-builtin-call-03",
+      "description": "i18n.t call with explicit params and locale arguments",
+      "text": "i18n.t(\"common.ok\", values.params, \"pt-BR\")",
+      "expect": {"kind":"canonical","ast":{"kind":"call","fn":"i18n.t","args":[{"kind":"literal","value":"common.ok"},{"kind":"path","path":"values.params"},{"kind":"literal","value":"pt-BR"}]}}
+    },
+    {
+      "id": "text-grammar-builtin-call-04",
+      "description": "object.get call with path and omitted default",
+      "text": "object.get(data.record, \"a.b[0]\")",
+      "expect": {"kind":"canonical","ast":{"kind":"call","fn":"object.get","args":[{"kind":"path","path":"data.record"},{"kind":"literal","value":"a.b[0]"}]}}
+    },
+    {
+      "id": "text-grammar-precedence-assoc-01",
+      "description": "subtraction is left associative",
+      "text": "values.a - values.b - values.c",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"sub","args":[{"kind":"op","op":"sub","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"}]},{"kind":"path","path":"values.c"}]}}
+    },
+    {
+      "id": "text-grammar-string-escape-02",
+      "description": "unicode escape and tab escape canonicalize",
+      "text": "\"\\u0041\\t\"",
+      "expect": {"kind":"canonical","ast":{"kind":"literal","value":"A\t"}}
+    },
+    {
+      "id": "text-grammar-number-decimal-01",
+      "description": "decimal number literal canonicalizes",
+      "text": "1.5",
+      "expect": {"kind":"canonical","ast":{"kind":"literal","value":1.5}}
+    },
+    {
+      "id": "text-grammar-path-sigil-parent-01",
+      "description": "$parent sigil path canonicalizes",
+      "text": "$parent.name",
+      "expect": {"kind":"canonical","ast":{"kind":"path","path":"$parent.name"}}
+    },
+    {
+      "id": "text-grammar-path-bracket-index-self-01",
+      "description": "$self bracket index canonicalizes",
+      "text": "data.items[$self]",
+      "expect": {"kind":"canonical","ast":{"kind":"path","path":"data.items[$self]"}}
+    },
+    {
+      "id": "text-grammar-unknown-call-01",
+      "description": "unknown call stays a canonical call node",
+      "text": "unknownFn(data.x)",
+      "expect": {"kind":"canonical","ast":{"kind":"call","fn":"unknownFn","args":[{"kind":"path","path":"data.x"}]}}
+    },
+    {
+      "id": "text-grammar-builtin-call-05",
+      "description": "i18n.t with default params call shape",
+      "text": "i18n.t(\"common.ok\")",
+      "expect": {"kind":"canonical","ast":{"kind":"call","fn":"i18n.t","args":[{"kind":"literal","value":"common.ok"}]}}
+    },
+    {
+      "id": "text-grammar-builtin-call-06",
+      "description": "object.get with default call shape",
+      "text": "object.get(data.record, \"a.b[0]\", values.fallback)",
+      "expect": {"kind":"canonical","ast":{"kind":"call","fn":"object.get","args":[{"kind":"path","path":"data.record"},{"kind":"literal","value":"a.b[0]"},{"kind":"path","path":"values.fallback"}]}}
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "specVersion": "v1",
+  "name": "textExpressionErrors",
+  "description": "Expression text grammar, path, operator-arity and lambda errors plus resource limits.",
+  "suite": "text-expressions",
+  "cases": [
+    {
+      "id": "text-error-syntax-01",
+      "description": "line comment marker is rejected",
+      "text": "values.a // comment",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-02",
+      "description": "block comment marker is rejected",
+      "text": "/* block */ 1",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-03",
+      "description": "hash comment marker is rejected",
+      "text": "# hash",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-04",
+      "description": "array literals are rejected",
+      "text": "[1, 2]",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-05",
+      "description": "object literals are rejected",
+      "text": "{\"a\": 1}",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-06",
+      "description": "forbidden keyword typeof is rejected",
+      "text": "typeof values.a",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-07",
+      "description": "forbidden keyword new is rejected",
+      "text": "new Foo()",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-08",
+      "description": "unterminated string literal is rejected",
+      "text": "'unterminated",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-09",
+      "description": "invalid string escape is rejected",
+      "text": "\"bad\\qescape\"",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-10",
+      "description": "unbalanced parentheses are rejected",
+      "text": "(1 + 2",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-11",
+      "description": "trailing tokens are rejected",
+      "text": "1 2",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-12",
+      "description": "standalone first-class lambda is rejected",
+      "text": "x => x + 1",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-13",
+      "description": "lambda body returning a lambda is rejected",
+      "text": "array.map(data.xs, x => y => x + y)",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-14",
+      "description": "lambda outside lambda argument position is rejected",
+      "text": "array.map(x => x, data.xs)",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-15",
+      "description": "reserved lambda parameter is rejected",
+      "text": "array.map(data.xs, (event) => event)",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-16",
+      "description": "duplicate lambda parameter is rejected",
+      "text": "array.map(data.xs, (x, x) => x)",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-17",
+      "description": "optional call syntax is rejected",
+      "text": "data.fn?.(1)",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-path-01",
+      "description": "trailing dot in path is malformed",
+      "text": "values.",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-path-02",
+      "description": "unknown bare path root is malformed",
+      "text": "foo.bar",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-path-03",
+      "description": "$index is not a valid path root",
+      "text": "$index",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-path-04",
+      "description": "forbidden prototype segment is malformed",
+      "text": "values.__proto__",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-path-05",
+      "description": "non-integer bracket index is malformed",
+      "text": "values[1.5]",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-path-06",
+      "description": "quoted key that cannot normalize to a canonical segment is malformed",
+      "text": "values[\"not-canonical\"]",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-lambda-arity-01",
+      "description": "reduce lambda with one parameter is rejected eagerly",
+      "text": "array.reduce(data.xs, x => x, 0)",
+      "expect": {"kind":"error","code":"EXPR_CALL_ARG_TYPE"}
+    },
+    {
+      "id": "text-error-lambda-arity-02",
+      "description": "map lambda with three parameters is rejected eagerly",
+      "text": "array.map(data.xs, (x, i, j) => x)",
+      "expect": {"kind":"error","code":"EXPR_CALL_ARG_TYPE"}
+    },
+    {
+      "id": "text-error-lambda-arity-03",
+      "description": "sort lambda with one parameter is rejected eagerly",
+      "text": "array.sort(data.xs, x => x)",
+      "expect": {"kind":"error","code":"EXPR_CALL_ARG_TYPE"}
+    },
+    {
+      "id": "text-error-lambda-depth-01",
+      "description": "three nested lambdas exceed the maximum depth of two",
+      "text": "array.map(data.groups, g => array.map(g.vals, v => array.map(v, w => w)))",
+      "expect": {"kind":"error","code":"EXPR_TEXT_LAMBDA_DEPTH"}
+    },
+    {
+      "id": "text-error-op-arity-01",
+      "description": "operator call form with wrong arity is EXPR_OP_ARITY",
+      "text": "isEmpty(1, 2)",
+      "expect": {"kind":"error","code":"EXPR_OP_ARITY"}
+    },
+    {
+      "id": "text-error-op-arity-02",
+      "description": "operator call form missing an operand is EXPR_OP_ARITY",
+      "text": "div(1)",
+      "expect": {"kind":"error","code":"EXPR_OP_ARITY"}
+    },
+    {
+      "id": "text-error-too-long-ast-depth-01",
+      "description": "canonical AST depth above 64 reports EXPR_TEXT_TOO_LONG",
+      "text": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!values.x",
+      "expect": {"kind":"error","code":"EXPR_TEXT_TOO_LONG"}
+    },
+    {
+      "id": "text-error-syntax-18",
+      "description": "lambda parameter value is reserved",
+      "text": "array.map(data.xs, (value) => value)",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-19",
+      "description": "lambda parameter result is reserved",
+      "text": "array.map(data.xs, (result) => result)",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-syntax-20",
+      "description": "lambda parameter route is reserved",
+      "text": "array.map(data.xs, (route) => route)",
+      "expect": {"kind":"error","code":"EXPR_TEXT_SYNTAX"}
+    },
+    {
+      "id": "text-error-path-07",
+      "description": "arbitrary expression in path brackets is rejected",
+      "text": "values[values.k]",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-path-08",
+      "description": "quoted key that is not a canonical property is rejected",
+      "text": "values[\"display-name\"]",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-path-09",
+      "description": "negative index is rejected in text path brackets",
+      "text": "values[-1]",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-path-10",
+      "description": "index beyond safe integer is rejected",
+      "text": "values[9999999999999999999999]",
+      "expect": {"kind":"error","code":"EXPR_PATH_MALFORMED"}
+    },
+    {
+      "id": "text-error-op-arity-03",
+      "description": "mod call form requires two arguments",
+      "text": "mod(1)",
+      "expect": {"kind":"error","code":"EXPR_OP_ARITY"}
+    },
+    {
+      "id": "text-error-op-arity-04",
+      "description": "neg call form requires one argument",
+      "text": "neg(1, 2)",
+      "expect": {"kind":"error","code":"EXPR_OP_ARITY"}
+    }
+  ]
+}

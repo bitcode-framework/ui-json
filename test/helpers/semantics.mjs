@@ -19,6 +19,7 @@ const RESERVED_NAMES = new Set([
   'validate',
   'types',
   'i18n',
+  'object',
 ]);
 const RESERVED_ARGS = new Set(['event', 'value', 'result', 'route']);
 const META_RESERVED = new Set(['mode', 'locale', 'dir', 'errors', 'touched', 'pending', 'data']);
@@ -66,6 +67,8 @@ const OPERATOR_ARITY = {
   sub: [2, 2],
   mul: [2, 2],
   div: [2, 2],
+  mod: [2, 2],
+  neg: [1, 1],
   sum: [1, null],
   count: [1, null],
   min: [1, null],
@@ -79,7 +82,7 @@ const OPERATOR_ARITY = {
   isNotEmpty: [1, 1],
   coalesce: [2, null],
 };
-const BUILTIN_NAMESPACES = new Set(['math', 'string', 'array', 'date', 'format', 'validate', 'types', 'i18n']);
+const BUILTIN_NAMESPACES = new Set(['math', 'string', 'array', 'date', 'format', 'validate', 'types', 'i18n', 'object']);
 
 const DEFAULT_TOKENS = new Set([
   'color.background',

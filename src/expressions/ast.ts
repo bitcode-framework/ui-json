@@ -3,7 +3,7 @@ import { EXPRESSION_NODE_KINDS } from './types.ts';
 
 export const NODE_FIELDS: Readonly<Record<ExpressionKind, ReadonlySet<string>>> = {
   literal: new Set(['kind', 'value']),
-  path: new Set(['kind', 'path']),
+  path: new Set(['kind', 'path', 'optional']),
   op: new Set(['kind', 'op', 'args']),
   call: new Set(['kind', 'fn', 'args']),
   if: new Set(['kind', 'test', 'then', 'else']),

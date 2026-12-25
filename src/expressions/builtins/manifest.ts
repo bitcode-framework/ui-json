@@ -1,4 +1,4 @@
-export type BuiltinNamespace = 'math' | 'string' | 'array' | 'date' | 'format' | 'validate';
+export type BuiltinNamespace = 'math' | 'string' | 'array' | 'date' | 'format' | 'validate' | 'types' | 'i18n' | 'object';
 
 export type BuiltinTimezone = 'utc' | 'explicit-arg';
 export type BuiltinLocale = 'explicit-arg' | 'invariant';
@@ -82,6 +82,15 @@ const ROWS: readonly SpecRow[] = [
   { name: 'array.compact', params: 'array', result: 'array' },
   { name: 'array.length', params: 'array', result: 'number' },
   { name: 'array.from', params: 'any...', result: 'array' },
+  { name: 'array.append', params: 'array,any', result: 'array' },
+  { name: 'array.removeAt', params: 'array,number', result: 'array' },
+  { name: 'array.concat', params: 'array,array', result: 'array' },
+
+  { name: 'types.isNull', params: 'any', result: 'boolean' },
+  { name: 'types.toNumber', params: 'any', result: 'number|null' },
+
+  { name: 'i18n.t', params: 'string,object?,string?', result: 'string', locale: 'explicit-arg' },
+  { name: 'object.get', params: 'any,string,any?', result: 'any' },
 
   { name: 'date.now', params: 'none', result: 'string', deterministic: false, timezone: 'utc' },
   { name: 'date.parse', params: 'string,string', result: 'string', timezone: 'explicit-arg' },

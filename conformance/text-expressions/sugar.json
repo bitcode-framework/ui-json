@@ -1,0 +1,74 @@
+{
+  "specVersion": "v1",
+  "name": "textExpressionSugar",
+  "description": "A5 text sugar canonicalization: null checks, boolean/coalesce chains and optional paths.",
+  "suite": "text-expressions",
+  "cases": [
+    {
+      "id": "text-sugar-null-ne-01",
+      "description": "x != null canonicalizes to not(types.isNull(x))",
+      "text": "values.x != null",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"not","args":[{"kind":"call","fn":"types.isNull","args":[{"kind":"path","path":"values.x"}]}]}}
+    },
+    {
+      "id": "text-sugar-null-left-01",
+      "description": "null == x canonicalizes to types.isNull(x)",
+      "text": "null == values.x",
+      "expect": {"kind":"canonical","ast":{"kind":"call","fn":"types.isNull","args":[{"kind":"path","path":"values.x"}]}}
+    },
+    {
+      "id": "text-sugar-eq-values-01",
+      "description": "equality without null stays op eq",
+      "text": "values.x == values.y",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"eq","args":[{"kind":"path","path":"values.x"},{"kind":"path","path":"values.y"}]}}
+    },
+    {
+      "id": "text-sugar-ne-values-01",
+      "description": "inequality without null stays op ne",
+      "text": "values.x != values.y",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"ne","args":[{"kind":"path","path":"values.x"},{"kind":"path","path":"values.y"}]}}
+    },
+    {
+      "id": "text-sugar-and-chain-01",
+      "description": "&& chain flattens to one and op",
+      "text": "values.a && values.b && values.c",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"and","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"},{"kind":"path","path":"values.c"}]}}
+    },
+    {
+      "id": "text-sugar-or-chain-01",
+      "description": "|| chain flattens to one or op",
+      "text": "values.a || values.b || values.c",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"or","args":[{"kind":"path","path":"values.a"},{"kind":"path","path":"values.b"},{"kind":"path","path":"values.c"}]}}
+    },
+    {
+      "id": "text-sugar-coalesce-precedence-01",
+      "description": "?? binds looser than &&",
+      "text": "values.x ?? values.y && values.z",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"coalesce","args":[{"kind":"path","path":"values.x"},{"kind":"op","op":"and","args":[{"kind":"path","path":"values.y"},{"kind":"path","path":"values.z"}]}]}}
+    },
+    {
+      "id": "text-sugar-optional-chain-01",
+      "description": "repeated ?. normalizes to one optional path node",
+      "text": "data.a?.b?.c",
+      "expect": {"kind":"canonical","ast":{"kind":"path","path":"data.a.b.c","optional":true}}
+    },
+    {
+      "id": "text-sugar-null-both-01",
+      "description": "null sugar combines with && and != null",
+      "text": "values.a == null && values.b != null",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"and","args":[{"kind":"call","fn":"types.isNull","args":[{"kind":"path","path":"values.a"}]},{"kind":"op","op":"not","args":[{"kind":"call","fn":"types.isNull","args":[{"kind":"path","path":"values.b"}]}]}]}}
+    },
+    {
+      "id": "text-sugar-eq-precedence-01",
+      "description": "arithmetic binds tighter than equality",
+      "text": "1 + 2 == 3",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"eq","args":[{"kind":"op","op":"add","args":[{"kind":"literal","value":1},{"kind":"literal","value":2}]},{"kind":"literal","value":3}]}}
+    },
+    {
+      "id": "text-sugar-null-ne-left-01",
+      "description": "null != x sugar canonicalizes to negated types.isNull",
+      "text": "null != values.x",
+      "expect": {"kind":"canonical","ast":{"kind":"op","op":"not","args":[{"kind":"call","fn":"types.isNull","args":[{"kind":"path","path":"values.x"}]}]}}
+    }
+  ]
+}

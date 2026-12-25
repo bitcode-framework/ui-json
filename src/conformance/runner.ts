@@ -1,8 +1,10 @@
 import { deepEqual } from '../expressions/ast.ts';
 import { isExpressionError, type ExpressionError } from '../expressions/errors.ts';
 import { evaluateExpression } from '../expressions/evaluate.ts';
+import { parseExpressionText } from '../expressions/text.ts';
 import type {
   EvaluateHost,
+  Expression,
   ExpressionScope,
   PermissionSnapshot,
 } from '../expressions/types.ts';
@@ -19,14 +21,18 @@ import {
 
 export const DEFAULT_CONFORMANCE_CLOCK = '2026-01-01T00:00:00.000Z';
 export const DEFAULT_CONFORMANCE_LOCALE = 'en';
-export const DEFAULT_IMPLEMENTED_SUITES: readonly string[] = ['expressions'];
+export const DEFAULT_IMPLEMENTED_SUITES: readonly string[] = ['expressions', 'text-expressions'];
 
-const RUNNER_SUPPORTED_SUITES: ReadonlySet<string> = new Set(['expressions']);
+const RUNNER_SUPPORTED_SUITES: ReadonlySet<string> = new Set([
+  'expressions',
+  'text-expressions',
+]);
 
 export type ConformanceDeniedReason = 'unauthorized-field' | 'unauthorized-service';
 
 export type ConformanceActual =
   | { kind: 'value'; value: unknown }
+  | { kind: 'canonical'; ast: Expression }
   | {
       kind: 'denied';
       reason: ConformanceDeniedReason;
@@ -212,6 +218,21 @@ function executeExpressionCase(caseRecord: Record<string, unknown>, host: Evalua
   }
 }
 
+function executeTextExpressionCase(caseRecord: Record<string, unknown>): ConformanceActual {
+  const text = caseRecord.text;
+  if (typeof text !== 'string') {
+    return { kind: 'error', code: 'EXPR_TEXT_SYNTAX', message: 'text must be a string.' };
+  }
+  try {
+    const ast = parseExpressionText(text);
+    return { kind: 'canonical', ast };
+  } catch (error) {
+    if (isExpressionError(error)) return errorToActual(error);
+    const message = error instanceof Error ? error.message : String(error);
+    return { kind: 'exception', message };
+  }
+}
+
 function describeValue(value: unknown): string {
   try {
     const text = JSON.stringify(value);
@@ -228,6 +249,8 @@ function describeActual(actual: ConformanceActual): string {
   switch (actual.kind) {
     case 'value':
       return `value ${describeValue(actual.value)}`;
+    case 'canonical':
+      return `canonical ${describeValue(actual.ast)}`;
     case 'denied':
       return `denied(${actual.reason}) path=${actual.path ?? '-'} nodePath=${actual.nodePath ?? '-'}`;
     case 'error':
@@ -292,6 +315,31 @@ function compareCase(
     return null;
   }
   return `expect kind '${String(kind)}' is not supported for expressions cases`;
+}
+
+function compareTextCase(
+  expectRecord: Record<string, unknown>,
+  actual: ConformanceActual,
+): string | null {
+  const kind = expectRecord.kind;
+  const actualText = describeActual(actual);
+  if (kind === 'canonical') {
+    if (actual.kind !== 'canonical') return `expected canonical AST, got ${actualText}`;
+    if (!deepEqual(actual.ast, expectRecord.ast)) {
+      return `expected canonical AST ${describeValue(expectRecord.ast)}, got ${actualText}`;
+    }
+    return null;
+  }
+  if (kind === 'error') {
+    if (actual.kind !== 'error' && actual.kind !== 'denied') {
+      return `expected error ${String(expectRecord.code)}, got ${actualText}`;
+    }
+    if (actual.code !== expectRecord.code) {
+      return `expected error ${String(expectRecord.code)}, got ${actualText}`;
+    }
+    return null;
+  }
+  return `expect kind '${String(kind)}' is not supported for text-expressions cases`;
 }
 
 function fatalReport(fatal: string[], clock: string, locale: string): ConformanceReport {
@@ -441,9 +489,15 @@ export function runConformance(
           totalSkipped += 1;
           continue;
         }
-        const actual = executeExpressionCase(caseValue, host);
+        const actual =
+          suiteName === 'text-expressions'
+            ? executeTextExpressionCase(caseValue)
+            : executeExpressionCase(caseValue, host);
         const expectRecord = isPlainRecord(caseValue.expect) ? caseValue.expect : {};
-        const problem = compareCase(expectRecord, actual, legacy);
+        const problem =
+          suiteName === 'text-expressions'
+            ? compareTextCase(expectRecord, actual)
+            : compareCase(expectRecord, actual, legacy);
         if (problem === null) {
           suiteReport.passed += 1;
           totalPassed += 1;

@@ -1813,7 +1813,11 @@ test('diagnostics expression registry matches canonical EXPRESSION_ERROR_CODES a
     'EXPR_OBJECT_PATH_INVALID',
   ]);
   const core = tableCodes.filter((code) => !additive.has(code));
-  assert.deepEqual([...new Set(core)].sort(), [...canonical].sort());
+  const canonicalCore = canonical.filter((code) => !additive.has(code));
+  assert.deepEqual([...new Set(core)].sort(), [...new Set(canonicalCore)].sort());
+  for (const code of additive) {
+    assert.ok(canonical.includes(code), `${code} is in EXPRESSION_ERROR_CODES`);
+  }
   for (const code of ['EXPR_CALL_UNKNOWN_FN', 'EXPR_CALL_FN_PLATFORM', 'EXPR_CALL_ARG_TYPE']) {
     assert.ok(tableCodes.includes(code), `${code} is in §4.5`);
   }

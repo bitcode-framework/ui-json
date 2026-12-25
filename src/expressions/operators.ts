@@ -30,6 +30,8 @@ export const OPERATOR_SPECS: readonly OperatorSpec[] = [
   { op: 'sub', family: 'arithmetic', minArgs: 2, maxArgs: 2, operands: 'number, number', result: 'number', description: 'Subtraction.' },
   { op: 'mul', family: 'arithmetic', minArgs: 2, maxArgs: 2, operands: 'number, number', result: 'number', description: 'Multiplication.' },
   { op: 'div', family: 'arithmetic', minArgs: 2, maxArgs: 2, operands: 'number, number', result: 'number', description: 'Division; divisor zero is EXPR_OP_DIV_ZERO.' },
+  { op: 'mod', family: 'arithmetic', minArgs: 2, maxArgs: 2, operands: 'number, number', result: 'number', description: 'Remainder; divisor zero is EXPR_OP_DIV_ZERO.' },
+  { op: 'neg', family: 'arithmetic', minArgs: 1, maxArgs: 1, operands: 'number', result: 'number', description: 'Numeric negation.' },
   { op: 'sum', family: 'aggregation', minArgs: 1, maxArgs: null, operands: 'list...', result: 'number', description: 'Sum of numeric list elements; empty gives 0.' },
   { op: 'count', family: 'aggregation', minArgs: 1, maxArgs: null, operands: 'list...', result: 'number', description: 'Element count across lists.' },
   { op: 'min', family: 'aggregation', minArgs: 1, maxArgs: null, operands: 'list...', result: 'number', description: 'Minimum of numeric list elements; empty is EXPR_OP_TYPE.' },
@@ -44,7 +46,7 @@ export const OPERATOR_SPECS: readonly OperatorSpec[] = [
   { op: 'coalesce', family: 'null-empty', minArgs: 2, maxArgs: null, operands: 'value...', result: 'value', description: 'First non-null argument; all null gives null.' },
 ];
 
-const OPERATOR_LOOKUP: ReadonlyMap<string, OperatorSpec> = new Map(
+const OPERATOR_LOOKUP = new Map<string, OperatorSpec>(
   OPERATOR_SPECS.map((spec) => [spec.op, spec]),
 );
 

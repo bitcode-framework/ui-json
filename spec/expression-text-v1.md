@@ -88,11 +88,16 @@ args         = [ expression ( "," expression )* ] ;
 
 (Spaces in `"?. "` above are illustrative; the token is `?.`.)
 
-Call recognition: an `ident` (or dotted `ident.ident` chain) immediately followed by `(` is a
-`call` primary (for example `array.map(...)`, `i18n.t(...)`, or `values.x.fn(1)` as an unknown
-call node); otherwise the leading `ident` begins a `path`. There is no postfix call syntax: calls
-are only `call` primaries, never `expr(...)`, and method calls on path values are rejected
-(`EXPR_TEXT_SYNTAX`). `path-accessor` brackets follow the canonical path grammar of
+Call recognition: an `ident` (or dotted `ident ( "." ident )*` chain) immediately followed by `(` is
+a `call` primary: the dotted name is always a canonical `call` node syntactically, so
+`values.x.fn(1)` canonicalizes to `{ "kind": "call", "fn": "values.x.fn", "args": [...] }` (it is
+not a method call on a runtime value) and semantic validation rejects it as
+`EXPR_CALL_UNKNOWN_FN` unless it resolves to a `uses` alias export or builtin namespace function.
+Otherwise the leading `ident` begins a `path`. Call syntax is only a `call` primary: a call after a
+path accessor (for example `data.items[0]` followed by argument parentheses) or after a
+parenthesized/lambda expression is rejected with `EXPR_TEXT_SYNTAX` (for example a call after
+`data.items[0]` reports "Method calls on path values are not part of the text grammar.").
+`path-accessor` brackets follow the canonical path grammar of
 `expressions-v1.md` §3: `digits` is a non-negative integer index (`[digits]`), the four index
 sigils are `$index`/`$self`/`$parent`/`$root`, and a quoted key is accepted only when it
 normalizes to a canonical property segment `.name` (matching `[A-Za-z_$][A-Za-z0-9_$]*` and not a
@@ -200,9 +205,10 @@ Calls are `name(args...)` or `namespace.name(args...)`:
   Positional arguments map to `params`. Arity mismatch is `LOGIC_ARITY_MISMATCH`; recursion is
   `EXPR_CYCLE`.
 - No method calls on values, no `new`, no dynamic function names. A dotted name resolves, in order,
-  as: `uses` alias + export, then builtin namespace + function, then computed namespace? Inline
-  computed names have no dot; a dotted name that is neither a `uses` alias nor a builtin namespace
-  is `EXPR_CALL_UNKNOWN_FN` (or `LOGIC_REF_UNRESOLVED` for an unresolved alias).
+  as: (a) `uses` alias + export, then (b) builtin namespace + function. Inline computed exports have
+  no dot and are called as `<name>(...)`. A dotted name that is neither a `uses` alias export nor a
+  builtin namespace function is `EXPR_CALL_UNKNOWN_FN` (or `LOGIC_REF_UNRESOLVED` for an unresolved
+  `uses` alias).
 
 ## 7. Sugar (A5) canonicalization
 

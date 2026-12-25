@@ -1,12 +1,14 @@
 # ui-json expressions v1
 
 Normative rules for the canonical expression AST, its evaluation semantics, scope, permissions,
-budgets and error vocabulary. There is **no text/string grammar for expressions in v1**: the only
-expression representation is the JSON AST below. Hosts MAY offer authoring sugar that compiles to
-this AST; such sugar is not part of the language contract.
+budgets and error vocabulary. The canonical representation is the JSON AST below; authoring
+documents may also use expression text (strings), which the compiler canonicalizes deterministically
+to this AST. The normative text surface grammar (EBNF, precedence, A5 sugar and lambda text) lives
+in [expression-text-v1.md](expression-text-v1.md); the text parser itself is WP-UJ-02c. AST node
+kinds remain exactly five and the 214 expression conformance cases are frozen.
 
 Schema definitions live in [`../schema/v1/ui-json.schema.json`](../schema/v1/ui-json.schema.json)
-(`$defs.expression`, `$defs.jsonValue`).
+(`$defs.expression`, `$defs.expressionTyped`, `$defs.jsonValue`).
 
 ## 1. Node kinds
 
@@ -30,6 +32,11 @@ invalid. A missing or non-primitive `value` is `EXPR_LITERAL_INVALID`.
 ```
 
 `path` is a non-empty string conforming to §3. Invalid syntax is `EXPR_PATH_MALFORMED`.
+
+Additive A5 field: a `path` node MAY carry `"optional": true` (canonicalized from text `a?.b.c`).
+With `optional: true`, missing intermediate segments evaluate to `null` instead of
+`EXPR_PATH_MISSING`; permission authorization still runs first (`EXPR_PATH_UNAUTHORIZED` wins).
+An absent `optional` field is a strict path. No other extra fields are allowed.
 
 ### `op`
 
@@ -318,8 +325,11 @@ change representation.
 | `isNotEmpty` | null-empty | 1 | any | Negation of `isEmpty`. |
 | `coalesce` | null-empty | ≥2 | any | First non-null argument; `null` if all are null. |
 
-`if` (node, not operator) is the only conditional. There is no `&&`/`||` string syntax, no ternary
-operators, and no arithmetic on strings/dates (use builtins).
+`if` (node, not operator) is the only conditional AST node. In authoring text syntax, `&&`, `||`,
+`!`, ternary `?:` and the A5 sugar (`== null`, `??`, `?.`, call-form operators) canonicalize to
+these same operators and nodes ([expression-text-v1.md](expression-text-v1.md)); there is no
+arithmetic on strings/dates (use builtins). Text `x == null` / `null == x` canonicalizes to
+`call types.isNull(x)`; the canonical AST `eq`/`ne` with a `null` literal remains `EXPR_OP_TYPE`.
 
 Clarification (legacy-authoritative, non-breaking): the 122 legacy fixtures are canonical where the
 table above is terse. `eq`/`ne` reject a `null` operand with `EXPR_OP_TYPE` (use `coalesce` or
@@ -330,9 +340,14 @@ remains `0`.
 ## 6. Calls and builtins
 
 - Builtins are grouped by namespace: `math.*`, `string.*`, `array.*`, `date.*`, `format.*`,
-  `validate.*` (the canonical manifest is the `@bitcode/ui-schema` builtin manifest; its names and
-  argument shapes are part of this contract). Adding a builtin is additive only if every required
-  runtime implements it and conformance covers it.
+  `validate.*`, plus the additive A5 `types.*` namespace (the canonical manifest is the
+  `@bitcode/ui-schema` builtin manifest; its names and argument shapes are part of this contract).
+  Adding a builtin is additive only if every required runtime implements it and conformance covers
+  it. Additive A5 builtins (parser/builtin implementation lands in WP-UJ-02c; they do not change
+  the 214 frozen cases): `types.isNull(any) -> boolean` (true only for `null`),
+  `types.toNumber(any) -> number | null` (number as-is; valid numeric string -> number; otherwise
+  `null`), `array.append(array, item) -> array`, `array.removeAt(array, index) -> array`
+  (out-of-range index returns the array unchanged), `array.concat(array, array) -> array`.
 - `date.now` is the **only** non-deterministic builtin: it reads the injected clock (§8), never
   the platform clock.
 - `date.*` functions take explicit timezone arguments; `format.*` take explicit locale arguments.
@@ -446,6 +461,13 @@ Canonical `EXPR_*` vocabulary (14 codes):
 | `EXPR_DEPTH_EXCEEDED` | AST nesting depth > 64. |
 | `EXPR_STEP_BUDGET_EXCEEDED` | Evaluation steps > 10,000. |
 | `EXPR_CYCLE` | Cyclic computed/export reference. |
+
+Text-grammar codes (parser shipped in WP-UJ-02c; listed in [diagnostics-v1.md](diagnostics-v1.md)):
+
+| Code | Trigger |
+|---|---|
+| `EXPR_TEXT_SYNTAX` | Expression text fails the grammar of [expression-text-v1.md](expression-text-v1.md). |
+| `EXPR_TEXT_TOO_LONG` | Expression text exceeds 4096 characters (or depth exceeds 64, see the text spec). |
 
 ### 9.1 Legacy fixture compatibility (migration note)
 

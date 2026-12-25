@@ -1,0 +1,9 @@
+{
+  "name": "id-duplicate",
+  "description": "Semantic: duplicate node id within one document.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_ID_DUPLICATE"
+  ]
+}

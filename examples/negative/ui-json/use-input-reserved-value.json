@@ -1,0 +1,14 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    }
+  },
+  "inputs": {
+    "value": {
+      "type": "string"
+    }
+  }
+}

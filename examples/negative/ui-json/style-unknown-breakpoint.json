@@ -1,0 +1,16 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x"
+    },
+    "style": {
+      "breakpoints": {
+        "xxl": {
+          "opacity": 0.5
+        }
+      }
+    }
+  }
+}

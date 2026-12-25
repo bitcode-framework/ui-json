@@ -1,0 +1,9 @@
+{
+  "name": "i18n-key-not-literal",
+  "description": "Semantic: *Key prop is not a string literal.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_I18N_KEY_NOT_LITERAL"
+  ]
+}

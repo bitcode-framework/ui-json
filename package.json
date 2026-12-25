@@ -23,10 +23,12 @@
   ],
   "scripts": {
     "test": "node --test --test-reporter=spec test/*.test.mjs",
+    "typecheck": "tsc --noEmit",
     "validate:schema": "node scripts/validate-schema.mjs",
     "conformance": "node scripts/run-conformance.mjs"
   },
   "devDependencies": {
-    "ajv": "8.20.0"
+    "ajv": "8.20.0",
+    "typescript": "7.1.2"
   }
 }

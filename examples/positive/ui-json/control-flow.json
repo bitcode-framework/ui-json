@@ -1,0 +1,128 @@
+{
+  "name": "control-flow-page",
+  "description": "$if/elif/else, $for shorthand and object form, $slot outlet, and custom actions.",
+  "inputs": {
+    "rows": {
+      "type": "array",
+      "default": []
+    }
+  },
+  "state": {
+    "items": [],
+    "show": true
+  },
+  "slots": {
+    "header": {
+      "fallback": {
+        "type": "ui/heading",
+        "props": {
+          "textKey": "page.header"
+        }
+      }
+    },
+    "empty": {}
+  },
+  "root": {
+    "type": "ui/card",
+    "children": [
+      {
+        "$slot": "header"
+      },
+      {
+        "$if": true,
+        "then": [
+          {
+            "type": "ui/text",
+            "props": {
+              "textKey": "control.yes"
+            }
+          },
+          {
+            "type": "ui/badge",
+            "props": {
+              "textKey": "control.branch"
+            }
+          }
+        ],
+        "elif": [
+          {
+            "when": {
+              "kind": "path",
+              "path": "values.show"
+            },
+            "then": {
+              "type": "ui/text",
+              "props": {
+                "textKey": "control.elseif"
+              }
+            }
+          }
+        ],
+        "else": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "control.else"
+          }
+        }
+      },
+      {
+        "$for": "values.items",
+        "children": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$expr": {
+                "kind": "call",
+                "fn": "string.upper",
+                "args": [
+                  {
+                    "kind": "path",
+                    "path": "$self.name"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "empty": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "control.empty"
+          }
+        }
+      },
+      {
+        "$for": {
+          "items": {
+            "kind": "path",
+            "path": "values.items"
+          },
+          "as": "row",
+          "index": "idx",
+          "key": {
+            "kind": "path",
+            "path": "$self.id"
+          }
+        },
+        "children": [
+          {
+            "type": "ui/text",
+            "props": {
+              "text": {
+                "$expr": "$index"
+              }
+            }
+          },
+          {
+            "type": "ui/text",
+            "props": {
+              "text": {
+                "$expr": "args.row.name"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

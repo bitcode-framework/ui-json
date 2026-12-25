@@ -1,0 +1,14 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x"
+    },
+    "style": {
+      "padding": {
+        "$token": "space.4.5"
+      }
+    }
+  }
+}

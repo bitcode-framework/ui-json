@@ -1,0 +1,14 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "e:0",
+    "type": "ui/text",
+    "flags": {
+      "disabled": false,
+      "readOnly": false,
+      "required": false
+    },
+    "visible": true
+  }
+}

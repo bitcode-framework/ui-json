@@ -1,0 +1,53 @@
+{
+  "specVersion": "v1",
+  "name": "text-expression-sample",
+  "suite": "text-expressions",
+  "cases": [
+    {
+      "id": "text-add",
+      "text": "1 + 2",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "op",
+          "op": "add",
+          "args": [
+            {
+              "kind": "literal",
+              "value": 1
+            },
+            {
+              "kind": "literal",
+              "value": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-null-check",
+      "text": "values.x == null",
+      "expect": {
+        "kind": "canonical",
+        "ast": {
+          "kind": "call",
+          "fn": "types.isNull",
+          "args": [
+            {
+              "kind": "path",
+              "path": "values.x"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "text-syntax-error",
+      "text": "1 +",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_TEXT_SYNTAX"
+      }
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "name": "dashboard-home",
+  "description": "Root array (multi-root), literal state, canonical AST in $expr, and a root heading.",
+  "inputs": {
+    "title": {
+      "type": "string",
+      "default": "Home"
+    }
+  },
+  "state": {
+    "count": 0,
+    "filter": {
+      "$expr": "args.title"
+    },
+    "flags": [
+      true,
+      false
+    ],
+    "nested": {
+      "deep": {
+        "value": 1
+      }
+    }
+  },
+  "root": [
+    {
+      "type": "ui/heading",
+      "props": {
+        "textKey": "dashboard.title",
+        "params": {
+          "user": {
+            "$expr": "values.filter"
+          }
+        }
+      },
+      "a11y": {
+        "headingLevel": 1
+      }
+    },
+    {
+      "type": "ui/text",
+      "props": {
+        "text": {
+          "$expr": {
+            "kind": "if",
+            "test": {
+              "kind": "path",
+              "path": "values.count",
+              "optional": true
+            },
+            "then": {
+              "kind": "literal",
+              "value": "has-count"
+            },
+            "else": {
+              "kind": "literal",
+              "value": "empty"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "ui/button",
+      "props": {
+        "textKey": "dashboard.refresh",
+        "variant": "primary",
+        "size": "md"
+      },
+      "events": {
+        "press": {
+          "type": "local",
+          "effects": [
+            {
+              "type": "setValue",
+              "path": "values.count",
+              "value": {
+                "$expr": {
+                  "kind": "op",
+                  "op": "add",
+                  "args": [
+                    {
+                      "kind": "path",
+                      "path": "values.count"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

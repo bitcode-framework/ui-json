@@ -1,0 +1,13 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x",
+      "text": {
+        "$expr": "values.x",
+        "$bind": "values.x"
+      }
+    }
+  }
+}

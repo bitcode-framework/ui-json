@@ -1,0 +1,21 @@
+{
+  "name": "order-card",
+  "root": {
+    "type": "ui/button",
+    "props": {
+      "textKey": "probe.button"
+    },
+    "events": {
+      "press": {
+        "type": "local",
+        "effects": [
+          {
+            "type": "emit",
+            "event": "close",
+            "payload": {}
+          }
+        ]
+      }
+    }
+  }
+}

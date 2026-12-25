@@ -1,0 +1,35 @@
+{
+  "name": "state-init",
+  "description": "Document state initialization: literals, nested values and one-time $expr init from args.",
+  "inputs": {
+    "orderId": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "state": {
+    "orderId": {
+      "$expr": "args.orderId"
+    },
+    "draft": {
+      "lines": [],
+      "meta": {
+        "note": "fresh",
+        "tags": [
+          "a",
+          "b"
+        ]
+      }
+    },
+    "count": 0,
+    "empty": null
+  },
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "text": {
+        "$expr": "values.orderId"
+      }
+    }
+  }
+}

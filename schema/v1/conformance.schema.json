@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/conformance.schema.json",
   "title": "ui-json conformance wrapper v1",
-  "description": "Language-neutral conformance manifest and fixture wrapper. specVersion is wrapper metadata only; ui-json definition documents MUST NOT carry it. Expression cases carry candidate ASTs verbatim (they may be invalid on purpose). Legacy GoldenFixture case ids (e.g. AGG-001, sl-startsWith) are accepted; the 9 legacy files (122 cases) were verified unchanged in WP-UJ-01 and are migrated/validated automatically in WP-UJ-02.",
+  "description": "Language-neutral conformance manifest and fixture wrapper. specVersion is wrapper metadata only (documents never carry it). Legacy expression fixtures omit specVersion/suite and remain accepted. New suites: render-plan, ssr, text-expressions.",
   "oneOf": [
     {
       "$ref": "#/$defs/manifest"
@@ -12,16 +12,6 @@
     }
   ],
   "$defs": {
-    "suiteName": {
-      "enum": [
-        "expressions",
-        "logic",
-        "document",
-        "render-plan",
-        "profiles",
-        "actions"
-      ]
-    },
     "category": {
       "enum": [
         "comparison",
@@ -35,13 +25,6 @@
         "permission"
       ]
     },
-    "profileId": {
-      "enum": [
-        "web",
-        "web-ssr",
-        "flutter"
-      ]
-    },
     "fixturePath": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9/_.-]*\\.json$"
@@ -50,55 +33,16 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
     },
-    "identifier": {
-      "type": "string",
-      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
-    },
-    "exportName": {
-      "type": "string",
-      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-      "not": {
-        "enum": [
-          "eval",
-          "Function",
-          "setTimeout",
-          "setInterval",
-          "setImmediate",
-          "require",
-          "process",
-          "globalThis",
-          "window",
-          "document",
-          "fetch",
-          "constructor",
-          "__proto__",
-          "prototype",
-          "reflect"
-        ]
-      }
-    },
-    "jsonValue": {
-      "anyOf": [
-        {
-          "type": [
-            "string",
-            "number",
-            "boolean",
-            "null"
-          ]
-        },
-        {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/jsonValue"
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/jsonValue"
-          }
-        }
+    "suiteName": {
+      "enum": [
+        "expressions",
+        "logic",
+        "document",
+        "render-plan",
+        "profiles",
+        "actions",
+        "ssr",
+        "text-expressions"
       ]
     },
     "scope": {
@@ -246,6 +190,42 @@
               "$ref": "#/$defs/jsonValue"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ast"
+          ],
+          "properties": {
+            "kind": {
+              "const": "canonical"
+            },
+            "ast": {
+              "$ref": "#/$defs/expression"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "html"
+          ],
+          "properties": {
+            "kind": {
+              "const": "ssr"
+            },
+            "html": {
+              "type": "string",
+              "minLength": 1
+            },
+            "plan": {
+              "$ref": "#/$defs/jsonValue"
+            }
+          }
         }
       ]
     },
@@ -342,30 +322,8 @@
             "type": "object",
             "required": [
               "suite"
-            ],
-            "properties": {
-              "suite": true
-            }
+            ]
           }
-        }
-      ]
-    },
-    "case": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/expressionCase"
-        },
-        {
-          "$ref": "#/$defs/logicCase"
-        },
-        {
-          "$ref": "#/$defs/documentCase"
-        },
-        {
-          "$ref": "#/$defs/renderPlanCase"
-        },
-        {
-          "$ref": "#/$defs/profileCase"
         }
       ]
     },
@@ -472,6 +430,10 @@
           "type": "object",
           "minProperties": 1
         },
+        "manifest": {
+          "type": "object",
+          "minProperties": 1
+        },
         "expect": {
           "$ref": "#/$defs/expect"
         }
@@ -484,6 +446,7 @@
         "id",
         "document",
         "profile",
+        "scope",
         "expect"
       ],
       "properties": {
@@ -542,6 +505,273 @@
           "$ref": "#/$defs/expect"
         }
       }
+    },
+    "ssrCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "document",
+        "manifest",
+        "scope",
+        "expect"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "description": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "document": {
+          "type": "object",
+          "minProperties": 1
+        },
+        "manifest": {
+          "type": "object",
+          "minProperties": 1
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        }
+      }
+    },
+    "textExpressionCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "expect"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/caseId"
+        },
+        "description": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        }
+      }
+    },
+    "case": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/expressionCase"
+        },
+        {
+          "$ref": "#/$defs/logicCase"
+        },
+        {
+          "$ref": "#/$defs/documentCase"
+        },
+        {
+          "$ref": "#/$defs/renderPlanCase"
+        },
+        {
+          "$ref": "#/$defs/profileCase"
+        },
+        {
+          "$ref": "#/$defs/ssrCase"
+        },
+        {
+          "$ref": "#/$defs/textExpressionCase"
+        }
+      ]
+    },
+    "expression": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "literal"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "const": "path"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!__proto__(?:[.\\[]|$)|constructor(?:[.\\[]|$)|prototype(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[(?:[0-9]+|\\$index|\\$self|\\$parent|\\$root)\\])*$"
+            },
+            "optional": {
+              "type": "boolean",
+              "description": "Additive A5 field for optional access (a?.b). Authorization still runs first."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "op",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "op"
+            },
+            "op": {
+              "type": "string",
+              "minLength": 1
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fn",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "call"
+            },
+            "fn": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*(?:\\.[A-Za-z][A-Za-z0-9]*)*$"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "test",
+            "then",
+            "else"
+          ],
+          "properties": {
+            "kind": {
+              "const": "if"
+            },
+            "test": {
+              "$ref": "#/$defs/expression"
+            },
+            "then": {
+              "$ref": "#/$defs/expression"
+            },
+            "else": {
+              "$ref": "#/$defs/expression"
+            }
+          }
+        }
+      ]
+    },
+    "jsonValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        }
+      ]
+    },
+    "profileId": {
+      "enum": [
+        "web",
+        "web-ssr",
+        "flutter",
+        "react-native"
+      ]
+    },
+    "exportName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+      "not": {
+        "enum": [
+          "eval",
+          "Function",
+          "setTimeout",
+          "setInterval",
+          "setImmediate",
+          "require",
+          "process",
+          "globalThis",
+          "window",
+          "document",
+          "fetch",
+          "constructor",
+          "__proto__",
+          "prototype",
+          "reflect"
+        ]
+      }
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
     }
   }
 }

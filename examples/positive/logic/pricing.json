@@ -1,0 +1,60 @@
+{
+  "version": "1.2.0",
+  "label": "Pricing helpers",
+  "computed": {
+    "total": {
+      "params": [
+        "line"
+      ],
+      "expr": "args.line.price * args.line.qty"
+    },
+    "gross": {
+      "params": [
+        "lines"
+      ],
+      "steps": [
+        {
+          "let": "net",
+          "expr": "sum(args.lines)"
+        },
+        {
+          "return": {
+            "$expr": "args.net"
+          }
+        }
+      ]
+    }
+  },
+  "handlers": {
+    "quote": {
+      "params": [
+        "line"
+      ],
+      "steps": [
+        {
+          "callAction": {
+            "type": "operation",
+            "name": "sales.quote",
+            "input": {
+              "line": {
+                "$expr": "args.line"
+              }
+            }
+          },
+          "result": "quoted"
+        },
+        {
+          "if": "args.quoted.ok",
+          "then": {
+            "return": {
+              "$expr": "args.quoted"
+            }
+          },
+          "else": {
+            "return": null
+          }
+        }
+      ]
+    }
+  }
+}

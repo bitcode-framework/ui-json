@@ -1,0 +1,153 @@
+{
+  "name": "style-showcase",
+  "description": "Complete Style AST: base/states/breakpoints, tokens, $expr reactive values and display none.",
+  "state": {
+    "isBusy": false,
+    "headingSize": 18
+  },
+  "root": {
+    "type": "ui/card",
+    "style": {
+      "display": "flex",
+      "flexDirection": "column",
+      "flexWrap": "wrap",
+      "justifyContent": "space-between",
+      "alignItems": "center",
+      "alignSelf": "stretch",
+      "gap": {
+        "$token": "space.3"
+      },
+      "rowGap": 8,
+      "columnGap": {
+        "$token": "space.2"
+      },
+      "padding": {
+        "$token": "space.4"
+      },
+      "paddingTop": 12,
+      "paddingX": {
+        "$token": "space.3"
+      },
+      "margin": 0,
+      "marginBottom": {
+        "$token": "space.2"
+      },
+      "width": "50%",
+      "height": 120,
+      "minWidth": 100,
+      "minHeight": {
+        "$token": "space.10"
+      },
+      "maxWidth": "100%",
+      "maxHeight": 600,
+      "fontSize": 14,
+      "fontWeight": "semibold",
+      "fontFamily": {
+        "$token": "font.sans"
+      },
+      "lineHeight": 1.5,
+      "letterSpacing": 0.2,
+      "textAlign": "left",
+      "textDecoration": "none",
+      "textTransform": "none",
+      "color": {
+        "$token": "color.foreground"
+      },
+      "backgroundColor": {
+        "$token": "color.card"
+      },
+      "borderWidth": 1,
+      "borderColor": {
+        "$token": "color.border"
+      },
+      "borderRadius": {
+        "$token": "radius.md"
+      },
+      "borderStyle": "solid",
+      "opacity": {
+        "$expr": "values.isBusy ? 0.6 : 1"
+      },
+      "overflow": "hidden",
+      "visibility": "visible",
+      "states": {
+        "hover": {
+          "opacity": 0.8,
+          "backgroundColor": {
+            "$token": "color.accent"
+          }
+        },
+        "focus": {
+          "borderColor": {
+            "$token": "color.primary"
+          }
+        },
+        "focusVisible": {
+          "borderColor": {
+            "$token": "color.primary"
+          }
+        },
+        "active": {
+          "opacity": 0.9
+        },
+        "disabled": {
+          "opacity": 0.5
+        },
+        "selected": {
+          "backgroundColor": {
+            "$token": "color.primary"
+          }
+        },
+        "invalid": {
+          "borderColor": {
+            "$token": "color.destructive"
+          }
+        }
+      },
+      "breakpoints": {
+        "sm": {
+          "padding": {
+            "$token": "space.2"
+          }
+        },
+        "md": {
+          "flexDirection": "row"
+        },
+        "lg": {
+          "gap": {
+            "$token": "space.6"
+          }
+        },
+        "xl": {
+          "fontSize": {
+            "$expr": "values.headingSize"
+          }
+        }
+      }
+    },
+    "children": [
+      {
+        "type": "ui/text",
+        "props": {
+          "textKey": "style.title"
+        },
+        "style": {
+          "fontSize": 16,
+          "fontWeight": "bold",
+          "color": {
+            "$token": "color.foreground"
+          }
+        }
+      },
+      {
+        "type": "ui/badge",
+        "props": {
+          "textKey": "style.hidden",
+          "tone": "neutral"
+        },
+        "style": {
+          "display": "none"
+        }
+      }
+    ]
+  }
+}

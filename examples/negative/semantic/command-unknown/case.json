@@ -1,0 +1,9 @@
+{
+  "name": "command-unknown",
+  "description": "Semantic: command action names a command not declared by target manifest.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_COMMAND_UNKNOWN"
+  ]
+}

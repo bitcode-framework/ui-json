@@ -1,7 +1,9 @@
 {
   "name": "logic-arity-mismatch",
-  "description": "Semantic: call argument count must match the resolved export params.",
+  "description": "Semantic: computed call arity does not match declared params.",
   "document": "document.json",
   "profile": "web",
-  "expect": ["LOGIC_ARITY_MISMATCH"]
+  "expect": [
+    "LOGIC_ARITY_MISMATCH"
+  ]
 }

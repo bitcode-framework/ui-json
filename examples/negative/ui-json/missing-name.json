@@ -1,0 +1,8 @@
+{
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x"
+    }
+  }
+}

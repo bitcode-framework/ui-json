@@ -1,0 +1,9 @@
+{
+  "name": "meta-reserved-write",
+  "description": "Semantic: setMeta writes a reserved host-owned meta key.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_META_RESERVED_WRITE"
+  ]
+}

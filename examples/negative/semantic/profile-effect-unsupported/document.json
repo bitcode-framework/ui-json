@@ -1,0 +1,21 @@
+{
+  "name": "profile-effect-unsupported",
+  "root": {
+    "type": "ui/button",
+    "props": {
+      "textKey": "probe.button"
+    },
+    "events": {
+      "press": {
+        "type": "local",
+        "effects": [
+          {
+            "type": "toast",
+            "level": "info",
+            "messageKey": "probe.toast"
+          }
+        ]
+      }
+    }
+  }
+}

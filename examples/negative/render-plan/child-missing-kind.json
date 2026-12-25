@@ -1,0 +1,13 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "fragment",
+    "key": "f:0",
+    "children": [
+      {
+        "key": "e:0",
+        "type": "ui/text"
+      }
+    ]
+  }
+}

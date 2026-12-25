@@ -1,0 +1,13 @@
+{
+  "name": "bind-invalid",
+  "root": {
+    "type": "ui/input-text",
+    "props": {
+      "name": "x",
+      "labelKey": "probe.name",
+      "value": {
+        "$bind": "data.x"
+      }
+    }
+  }
+}

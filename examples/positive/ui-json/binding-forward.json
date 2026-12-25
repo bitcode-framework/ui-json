@@ -1,0 +1,28 @@
+{
+  "name": "binding-forward",
+  "description": "Composite doc declaring bindable inputs and forwarding $bind to child props via args.<input>.",
+  "inputs": {
+    "modelValue": {
+      "type": "string",
+      "bindable": true
+    },
+    "disabled": {
+      "type": "boolean"
+    }
+  },
+  "root": {
+    "type": "ui/input-text",
+    "props": {
+      "name": "modelValue",
+      "labelKey": "binding.value.label",
+      "value": {
+        "$bind": "args.modelValue"
+      },
+      "disabled": {
+        "$expr": "args.disabled"
+      },
+      "readOnly": false,
+      "required": false
+    }
+  }
+}

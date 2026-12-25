@@ -1,0 +1,9 @@
+{
+  "type": "acme/card",
+  "version": "1.0.0",
+  "tier": "native",
+  "source": "card.json",
+  "profiles": [
+    "web"
+  ]
+}

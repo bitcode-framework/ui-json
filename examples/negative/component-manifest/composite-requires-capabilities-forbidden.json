@@ -1,0 +1,14 @@
+{
+  "type": "acme/card",
+  "version": "1.0.0",
+  "tier": "composite",
+  "source": "card.json",
+  "profiles": [
+    "web"
+  ],
+  "requires": {
+    "capabilities": [
+      "rawHtml"
+    ]
+  }
+}

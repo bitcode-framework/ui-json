@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 214 expression cases and 1 skipped profile case', () => {
+test('runner passes the real manifest: 214 expression cases and 8 explicitly skipped cases', () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = runConformance({ manifest, fixtures });
 
@@ -58,10 +58,13 @@ test('runner passes the real manifest: 214 expression cases and 1 skipped profil
   assert.deepEqual(report.failures, []);
   assert.equal(report.clock, '2026-01-01T00:00:00.000Z');
   assert.equal(report.locale, 'en');
-  assert.equal(report.suites.length, 2);
+  assert.equal(report.suites.length, 5);
+  assert.deepEqual(
+    report.suites.map((suite) => suite.suite),
+    ['expressions', 'profiles', 'render-plan', 'ssr', 'text-expressions'],
+  );
 
-  const [expressions, profiles] = report.suites;
-  assert.equal(expressions.suite, 'expressions');
+  const [expressions, profiles, renderPlan, ssr, textExpressions] = report.suites;
   assert.equal(expressions.status, 'implemented');
   assert.equal(expressions.fixtures.length, 13);
   assert.equal(expressions.cases, 214);
@@ -69,21 +72,28 @@ test('runner passes the real manifest: 214 expression cases and 1 skipped profil
   assert.equal(expressions.failed, 0);
   assert.deepEqual(expressions.skippedCases, []);
 
-  assert.equal(profiles.suite, 'profiles');
-  assert.equal(profiles.status, 'skipped');
-  assert.deepEqual(profiles.fixtures, ['profiles/sample.json']);
-  assert.equal(profiles.cases, 1);
-  assert.equal(profiles.passed, 0);
-  assert.equal(profiles.failed, 0);
-  assert.equal(profiles.skippedCases.length, 1);
-  assert.equal(profiles.skippedCases[0].fixture, 'profiles/sample.json');
-  assert.equal(typeof profiles.skippedCases[0].reason, 'string');
-  assert.match(profiles.skippedCases[0].reason, /not implemented/);
+  const skipped = [
+    [profiles, 'profiles/sample.json', 2],
+    [renderPlan, 'render-plan/sample.json', 2],
+    [ssr, 'ssr/sample.json', 1],
+    [textExpressions, 'text-expressions/sample.json', 3],
+  ];
+  for (const [suite, fixture, cases] of skipped) {
+    assert.equal(suite.status, 'skipped');
+    assert.deepEqual(suite.fixtures, [fixture]);
+    assert.equal(suite.cases, cases);
+    assert.equal(suite.passed, 0);
+    assert.equal(suite.failed, 0);
+    assert.equal(suite.skippedCases.length, cases);
+    assert.equal(suite.skippedCases[0].fixture, fixture);
+    assert.equal(typeof suite.skippedCases[0].reason, 'string');
+    assert.match(suite.skippedCases[0].reason, /not implemented/);
+  }
 
-  assert.equal(report.totalCases, 215);
+  assert.equal(report.totalCases, 222);
   assert.equal(report.totalPassed, 214);
   assert.equal(report.totalFailed, 0);
-  assert.equal(report.totalSkipped, 1);
+  assert.equal(report.totalSkipped, 8);
 });
 
 test('suite filter and implemented suite selection behave explicitly', () => {
@@ -93,7 +103,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   assert.equal(onlyProfiles.ok, true);
   assert.deepEqual(onlyProfiles.suites.map((suite) => suite.suite), ['profiles']);
   assert.equal(onlyProfiles.totalPassed, 0);
-  assert.equal(onlyProfiles.totalSkipped, 1);
+  assert.equal(onlyProfiles.totalSkipped, 2);
 
   const onlyExpressions = runConformance({ manifest, fixtures }, { suites: ['expressions'] });
   assert.equal(onlyExpressions.ok, true);
@@ -111,7 +121,7 @@ test('suite filter and implemented suite selection behave explicitly', () => {
   const nothingImplemented = runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 215);
+  assert.equal(nothingImplemented.totalSkipped, 222);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = runConformance({ manifest, fixtures }, { suites: ['bogus'] });

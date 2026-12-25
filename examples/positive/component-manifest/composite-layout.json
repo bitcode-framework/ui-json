@@ -1,0 +1,19 @@
+{
+  "type": "app/shell",
+  "version": "0.3.0",
+  "tier": "composite",
+  "source": "shell.json",
+  "profiles": [
+    "web",
+    "web-ssr",
+    "flutter",
+    "react-native"
+  ],
+  "events": {
+    "navigate": {
+      "payload": {
+        "to": "string"
+      }
+    }
+  }
+}

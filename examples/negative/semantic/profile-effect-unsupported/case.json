@@ -1,0 +1,9 @@
+{
+  "name": "profile-effect-unsupported",
+  "description": "Semantic: effect type excluded by profile capabilities.effects.",
+  "document": "document.json",
+  "manifest": "profile-no-toast.json",
+  "expect": [
+    "PROFILE_EFFECT_UNSUPPORTED"
+  ]
+}

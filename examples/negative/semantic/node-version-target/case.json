@@ -1,7 +1,0 @@
-{
-  "name": "node-version-target",
-  "description": "Semantic: version pins apply to blockId nodes only.",
-  "document": "document.json",
-  "profile": "web",
-  "expect": ["UI_NODE_VERSION_TARGET"]
-}

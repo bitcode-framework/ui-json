@@ -1,0 +1,17 @@
+{
+  "type": "acme/rich-text",
+  "version": "1.0.0",
+  "tier": "native",
+  "profiles": [
+    "web"
+  ],
+  "props": {
+    "html": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "implementation": {
+    "web": "./adapters/rich-text-web.ts"
+  }
+}

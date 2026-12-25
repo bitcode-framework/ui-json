@@ -1,0 +1,10 @@
+{
+  "profile": "web",
+  "capabilities": {
+    "rawHtml": "yes",
+    "layerH": true,
+    "actions": [
+      "local"
+    ]
+  }
+}

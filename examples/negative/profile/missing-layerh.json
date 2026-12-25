@@ -1,0 +1,9 @@
+{
+  "profile": "web",
+  "capabilities": {
+    "rawHtml": true,
+    "actions": [
+      "local"
+    ]
+  }
+}

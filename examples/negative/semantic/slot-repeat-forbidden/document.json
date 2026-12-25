@@ -1,0 +1,15 @@
+{
+  "name": "slot-repeat-forbidden",
+  "state": {
+    "rows": []
+  },
+  "slots": {
+    "row": {}
+  },
+  "root": {
+    "$for": "values.rows",
+    "children": {
+      "$slot": "row"
+    }
+  }
+}

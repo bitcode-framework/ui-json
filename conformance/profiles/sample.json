@@ -1,28 +1,59 @@
 {
   "specVersion": "v1",
-  "name": "profiles-sample",
-  "description": "Minimal profile capability fixture: rawHtml is rejected by the web-ssr profile.",
+  "name": "profileSample",
+  "description": "Profile capability fixtures: rawHtml is rejected by web-ssr; a minimal web capability manifest is valid.",
   "suite": "profiles",
   "cases": [
     {
       "id": "profile-rawhtml-ssr-01",
-      "description": "rawHtml block requires capabilities.rawHtml true",
+      "description": "rawHtml node requires capabilities.rawHtml true",
       "manifest": {
         "profile": "web-ssr",
         "capabilities": {
-          "blocks": ["ui.text"],
           "rawHtml": false,
           "layerH": false,
-          "actions": []
+          "actions": ["local"],
+          "components": ["ui/raw-html"]
         }
       },
       "document": {
-        "name": "rawhtml-page",
-        "blocks": [
-          { "blockId": "rawHtml", "props": { "html": "<b>Trusted copy</b>" } }
-        ]
+        "name": "raw-html-page",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p>Trusted</p>"
+          }
+        }
       },
-      "expect": { "kind": "diagnostic", "code": "PROFILE_RAWHTML_UNSUPPORTED" }
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_RAWHTML_UNSUPPORTED"
+      }
+    },
+    {
+      "id": "profile-valid-web-01",
+      "description": "minimal web capability manifest accepts a text document",
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": ["local"],
+          "components": ["ui/text"]
+        }
+      },
+      "document": {
+        "name": "text-page",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "page.text"
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
     }
   ]
 }

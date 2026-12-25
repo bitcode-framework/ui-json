@@ -1,0 +1,21 @@
+{
+  "name": "command-target-unknown",
+  "root": {
+    "type": "ui/form",
+    "children": [
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "probe.button"
+        },
+        "events": {
+          "press": {
+            "type": "command",
+            "target": "ghost",
+            "command": "focus"
+          }
+        }
+      }
+    ]
+  }
+}

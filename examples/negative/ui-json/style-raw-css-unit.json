@@ -1,0 +1,12 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x"
+    },
+    "style": {
+      "fontSize": "16px"
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "name": "erp-router",
+  "routes": [
+    {
+      "path": "/",
+      "to": "app/home",
+      "name": "home",
+      "titleKey": "nav.home"
+    },
+    {
+      "path": "/sales/orders/new",
+      "to": "sales/order-form",
+      "name": "orderNew",
+      "layout": "app/shell",
+      "inputs": {
+        "mode": "create"
+      },
+      "guard": "permissions.facts.canCreateOrders",
+      "titleKey": "orders.new.title"
+    },
+    {
+      "path": "/sales/orders/:id",
+      "to": "sales/order-detail",
+      "name": "orderEdit",
+      "layout": "app/shell",
+      "inputs": {
+        "orderId": {
+          "$expr": "args.route.params.id"
+        }
+      },
+      "guard": "permissions.facts.canViewOrders",
+      "titleKey": "orders.edit.title"
+    },
+    {
+      "path": "/legacy/orders/:id",
+      "to": "app/home",
+      "redirect": {
+        "to": "/sales/orders/new",
+        "params": {
+          "from": {
+            "$expr": "args.route.params.id"
+          }
+        },
+        "query": {
+          "legacy": "1"
+        },
+        "replace": true
+      }
+    },
+    {
+      "path": "/old",
+      "to": "app/home",
+      "redirect": "/"
+    },
+    {
+      "path": "/admin/*",
+      "to": "app/admin",
+      "name": "admin"
+    }
+  ],
+  "notFound": "app/not-found",
+  "forbidden": "app/forbidden"
+}

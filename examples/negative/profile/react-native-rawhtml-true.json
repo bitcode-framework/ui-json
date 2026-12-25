@@ -1,0 +1,10 @@
+{
+  "profile": "react-native",
+  "capabilities": {
+    "rawHtml": true,
+    "layerH": true,
+    "actions": [
+      "local"
+    ]
+  }
+}

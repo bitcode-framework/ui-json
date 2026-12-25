@@ -1,0 +1,13 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "$slot": "main",
+    "props": {
+      "textKey": "x"
+    }
+  },
+  "slots": {
+    "main": {}
+  }
+}

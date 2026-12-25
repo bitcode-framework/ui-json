@@ -6,7 +6,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const schemaDir = path.join(root, 'schema', 'v1');
-const FILES = ['ui-json', 'logic', 'render-plan', 'profile', 'conformance'];
+const FILES = [
+  'ui-json',
+  'logic',
+  'component-manifest',
+  'router',
+  'profile',
+  'render-plan',
+  'conformance',
+];
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
@@ -43,7 +51,7 @@ test('shared $defs are byte-identical wherever they appear (no drift across self
       );
     }
   }
-  assert.ok(shared >= 10, `expected shared defs across schemas, got ${shared}`);
+  assert.ok(shared >= 30, `expected shared defs across schemas, got ${shared}`);
 });
 
 test('every $ref is local and resolves inside its own schema (schemas are self-contained)', () => {
@@ -63,13 +71,15 @@ test('every $ref is local and resolves inside its own schema (schemas are self-c
   }
 });
 
-test('schema directory contains exactly the five v1 schema files', () => {
+test('schema directory contains exactly the seven v1 schema files', () => {
   const files = readdirSync(schemaDir).filter((f) => f.endsWith('.json')).sort();
   assert.deepEqual(files, [
+    'component-manifest.schema.json',
     'conformance.schema.json',
     'logic.schema.json',
     'profile.schema.json',
     'render-plan.schema.json',
+    'router.schema.json',
     'ui-json.schema.json',
   ]);
   for (const f of files) assert.ok(statSync(path.join(schemaDir, f)).size > 0);

@@ -1,0 +1,11 @@
+{
+  "profile": "web-ssr",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": false,
+    "actions": [
+      "local",
+      "ref"
+    ]
+  }
+}

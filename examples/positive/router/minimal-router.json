@@ -1,0 +1,9 @@
+{
+  "name": "minimal-router",
+  "routes": [
+    {
+      "path": "/",
+      "to": "app/home"
+    }
+  ]
+}

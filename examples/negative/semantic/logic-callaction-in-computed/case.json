@@ -1,0 +1,9 @@
+{
+  "name": "logic-callaction-in-computed",
+  "description": "Semantic: pure computed export cannot contain callAction.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "LOGIC_CALLACTION_ACTION_INVALID"
+  ]
+}

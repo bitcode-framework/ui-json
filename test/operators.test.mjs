@@ -95,7 +95,12 @@ test('expression schema does not enumerate operators (unknown op is schema-valid
   const validate = ajv.compile(schema);
   const docWithOp = (op, args) => ({
     name: 'op-probe',
-    blocks: [{ blockId: 'ui.text', visible: { kind: 'op', op, args } }],
+    root: {
+      type: 'ui/text',
+      props: {
+        text: { $expr: { kind: 'op', op, args } },
+      },
+    },
   });
   const lit = (value) => ({ kind: 'literal', value });
 

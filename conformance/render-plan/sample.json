@@ -1,0 +1,62 @@
+{
+  "specVersion": "v1",
+  "name": "renderPlanSample",
+  "description": "Minimal RenderPlan fixture: resolved element plan and a diagnostic expectation. Reference runner reports SKIP until WP-UJ-03.",
+  "suite": "render-plan",
+  "cases": [
+    {
+      "id": "plan-minimal-01",
+      "description": "single ui/text element resolves to a deterministic plan",
+      "document": {
+        "name": "mini",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "mini.text"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/text:0",
+            "type": "ui/text",
+            "props": {
+              "textKey": "mini.text"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-diagnostic-01",
+      "description": "unknown prop fails validation instead of producing a plan",
+      "document": {
+        "name": "bad-prop",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "bogus": "x"
+          }
+        }
+      },
+      "profile": "flutter",
+      "scope": {},
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_PROP_UNKNOWN",
+        "pathPattern": "root\\.props"
+      }
+    }
+  ]
+}

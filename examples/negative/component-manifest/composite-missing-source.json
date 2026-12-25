@@ -1,0 +1,8 @@
+{
+  "type": "acme/card",
+  "version": "1.0.0",
+  "tier": "composite",
+  "profiles": [
+    "web"
+  ]
+}

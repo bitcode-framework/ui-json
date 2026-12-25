@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+WP-UJ-02b: in-place v1 specification revision to the locked contract (WP-UJ-02b).
+
+- Locked contract revision (`ADR-026` Lampiran A + Amendment 1 + Amendment 2 + Amendment 3): no feature is deferred to `v1.x`; remaining v1 completeness scope is tracked in WP-UJ-02d (edition v1).
+- 15 normative v1 spec documents (`language`, `style`, `data`, `logic`, `runtime`, `expressions`, `expression-text`, `render-plan`, `profiles`, `components`, `router`, `codec`, `diagnostics`, `conformance`, `README`); new surfaces: Style AST, expression text grammar, component manifest (composite/native static ABI) + typed `commands`/`forward`, `RouterDocument`, `dataSources`/`meta`/events/args, four profiles (`web`, `web-ssr`, `flutter`, `react-native`) with hydration, and codec contracts.
+- 7 self-contained JSON Schema draft 2020-12 files (`ui-json`, `logic`, `component-manifest`, `router`, `profile`, `render-plan`, `conformance`) sharing byte-identical `$defs` (drift-tested); 53 positive + 164 schema-negative examples; 29 semantic-negative cases verified by the test-only semantic checker.
+- Controlled surface updates: `ui-json` document root `root` + control nodes `$if`/`$for`/`$slot`, unified `props` with `$expr`/`$bind`/`$literal` wrappers, `state`/`dataSources`/`uses`; `render-plan` node kinds `element`/`fragment`/`slot`/`repeat`/`error` with effective flags, bindings and inert SSR descriptors; Amendment 2 `command` action (7 actions) with manifest-typed commands (no `methods`/`invoke`/ref handles).
+- Conformance: manifest registers 5 suites / 222 cases (expressions 214/214 pass; profiles 2, render-plan 2, ssr 1, text-expressions 3 explicitly skipped); conformance wrapper contract adds suites/expect kinds (`plan`, `canonical`, `ssr`) and new fixture shapes; 13 expression fixtures (214 cases) remain byte-identical (9/9 sha256 parity).
+- TypeScript toolchain: exact-pinned `typescript` devDependency, strict `tsconfig.json` (`noEmit`, `allowImportingTsExtensions`), `npm run typecheck`, CI step after `validate:schema`; fixed a type-only import in `src/expressions/permission.ts` (`PathRoot` from `types.ts`) with no runtime semantics change.
+- Tests rewritten/updated for the new surface: `schema`, `semantic`, `render-plan`, `drift`, `conformance`, `conformance-runner`, `hygiene`; expression suites and frozen fixtures untouched.
+- Docs updated: `README.md`, `examples/README.md`, `conformance/README.md`, `spec/README.md`; handoff with Checklist A and gate evidence in `handoffs/2026-12-25-wp-uj-02b.md`.
+
 WP-UJ-02: TypeScript reference core for expressions v1 + migrated conformance fixtures.
 
 - `src/expressions/`: zero-dependency, host-free TypeScript reference core — canonical expression AST (5 node kinds), 25 operators, path grammar, §4.2 permission authorization + §4.3 pre-filter builder, 70 builtins (`math`/`string`/`array`/`date`/`format`/`validate`), higher-order lambdas via `args.fn` AST values, injected clock/locale host, depth/step budgets, validation with kind-suffixed `nodePath`s, canonical serialization, and legacy `PortableExpressionEnvelope` unwrapping.

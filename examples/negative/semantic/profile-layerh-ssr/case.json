@@ -1,7 +1,0 @@
-{
-  "name": "profile-layerh-ssr",
-  "description": "Semantic: Layer H handlers require profile capability layerH: true.",
-  "document": "document.json",
-  "profile": "web-ssr",
-  "expect": ["PROFILE_LAYER_H_UNSUPPORTED"]
-}

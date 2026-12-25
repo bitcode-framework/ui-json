@@ -1,0 +1,12 @@
+{
+  "name": "i18n-params-without-key",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text",
+      "labelParams": {
+        "a": 1
+      }
+    }
+  }
+}

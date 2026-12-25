@@ -1,18 +1,15 @@
 {
-  "name": "profile-action-unsupported-doc",
-  "blocks": [
-    {
-      "componentRef": "components@field/text",
-      "props": { "labelKey": "ui.label" },
-      "bindings": { "values": { "customer": "" } },
-      "actions": {
-        "change": {
-          "type": "local",
-          "effects": [
-            { "type": "setValue", "path": "values.customer", "value": "x" }
-          ]
-        }
+  "name": "profile-action-unsupported",
+  "root": {
+    "type": "ui/button",
+    "props": {
+      "textKey": "probe.button"
+    },
+    "events": {
+      "press": {
+        "type": "handler",
+        "handlerKey": "doThing"
       }
     }
-  ]
+  }
 }

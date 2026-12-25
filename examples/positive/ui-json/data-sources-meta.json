@@ -1,0 +1,134 @@
+{
+  "name": "data-sources-meta",
+  "description": "dataSources params/when/callbacks, data.<key>, meta.data status, meta.errors, touched and pending.",
+  "inputs": {
+    "customerId": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "state": {
+    "customer": null
+  },
+  "dataSources": {
+    "customer": {
+      "source": "crm.customer.get",
+      "params": {
+        "id": {
+          "$expr": "args.customerId"
+        }
+      },
+      "when": "args.customerId != null",
+      "onSuccess": [
+        {
+          "type": "setValue",
+          "path": "values.customer",
+          "value": {
+            "$expr": "args.result.data"
+          }
+        },
+        {
+          "type": "setMeta",
+          "path": "meta.ui",
+          "meta": {
+            "loaded": true
+          }
+        }
+      ],
+      "onError": [
+        {
+          "type": "setError",
+          "path": "customer",
+          "error": {
+            "message": {
+              "$expr": "args.result.error.message"
+            },
+            "messageKey": "crm.customer.loadFailed"
+          }
+        }
+      ]
+    },
+    "orders": {
+      "source": "sales.order.list",
+      "params": {
+        "customerId": {
+          "$expr": "values.customer.id"
+        },
+        "status": "open"
+      },
+      "when": true,
+      "onSuccess": [
+        {
+          "type": "setValue",
+          "path": "values.orders",
+          "value": {
+            "$expr": "args.result.data.rows"
+          }
+        }
+      ]
+    }
+  },
+  "root": {
+    "type": "ui/form",
+    "children": [
+      {
+        "type": "ui/input-text",
+        "props": {
+          "name": "customer",
+          "labelKey": "crm.customer.label",
+          "value": {
+            "$bind": "values.customer.name"
+          },
+          "error": {
+            "$expr": "meta.errors.customer"
+          },
+          "disabled": {
+            "$expr": "meta.pending.customer || meta.mode == 'view'"
+          }
+        }
+      },
+      {
+        "type": "ui/spinner",
+        "props": {
+          "labelKey": "common.loading"
+        }
+      },
+      {
+        "type": "ui/text",
+        "props": {
+          "text": {
+            "$expr": "meta.data.customer.status == 'error' ? meta.data.customer.error : ''"
+          }
+        }
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "crm.customer.refresh"
+        },
+        "events": {
+          "press": {
+            "type": "local",
+            "effects": [
+              {
+                "type": "refreshDataSource",
+                "key": "customer"
+              },
+              {
+                "type": "invalidateKey",
+                "key": "orders"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "logic": {
+    "computed": {
+      "status": {
+        "expr": "meta.data.customer.status ?? 'idle'"
+      }
+    }
+  }
+}

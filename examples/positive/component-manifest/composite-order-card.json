@@ -1,0 +1,36 @@
+{
+  "type": "sales/order-card",
+  "version": "1.0.0",
+  "tier": "composite",
+  "source": "order-card.json",
+  "profiles": [
+    "web",
+    "web-ssr",
+    "flutter",
+    "react-native"
+  ],
+  "events": {
+    "open": {
+      "payload": {
+        "id": "string"
+      }
+    }
+  },
+  "commands": {
+    "focusCustomer": {
+      "forward": {
+        "target": "customerInput",
+        "command": "focus"
+      }
+    },
+    "validateCustomer": {
+      "forward": {
+        "target": "customerInput",
+        "command": "validate"
+      }
+    }
+  },
+  "dependencies": {
+    "ui/card": "^1.0.0"
+  }
+}

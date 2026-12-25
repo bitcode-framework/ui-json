@@ -6,10 +6,12 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const schemaDir = path.join(root, 'schema', 'v1');
 
-const SCHEMAS = ['ui-json', 'logic', 'render-plan', 'profile', 'conformance'];
+const SCHEMAS = ['ui-json', 'logic', 'component-manifest', 'router', 'profile', 'render-plan', 'conformance'];
 const POSITIVE_DIRS = {
   'ui-json': 'ui-json',
   logic: 'logic',
+  'component-manifest': 'component-manifest',
+  router: 'router',
   profile: 'profile',
   'render-plan': 'render-plan',
   conformance: 'conformance',

@@ -1,8 +1,9 @@
 {
   "name": "logic-ref-kind-mismatch",
-  "description": "Semantic: a handler action ref must resolve to a handler export, not a pure export.",
+  "description": "Semantic: ref action targets a pure computed export.",
   "document": "document.json",
   "profile": "web",
-  "modules": { "logic/order-rules": "order-rules.json" },
-  "expect": ["LOGIC_REF_KIND_MISMATCH"]
+  "expect": [
+    "LOGIC_REF_KIND_MISMATCH"
+  ]
 }

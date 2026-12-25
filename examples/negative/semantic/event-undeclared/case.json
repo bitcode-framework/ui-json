@@ -1,0 +1,11 @@
+{
+  "name": "event-undeclared",
+  "description": "Semantic: composite emit event is not declared in the composite manifest events.",
+  "document": "document.json",
+  "manifests": {
+    "sales/order-card": "order-card.manifest.json"
+  },
+  "expect": [
+    "UI_EVENT_UNDECLARED"
+  ]
+}

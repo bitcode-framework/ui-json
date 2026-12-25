@@ -1,0 +1,18 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "e:0",
+    "type": "ui/input-text",
+    "props": {
+      "name": "x"
+    },
+    "bindings": {
+      "value": {
+        "path": "values.x",
+        "kind": "value",
+        "owner": "root"
+      }
+    }
+  }
+}

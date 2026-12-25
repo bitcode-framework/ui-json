@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "handlers": {
+    "run": {
+      "steps": [
+        {
+          "callAction": {
+            "type": "handler",
+            "handlerKey": "clipboard.write"
+          }
+        }
+      ]
+    }
+  }
+}

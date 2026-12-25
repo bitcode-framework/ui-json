@@ -1,0 +1,17 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "error",
+    "key": "ui/text:0",
+    "diagnostics": [
+      {
+        "code": "EXPR_PATH_MISSING",
+        "message": "Path values.missing is missing.",
+        "severity": "error",
+        "source": "expression",
+        "path": "root.props.text",
+        "nodePath": "path"
+      }
+    ]
+  }
+}

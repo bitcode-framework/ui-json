@@ -1,0 +1,19 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/button",
+    "props": {
+      "textKey": "x"
+    },
+    "events": {
+      "press": {
+        "type": "conditional",
+        "if": "values.x",
+        "then": {
+          "type": "local",
+          "effects": []
+        }
+      }
+    }
+  }
+}

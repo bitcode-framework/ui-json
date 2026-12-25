@@ -1,0 +1,9 @@
+{
+  "name": "style-token-unknown",
+  "description": "Semantic: style token reference is not in the default token catalog.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "STYLE_TOKEN_UNKNOWN"
+  ]
+}

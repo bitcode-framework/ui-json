@@ -1,314 +1,400 @@
 # ui-json language v1
 
-Normative language rules for a ui-json document. Expressions are specified in
-[expressions-v1.md](expressions-v1.md), logic in [logic-v1.md](logic-v1.md), runtime contracts in
-[runtime-v1.md](runtime-v1.md), profiles in [profiles-v1.md](profiles-v1.md) and diagnostics in
-[diagnostics-v1.md](diagnostics-v1.md).
+> Status: normative pre-release revision (WP-UJ-02b), aligned with the locked contract
+> `ADR-026` (firm) (monorepo `docs/adr/026-ui-json-v1-locked-contract.md`) plus Amendment 1
+> (B1-B6, A1-A10). Where this document and the firm contract disagree, the firm contract wins.
+> `spec/expressions-v1.md` owns the expression AST; `spec/expression-text-v1.md` owns the authoring
+> text grammar; `spec/style-v1.md`, `spec/data-v1.md`, `spec/components-v1.md`,
+> `spec/router-v1.md`, `spec/render-plan-v1.md`, `spec/runtime-v1.md`, `spec/profiles-v1.md`,
+> `spec/diagnostics-v1.md` and `spec/conformance-v1.md` own their respective contracts.
 
-Machine-readable schema: [`../schema/v1/ui-json.schema.json`](../schema/v1/ui-json.schema.json).
+## 1. Document model
 
-## 1. Document
+A ui-json document is one schema for every role (page, component, layout, fragment). The role is
+decided by the host/registry plus a component manifest, never by a `kind` field in the document.
+Document identity is the file path. The edition is package/spec owned; documents never carry
+`$schema`, `schema_version`, `specVersion`, `profile`, `blocks` or `kind`.
 
-A ui-json document is a JSON object with **only** these fields (unknown fields are rejected by
-the schema):
-
-| Field | Required | Type | Rule |
+| Field | Required | Type | Contract |
 |---|---|---|---|
-| `name` | yes | string | Local identifier `^[a-z][a-zA-Z0-9_-]*$`. Not a module identity and not globally unique. |
-| `description` | no | string | Human description, never shown to end users directly. |
-| `inputs` | no | object | Typed input declarations. Keys are identifiers (`^[a-zA-Z_][a-zA-Z0-9_]*$`), at least one entry when present. |
-| `slots` | no | object | Slot declarations. Keys are identifiers, at least one entry when present. |
-| `uses` | no | object | Logic module imports ([logic-v1.md](logic-v1.md)). Keys are aliases, at least one entry when present. |
-| `logic` | no | object | Inline logic: `{ computed?, handlers? }` with at least one entry when present. |
-| `blocks` | yes | array | Non-empty array of block nodes. Order is render order. |
+| `name` | yes | string | lowercase kebab slug `^[a-z][a-z0-9-]*$`; for a composite component it MUST equal the `name` segment of the manifest `type` (`UI_MANIFEST_INVALID`); identity of the document itself is its file path |
+| `description` | no | string | human note, never rendered to end users |
+| `inputs` | no | map `name -> InputDeclaration` | input contract; see §1.1 |
+| `slots` | no | map `name -> SlotDeclaration` | slot contract; see §1.2 |
+| `state` | no | map `name -> state value` | initial `values` scope; see §1.3 |
+| `dataSources` | no | map `key -> DataSourceDeclaration` | host data requirements + lifecycle; see §1.4 and `spec/data-v1.md` |
+| `uses` | no | map `alias -> logic module ref` | external logic imports; see `spec/logic-v1.md` |
+| `logic` | no | `{ computed?, handlers? }` | inline logic; see `spec/logic-v1.md` |
+| `root` | yes | `node \| node[]` | root render tree; an array is a normalized sibling node list (at least one node) |
 
-Forbidden at the document root and at every nested object unless listed: `$schema`,
-`schema_version`, `specVersion`, `profile`. The target profile is supplied by the compiler/runner,
-never embedded in the document.
+Rules:
 
-Document identity is its file path. The same `name` MAY appear in many documents.
+- Unknown fields are rejected (`additionalProperties: false`).
+- The root and every nested node reject `$schema`, `schema_version`, `specVersion`, `profile`,
+  `blocks` and `kind`.
+- Every node-list position (`root`, `then`, `elif[].then`, `else`, `children`, `empty`,
+  `slots.<name>`, `slots.<name>.fallback`) accepts **one node or a non-empty array of nodes**.
+  An array is a sibling list with no visual wrapper and compiles to a RenderPlan `fragment`/group.
+- When present, `inputs`, `slots`, `dataSources`, `state`, `uses`, inline `logic.computed` and
+  `logic.handlers` must contain at least one entry.
+- Reserved `args` names `event`, `value`, `result`, `route` are forbidden as input names, logic
+  param/let/result names and `$for` `as`/`index` names (`LOGIC_NAME_SHADOWED` /
+  `UI_FOR_NAME_SHADOWED`).
 
-### 1.1 Input declarations
+### 1.1 `inputs`
 
-`inputs` maps an input name to:
+`InputDeclaration` is an object with optional `type` (`any | string | number | boolean | null |
+object | array`, default `any`), `required` (boolean, default `false`), `default` (static JSON
+literal), `description` (string), and `bindable` (boolean, default `false`). Names must be valid
+identifiers and must not be one of the reserved `args` names.
 
-| Field | Required | Rule |
-|---|---|---|
-| `type` | no | One of `any`, `string`, `number`, `boolean`, `null`, `object`, `array`. Default `any`. |
-| `required` | no | boolean, default `false`. |
-| `default` | no | Static JSON **literal**; never evaluated. Any JSON value is valid here, including an object that happens to look like an expression (e.g. `{"kind":"path"}`) — it is passed through as literal data. |
-| `description` | no | string. |
+At render time the input value is available as `args.<inputName>`. A composite input declared
+`bindable: true` may be forwarded to a child with `{ "$bind": "args.<inputName>" }`.
 
-Inputs are supplied by the host and exposed in the expression scope as `args.<inputName>` for the
-document root. Input declarations are documentation + host validation contract; v1 does not
-enforce static types beyond JSON values.
+### 1.2 `slots`
 
-### 1.2 Slot declarations
+`SlotDeclaration` has optional `required` (boolean, default `false`), `description` (string) and
+`fallback` (`node | node[]`). Slot names match `^[a-z][a-zA-Z0-9_-]*$`.
 
-`slots` maps a slot name to:
+- `default` is the default slot; a caller's `children` is the content of slot `default`.
+- `default` may only be declared in the document `slots` map; call-site `slots.default` is
+  forbidden (`UI_SLOT_CONFLICT`) — use `children`.
+- A `$slot` outlet must name a declared slot (`UI_SLOT_UNDECLARED`).
+- Outlet resolution: content supplied by the caller at the **nearest instance boundary**
+  (`children` for `default`, `slots.<name>` for named slots), then the document's own
+  `slots.<name>.fallback`, then empty unless `required` (`UI_SLOT_MISSING`).
+- `$slot` is forbidden inside a `$for` subtree (`UI_SLOT_REPEAT_FORBIDDEN`): projected content is
+  authored and compiled in the caller scope and cannot see the loop item. Use a composite row
+  component with `inputs`, or author the children inside `$for`.
+- A `$slot` node has only `$slot`; it is not a component node and inherits no `style`, `id`,
+  `a11y` or `events` from the caller.
 
-| Field | Required | Rule |
-|---|---|---|
-| `required` | no | boolean, default `false`. If true and the caller supplies no content, emit `UI_SLOT_MISSING`. |
-| `description` | no | string. |
-| `fallback` | no | Array of block nodes rendered when the caller supplies no slot content and `required` is not true. |
+### 1.3 `state`
 
-### 1.3 Inline logic
+`state` is a map of field name to either a JSON literal or `{ "$expr": <expression-typed> }`.
+A state expression is evaluated **once** when the instance is created, in the `args` scope only
+(no `values`/`data`), and frozen; it is never re-evaluated on re-render or refetch. State values
+populate the root scope `values`.
 
-See [logic-v1.md](logic-v1.md) §4. Inline `logic` MAY contain `computed` and/or `handlers` maps;
-both use the same export-name namespace (no shared names, no shadowing of `uses` aliases).
+`meta.touched` and `meta.errors` start empty in every instance and are never seeded through
+`state`.
 
-## 2. Block node
+### 1.4 `dataSources`
 
-A block node is a JSON object. It MUST match **exactly one** of the three node variants:
-
-| Variant | Required field | Meaning |
-|---|---|---|
-| Block | `blockId` | Reference to a catalog block (host/catalog-owned id, e.g. `page.form`). |
-| Component | `componentRef` | Reference to a component document (path-like ref, e.g. `components@field/text`, `crm::components/customer-card`). |
-| Slot outlet | `slot` | Identifier of a declared slot; renders the slot content supplied for this node, or the document's `fallback`. |
-
-A node containing zero or more than one of `blockId`/`componentRef`/`slot` is invalid
-(`UI_NODE_VARIANT_INVALID`).
-
-Common node fields (schema rejects any other field):
-
-| Field | Type | Rule |
-|---|---|---|
-| `version` | semver string | Allowed only on a `blockId` node (pin for catalog resolution). On `componentRef`/`slot` nodes it is invalid (`UI_NODE_VERSION_TARGET`). |
-| `props` | object of JSON values | Static configuration/attributes. Never evaluated as expressions; values containing the expression AST shape are **not** expressions here. Text-bearing props are i18n keys (§7). |
-| `inputs` | object of `valueOrExpr` | Values passed to the block/component. Each entry is either an expression AST (evaluated at render time in the current scope) or a static JSON literal. |
-| `bindings` | object | Only `values`, `data`, `disabled`, `readOnly` (§2.2). |
-| `visible` | boolean or expression | Visibility directive (§4.1), default `true`. |
-| `repeat` | object | Repeat directive (§4.2). |
-| `children` | array of block nodes | Default slot content / child nodes in render order. |
-| `slots` | map slot name → array of block nodes | Slot content supplied to descendant `slot` outlets. Keys are identifiers. |
-| `actions` | map trigger name → action | Event handlers, deferred until dispatch ([runtime-v1.md](runtime-v1.md)). Trigger names match `^[a-zA-Z_][a-zA-Z0-9_.-]*$`. |
-
-### 2.1 Value-or-expression rule
-
-Wherever the specification says **value-or-expression** (`inputs.*`, action `input`/`body`/
-`payload`/`value`/`error`, effect values, `callAction` input), a JSON value is interpreted as:
-
-1. an **expression** if it is an object whose `kind` is one of the five expression kinds
-   (`literal`, `path`, `op`, `call`, `if`); the object MUST then be a valid expression AST of that
-   kind (structural schema + semantic validation; a malformed object with such a `kind` is a
-   validation error — e.g. `{"kind":"path"}` without `path` is **not** a literal);
-2. otherwise a **JSON literal** (any JSON value, including objects whose `kind` is absent or not
-   one of the five kinds).
-
-This precedence is deterministic. `props`, `bindings.values`, `bindings.data`,
-`inputDecl.default` and slot/repeat declarations are **never** value-or-expression: they are
-always literal JSON and are never evaluated. In particular, `{"kind":"path"}` is a valid literal
-inside `inputDecl.default` or `props` because those positions are not evaluated.
-
-### 2.2 Bindings
-
-`bindings` accepts only:
-
-| Key | Type | Rule |
-|---|---|---|
-| `values` | object of JSON values | Static initial/merged form values for the subtree; exposed as the `values` scope root. Never evaluated. |
-| `data` | object of JSON values | Static data snapshot for the subtree; exposed as the `data` scope root. Never evaluated. |
-| `disabled` | boolean or expression | Resolved flag; inherits downward (§4.1). |
-| `readOnly` | boolean or expression | Resolved flag; inherits downward (§4.1). |
-
-`bindings.visible` is **not** part of v1. A compatibility mapper translating legacy `UiSchema`
-(`block-renderer` `BlockBindings.visible`) to a `BlockNode` maps it to the node-level `visible`
-directive (WP-UJ-03). Documents containing `bindings.visible` are invalid.
-
-## 3. Node evaluation order
-
-For each node reached during compilation, in this exact order (ADR-025: repeat first, then
-`visible` per item):
-
-1. **Repeat.** If `repeat` is present, resolve `repeat.items` in the current scope (§4.2). For
-   each item index `i` in ascending order, build the item scope and compile the **same node**
-   (without re-running `repeat`) inside that item scope, following steps 2–6 with the item
-   ordinal path ([render-plan-v1.md](render-plan-v1.md) §3.2). The node's own `visible`,
-   bindings, inputs, actions, children and slots are evaluated per item in item scope. If
-   `items` is empty, compile `repeat.empty` in the parent scope. A non-array `items` result is
-   `UI_REPEAT_ITEMS_NOT_ARRAY` and yields an `error` node; the repeat never partially renders.
-2. **Visibility.** Resolve `visible` (in the current scope: parent scope for a non-repeat node,
-   item scope for a repeat item). If resolved `false`, emit a `hidden` RenderPlan node
-   (`reason: "literal"` for literal `false`, `"evaluated"` for an expression result `false`) and
-   stop: `bindings.disabled`/`readOnly`, `inputs`, `props`, `actions`, `children` and `slots` of
-   the subtree are **not** evaluated. Descendants never appear in the plan. For a repeat, only
-   that item's node becomes `hidden`; other items and sibling nodes still render.
-3. **Inherited flags.** Evaluate `bindings.disabled` and `bindings.readOnly`. Effective value is
-   `parentEffective OR ownResolved` (flags are sticky: once disabled/read-only, descendants stay
-   disabled/read-only). Literal booleans bypass expression evaluation. A non-boolean expression
-   result fails loudly (`EXPR_OP_TYPE`).
-4. **Inputs and props.** Evaluate every `inputs` expression in the current scope; keep `props`
-   static. `inputs` results and `props` are passed separately ([render-plan-v1.md](render-plan-v1.md)
-   §5; `inputs` wins for a declared input on key collision).
-5. **Actions.** Bind descriptors as deferred handlers. Action expressions (`input`, `body`,
-   `payload`, `id`, `value`, `error`) are **not** evaluated during render; they are evaluated at
-   dispatch time in the dispatching node's scope plus `args.event` and `args.value`.
-6. **Children and slots.** Compile `children` and each `slots` entry recursively with the same
-   inherited flags and current scope. A `slot` outlet renders the matching entry of the nearest
-   enclosing node's `slots` map, or the document's slot `fallback`, or nothing (empty) when
-   optional.
-
-Any expression error aborts compilation of the node and yields an `error` RenderPlan node carrying
-the diagnostic (fail-loud; never silent empty output). Key derivation, node ordering, `hidden`/
-`error` placement and diagnostics ordering are normative in
-[render-plan-v1.md](render-plan-v1.md).
-
-## 4. Directives
-
-### 4.1 `visible`
-
-- Boolean literal or expression. Default `true`.
-- Visibility is **not** inherited as a value: a child is visible only when all ancestors are
-  visible and its own `visible` resolves `true`. Hidden ancestors prune the subtree.
-- When the node also has `repeat`, item scope is established **first** and `visible` is evaluated
-  **per item** in that item scope (ADR-025). An item whose `visible` resolves `false` emits an
-  item-local `hidden` node (`reason` `literal`/`evaluated`) as `items[i].node`; the item entry is
-  kept so keys/indices stay stable, and that item's subtree is pruned. Other items are unaffected.
-- Non-boolean expression result → `EXPR_OP_TYPE`.
-
-### 4.2 `repeat`
+`dataSources` declares read requirements. The DataSource itself (adapter, cache, auth, permission
+filter) belongs to the host; ui-json declares only the source name, parameters, condition and
+lifecycle:
 
 ```json
-{ "items": <expression>, "as": "line", "index": "lineIndex", "key": <expression>, "empty": [ ...nodes ] }
+"dataSources": {
+  "orders": {
+    "source": "sales.order.list",
+    "params": { "q": { "$expr": "values.q" }, "page": { "$expr": "values.page" } },
+    "when": { "$expr": "values.customerId != null" },
+    "onSuccess": [
+      { "type": "setValue", "path": "values.total", "value": { "$expr": "args.result.data.total" } }
+    ],
+    "onError": [
+      { "type": "toast", "level": "error", "messageKey": "orders.load.failed", "fallbackMessage": "Failed to load" }
+    ]
+  }
+}
 ```
 
-| Field | Required | Rule |
+`source` is a static host DataSource name (no `operation`/`model`/`url`/`kind` descriptor here).
+`params` values are value-or-expression; a change in their evaluated result triggers a refetch.
+`when` is a boolean expression (default `true`); `false` leaves the source idle. `onSuccess` and
+`onError` are effect arrays evaluated with `args.result` (an `ActionResult`). Full semantics,
+`meta.data.<key>` status, SSR requirements and preload are in `spec/data-v1.md`.
+
+## 2. Nodes
+
+```
+Node = ComponentNode | ControlNode
+```
+
+### 2.1 ComponentNode
+
+A `ComponentNode` describes a real component; `type` is required and must be namespaced
+`<namespace>/<name>` matching `^[a-z][a-z0-9-]*(?:/[a-z][a-z0-9-]*)+$`. There is no path, URL or
+un-namespaced component type.
+
+| Field | Required | Contract |
 |---|---|---|
-| `items` | yes | Expression. MUST evaluate to an array. A non-array result is `UI_REPEAT_ITEMS_NOT_ARRAY`. |
-| `as` | no | Identifier; binds the current item value to `args.<as>` in the item scope. |
-| `index` | no | Identifier; binds the zero-based item index to `args.<index>` in the item scope. |
-| `key` | no | Expression evaluated per item; result MUST be a string or a finite integer number (else `UI_REPEAT_KEY_INVALID`). Canonical conversion to the RenderPlan string key: string result is used as-is and MUST be non-empty; a finite **safe** integer number (`Number.isSafeInteger`, i.e. `±(2^53−1)`) becomes its decimal string with no exponent, no leading zeros (`0`, `-1`, `42`; `-0` → `"0"`); any other value (non-integer number, non-safe integer, boolean, null, object, array) is `UI_REPEAT_KEY_INVALID` — fail-loud, never a crash and never a coerced `"true"`/`"[object Object]"`. Keys MUST be unique within one repeat; duplicates are `UI_REPEAT_KEY_DUPLICATE`. When omitted, the canonical decimal string of the zero-based index (`"0"`, `"1"`, ...) is the key. |
-| `empty` | no | Array of block nodes compiled when `items` resolves to an empty array. `empty` is compiled in the **parent** scope (no item bindings). |
+| `type` | yes | logical `<namespace>/<name>`, resolved through the registry and manifest (`spec/components-v1.md`) |
+| `id` | no | `^[a-zA-Z_][a-zA-Z0-9_-]*$`; logical identity across platforms (anchor/target/test), unique within a document (`UI_ID_DUPLICATE`); **not** a DOM id or selector; inside `$for` the runtime instance identity is `<id>#<itemKey>` (deterministic internal identity) |
+| `props` | no | map prop name -> value-or-expression (§3); validated against the manifest (`UI_PROP_UNKNOWN`, `UI_INPUT_REQUIRED_MISSING`) |
+| `events` | no | map trigger -> action item or action list (§6; `spec/runtime-v1.md`); trigger keys must be declared by the target manifest (`UI_EVENT_UNKNOWN`) |
+| `children` | no | `node \| node[]`; content for slot `default` |
+| `slots` | no | map slot name -> `node \| node[]`; `default` is forbidden here (`UI_SLOT_CONFLICT`) |
+| `a11y` | no | `labelKey?`, `descriptionKey?`, `labelParams?`, `descriptionParams?`, `role?`, `headingLevel?` (1-6) |
+| `style` | no | `StyleNode` (`spec/style-v1.md`); only on a ComponentNode, never inherited, never part of a `$slot` outlet, rejected on ControlNode (`UI_UNKNOWN_NODE_KIND`) |
 
-`repeat` is allowed only on `blockId` and `componentRef` nodes. A `slot` outlet node MUST NOT carry
-`repeat` (`UI_SLOT_REPEAT_FORBIDDEN`; rejected structurally by `ui-json.schema.json`). `visible`
-on a `slot` outlet remains allowed.
+A ComponentNode MUST NOT carry `$if`, `$for`, `$slot`, `inputs`, `visible`, `repeat`, `bindings`,
+`if`, `for`, `else` or `actions`. A collision is `UI_DISCRIMINATOR_CONFLICT` or
+`UI_UNKNOWN_NODE_KIND`; unknown keys are rejected by schema.
 
-Item scope rules:
+### 2.2 ControlNode
 
-- The current item is always available as the `$self` sigil and the numerical index as `$index`
-  (usable only as a bracket index, e.g. `$parent[$index].name` — see
-  [expressions-v1.md](expressions-v1.md) §4).
-- `as` and `index` add the same values under `args.<name>`; they MUST NOT collide with an
-  existing `args` key, an input name, a scope root, or a reserved name (`LOGIC_NAME_SHADOWED` /
-  `LOGIC_NAME_DUPLICATE`).
-- Nested repeats: `$self` = innermost item, `$parent` = enclosing item, `$root` = document root
-  scope.
-- A repeat node compiles to RenderPlan `repeat` with one item entry per element
-  (`{ key, index, node }`), where `key` is the canonical string key above and `node` is the
-  compiled node for that item (item `visible` evaluated per item). Empty result compiles to
-  `repeat` with `items: []` plus the compiled `empty` nodes (`repeat.empty`). Key derivation and
-  ordering are normative in [render-plan-v1.md](render-plan-v1.md) §3–§4.
-- Maximum items produced by one repeat: **1000**; violation is `UI_LIMIT_EXCEEDED` (fail-loud,
-  no truncation).
+A `ControlNode` has no `type` and is discriminated by exactly one reserved key `$if`, `$for` or
+`$slot`. It never carries `style`.
 
-## 5. Components, fragments, layouts and slots
+```json
+{ "$if": "<condition>", "then": "<node|node[]>", "elif": [ { "when": "<condition>", "then": "<node|node[]>" } ], "else": "<node|node[]>" }
+```
 
-- A **component**, **fragment**, **partial** or **layout** is just a ui-json document (ADR-025
-  D23). Folder conventions (`ui/components/...`, `logic/...`) are host module conventions, not
-  language rules.
-- A layout is a component that declares named slots (e.g. `sidebar`, `topbar`, `main`, `footer`).
-- A caller supplies slot content via a node's `slots` map; a `slot` outlet with the same name
-  renders it. A slot outlet without matching content renders the document-declared `fallback`
-  when present, otherwise nothing (unless the declared slot is `required`, which is
-  `UI_SLOT_MISSING` at validation time).
-- A `slot` outlet node cannot carry `repeat` (`UI_SLOT_REPEAT_FORBIDDEN`); `visible` remains
-  allowed on a slot outlet.
-- Component references are path-like: `[<module>::][components@]<path>`. `components@` is an
-  optional explicit keyword (folder implied); `module::` selects another module. No URLs, no
-  `..`, no dynamic imports.
-- Reference resolution is host/compile-time and fail-loud:
-  - unresolved reference → `UI_COMPONENT_UNRESOLVED`;
-  - reference to a document that fails structural validation → `UI_COMPONENT_INVALID`;
-  - component not supported by the profile → `PROFILE_COMPONENT_UNSUPPORTED`.
+```json
+{ "$for": "<items expr>" | { "items": "<expr>", "as": "<name>", "index": "<name>", "key": "<expr>" }, "children": "<node|node[]>", "empty": "<node|node[]>" }
+```
 
-## 6. `rawHtml` capability block
+```json
+{ "$slot": "<slotName>" }
+```
 
-Raw HTML is a **capability block**, not a way to author UI (ADR-025 D10/D12):
+Rules:
 
-- Reserved block id: `blockId: "rawHtml"`, with `props.html` (static string) or `inputs.html`
-  (evaluated string) carrying the HTML fragment.
-- The HTML MUST be sanitized by the renderer using a deny/allowlist: no `<script>`, no inline
-  event handler attributes (`on*`), no `<style>` or `style` attributes unless the host explicitly
-  allows a vetted subset, no `javascript:`/`data:` URLs except `data:image/*` when allowed by the
-  host policy. Sanitization failure is `UI_RAWHTML_INVALID` and the node is not rendered.
-- Profile capability `rawHtml` MUST be `true`. Otherwise compilation fails with
-  `PROFILE_RAWHTML_UNSUPPORTED` — never silent omission.
-- v1 profile matrix: `web` may opt in (`rawHtml: true`); `web-ssr` and `flutter` MUST set
-  `rawHtml: false` (enforced by `profile.schema.json` and at runtime).
-- Dynamic HTML (via `inputs.html`) MUST pass through the same sanitizer on every render.
-- `rawHtml` is the only block id gated by the `rawHtml` capability; it MUST NOT also be listed in
-  `capabilities.blocks`.
+- `$if`: `$if` condition is required (expression-typed; a boolean literal is allowed); `then` is
+  required; `elif` is an optional non-empty array of `{ when, then }` only with `$if`; `else` is
+  optional. Evaluation is lazy top-down; only the first matching branch is rendered; conditions
+  after a match are not evaluated; there is no `else` without `$if` (structurally impossible in
+  schema). Nested `$if` in `else` is valid; `elif` is the recommended form.
+- `$for`: `$for` is either an expression-typed array (shorthand `items`) or an object
+  `{ items, as?, index?, key? }`; `children` is required; `empty` is optional and is evaluated in
+  the parent scope. Loop scope provides `$self` ≡ `args.<as>`, `$index` ≡ `args.<index>` (two
+  aliases of one value), and the `key` expression may use both. Defaults when omitted are
+  `as: "item"`, `index: "index"` and `key: "$index"`; the default names go through the same
+  collision/reserved validation (a collision requires explicit author names). Keys must be unique
+  and valid; at most 1000 items; a non-array value is fail-loud (`UI_FOR_ITEMS_NOT_ARRAY`).
+  `as`/`index` must be valid identifiers and must not shadow root scope, an input name, a `uses`
+  alias, a logic name, or a reserved `args` name (`LOGIC_NAME_SHADOWED` /
+  `UI_FOR_NAME_SHADOWED`). Nested `$for` with the same `as`/`index` name is an error (no implicit
+  shadowing). `$slot` inside a `$for` subtree is `UI_SLOT_REPEAT_FORBIDDEN`.
+- `$slot`: only the `$slot` key; the slot name must be declared in the document `slots` map;
+  `default` denotes the default slot; resolution is described in §1.2.
+- `$if` false means the subtree is **not mounted**: it is not evaluated, has no RenderPlan node,
+  is absent from the accessibility tree, and has no state. It is not hide-with-state.
+- A single node cannot combine two controls; `$for` plus a condition requires nesting `$if`
+  inside `children`.
+- `then`, `elif`, `when`, `else`, `children` and `empty` are plain keys (no `$`); only the node
+  discriminator keys `$if`, `$for`, `$slot` carry `$`.
 
-## 7. i18n minimum
+### 2.3 Examples
 
-- User-facing text MUST NOT be hardcoded in documents. Text-bearing props MUST be translation
-  keys named with suffix `Key` (e.g. `labelKey`, `titleKey`, `placeholderKey`, `messageKey`,
-  `textKey`), resolved by the host against its locale catalog (11 locales: `en`, `id`, `ar`,
-  `de`, `es`, `fr`, `ja`, `ko`, `pt-BR`, `ru`, `zh-CN`; `en` fallback).
-- Where a key is optional (e.g. `toast.messageKey`), a `fallbackMessage` MUST be provided.
-- Missing translation: renderer uses the fallback text when present, else emits
-  `UI_I18N_KEY_MISSING` (warning) and renders the key itself; never injects untranslated markup.
-- The document carries keys only, never translations. Locale is host state; RTL/direction is
-  derived by the host from locale and exposed to layout components, not encoded in the document.
-- Interpolation parameters are host-defined; documents pass them as `inputs`/`props` JSON values.
+`$if` with `elif`:
 
-## 8. Accessibility minimum
+```json
+{
+  "$if": "values.score >= 90",
+  "then": { "type": "ui/badge", "props": { "textKey": "grade.a" } },
+  "elif": [
+    { "when": "values.score >= 80", "then": { "type": "ui/badge", "props": { "textKey": "grade.b" } } },
+    { "when": "values.score >= 70", "then": { "type": "ui/badge", "props": { "textKey": "grade.c" } } }
+  ],
+  "else": { "type": "ui/text", "props": { "textKey": "grade.f" } }
+}
+```
 
-Every conforming renderer MUST:
+`$for` with `empty`:
 
-1. Give every interactive node (any node with `actions` or a component/block declared interactive
-   by the host catalog) an accessible name: `props.labelKey` or `a11y.labelKey` (from RenderPlan
-   `a11y`), or an accessible child text. Missing accessible name is a profile/catalog validation
-   error in the host (`UI_A11Y_LABEL_MISSING`), not silently rendered.
-2. Preserve heading hierarchy: `props.headingLevel` (1–6) maps to the RenderPlan `a11y.headingLevel`
-   and MUST NOT skip levels inside one document.
-3. Expose error text via the component's error binding and associate it with the input; form
-   errors use the host form engine contract.
-4. Keep focus stable across repeat reconciliation using the stable `key`; focus MUST NOT be lost
-   when a repeat item is added/removed unless its key disappeared.
-5. Mark hidden nodes as absent from the accessibility tree (a `hidden` plan node renders nothing,
-   not `aria-hidden` dummy content).
-6. Provide `aria`-equivalent semantics through props (`a11y.role`, `labelKey`, `descriptionKey`);
-   documents never contain raw ARIA HTML.
+```json
+{
+  "$for": { "items": "data.lines", "as": "line", "key": "$self.id" },
+  "children": [
+    { "type": "ui/text", "props": { "text": { "$expr": "args.line.name" } } }
+  ],
+  "empty": { "type": "ui/text", "props": { "textKey": "common.empty" } }
+}
+```
 
-## 9. Theme, tokens and styling
+## 3. Value model
 
-Themes, design tokens, CSS variables and platform styling are renderer-owned. Documents MUST NOT
-contain inline styles, `<style>`, `<script>`, or CSS text. `rawHtml` (§6) is the only sanitized
-escape hatch and is web-only.
+### 3.1 Two position classes
 
-## 10. Limits (structural / runtime guards)
-
-| Limit | Value | Violation code |
+| Position class | Accepts | Examples |
 |---|---|---|
-| Document JSON size | ≤ 1 MiB (1,048,576 bytes) | `UI_LIMIT_EXCEEDED` |
-| Nesting depth of block nodes | ≤ 64 | `UI_LIMIT_EXCEEDED` |
-| `children` entries per node | ≤ 1000 | `UI_LIMIT_EXCEEDED` |
-| `repeat` items produced per repeat | ≤ 1000 | `UI_LIMIT_EXCEEDED` |
+| **expression-typed** | expression text (string) or canonical AST; a boolean literal is allowed for condition positions | `"$if": "values.hasError"`, `"$if": { "kind": "path", "path": "values.hasError" }`, `"items": "data.lines"`, `"expr": "args.a + 1"`, `"when": "args.x > 0"` |
+| **value-or-expression** | a JSON literal, or `{ "$expr": "<text|AST>" }`, or `{ "$bind": "<path>" }` (bindable props only), or `{ "$literal": <value> }` | `props.value`, action `input`/`body`/`payload`/`id`, effect values, `return` value, `callAction` descriptor fields |
+
+A bare AST is **not** accepted in a value-or-expression position; wrap it as
+`{ "$expr": <AST> }`. AST values remain valid only in expression-typed positions.
+
+### 3.2 Deterministic value-or-expression rules
+
+For a value in a value-or-expression position:
+
+1. Object with the single key `"$expr"`: its value is expression text or a canonical AST and is
+   evaluated.
+2. Object with the single key `"$bind"`: a writable binding path string (§3.3).
+3. Object with the single key `"$literal"`: the payload is unwrapped as a literal JSON value
+   (including nested `$`/`kind` keys); it is not evaluated.
+4. An object containing a reserved key `$expr`/`$bind`/`$literal` **and** another key is
+   `UI_VALUE_WRAPPER_CONFLICT` (not a literal). To write a literal object with a reserved/`kind`
+   key, wrap it with `$literal`.
+5. Anything else is a JSON literal. Literal objects and arrays are recursive: their child values
+   may still contain `$expr`/`$bind`/`$literal` wrappers.
+
+Plain strings in value positions are literals, never expressions.
+
+Example:
+
+```json
+{
+  "type": "ui/input-text",
+  "props": {
+    "name": "customer",
+    "labelKey": "sales.order.customer",
+    "value": { "$bind": "values.customer" },
+    "disabled": { "$expr": "meta.mode == 'view'" },
+    "placeholderKey": "sales.order.customer.placeholder",
+    "data": { "$literal": { "$expr": "bukan ekspresi", "kind": "path" } }
+  }
+}
+```
+
+### 3.3 `$bind`
+
+- Valid only for a prop declared `bindable: true` in a native manifest, or a composite/document
+  input declared `bindable: true`. A non-bindable target is `UI_BIND_NOT_BINDABLE`.
+- The target path must be writable: root `values.<path>` (document/component state) or
+  `args.<inputName>[.<path>]` for a declared bindable input (explicit boundary forwarding).
+  Other roots (`args` non-bindable, `data`, `meta`, `services`, `permissions`, `$self`, …) are
+  `UI_BIND_INVALID`.
+- The host/form runtime reads and writes the bound path. RenderPlan carries binding metadata; SSR
+  is read-only and never writes.
+- A `$bind` inside `$for` may use bracket access such as `values.lines[$index].qty`.
+- Permission: reading `values.<field>` is gated by `permissions.allowedValueFields`
+  (`EXPR_PATH_UNAUTHORIZED`); writing to a field absent from `allowedValueFields` fails loud with
+  `UI_BIND_INVALID`.
+- One root-qualified path grammar is shared by `$bind`, `setValue`/`setMeta`/`setError`, and route
+  paths: `<root>(<segment>|<bracket>)*`, where `<root>` is `values|meta|data|services|permissions|args`
+  plus the sigils `$self`/`$parent`/`$root` in path positions; `<segment>` is `.name` or
+  `["key"]`; `<bracket>` is `[number]` or `[<expression-typed>]`. `$index`/`$self` brackets are
+  valid inside `$for`. A wrong root for the context is `UI_EFFECT_PATH_ROOT_INVALID` or
+  `UI_BIND_INVALID`; a malformed path is `EXPR_PATH_MALFORMED`.
+
+### 3.4 State and reactivity
+
+- `values` starts from `state` (evaluated once per instance in `args` scope) and is mutated by
+  `$bind`, `setValue` and form resets. There are no per-node `bindings`; former `bindings.values`
+  maps to `state`, and static data lives in the host/DataSource `data` scope.
+- A composite component is a document; its local state is its own `state` per instance. Inside a
+  composite, `values` is that instance's state; `$parent`/`$root` do not cross the composite
+  boundary. Cross-boundary access goes through `inputs` (`args.<input>`, `bindable` forwarding).
+- Expression scope roots are fixed: `values`, `meta`, `data`, `services`, `permissions`, `args`;
+  sigils are `$self`, `$parent`, `$root`, `$index`. There is no dynamic or bare-name root.
+- `disabled`, `readOnly`, `required` and `loading` are component props (`enabled` is not a
+  canonical prop). Effective `disabled`/`readOnly`/`required` flags are resolved by the compiler
+  into RenderPlan: `effective = own OR nearest ancestor that declares the prop in the manifest
+  `inherits` chain` (for example `ui/form`); `loading` is not inherited.
+- **Reactive model:** reactivity is fully declarative through dependency tracking. Changing
+  `values`/`meta`/`data`/`args` invalidates nodes whose static dependency set intersects the
+  changed path, and the RenderPlan/renderer updates the result. There is **no** `subscribe`,
+  `observer`, `useEffect`, `watch`, element handle or `querySelector` API in documents; platform
+  updates enter through `$bind` (bindable props), events, actions or `dataSources`. An `id` is
+  logical instance identity (for `formId`, `$for` keys, accessibility/tests), not a selector or a
+  way to obtain a node handle.
+
+### 3.5 Canonicalization
+
+- Authoring accepts expression text; the canonicalizer deterministically converts text to the
+  canonical AST (`spec/expression-text-v1.md`).
+- Canonical JSON output: expression-typed positions contain the canonical AST; value-or-expression
+  positions contain `{ "$expr": <canonical AST> }` for expressions, `{ "$bind": "<path>" }`,
+  `{ "$literal": <literal> }`, or a literal JSON value. RenderPlan/runtime never evaluate text.
+- Validators/compilers accept text and AST; only the canonical form is written by formatters and
+  conformance output.
+
+## 4. `meta` baseline
+
+`meta` always exists with the minimum host/runtime-owned fields defined in
+[`spec/data-v1.md`](data-v1.md): `mode`, `locale`, `dir`, `errors`, `touched`, `pending` and
+`data`. Documents read these keys and must not write reserved keys with `setMeta`
+(`UI_META_RESERVED_WRITE`), except through the dedicated runtime effects and form runtime.
+
+## 5. Inline logic
+
+`logic` is `{ computed?, handlers? }`. A computed export is `{ params?: [...], expr }` or
+`{ params?: [...], steps }` (mutually exclusive; steps non-empty). A handler export is
+`{ params?: [...], steps }` (steps non-empty). `params` is an array of unique positional
+identifier names bound to `args.<name>`; parameter count is checked statically. There is no `kind`,
+`body`, `exports` or `returns`. Computed exports are pure Layer P; handlers are Layer H and may
+use `callAction` with `operation`, `ref` or `local`. Computed calls use positional call syntax
+`<name>(...)` inline or `<alias>.<export>(...)` for `uses` modules. See `spec/logic-v1.md`.
+
+## 6. Events, actions and effects
+
+`events` maps a trigger name (`^[a-zA-Z_][a-zA-Z0-9_.-]*$`) to an action item or non-empty action
+list (maximum 64 items). Triggers are lowercase canonical names without an `on` prefix and must be
+declared by the target component manifest (`UI_EVENT_UNKNOWN`). `ActionItem` is an
+`ActionDescriptor` (with `type`) or a `ConditionalAction` (`if`/`then`/`elif?`/`else?`, no `type`).
+Actions form a closed enum of 7: `operation`, `model`, `url`, `local`, `handler`, `ref`,
+`command`. `command` is the single sanctioned way to invoke a typed component command declared in
+a manifest (`target` logical node `id` + static `command` name + `input`/`itemKey`): it never
+exposes a component instance, method bag, ref handle or reflection, is inert in `web-ssr`, and is
+only valid in `events`/action lists/effect callbacks (never in `callAction` or expressions). Effects
+form a closed enum of 9: `setValue`, `setMeta`, `setError`, `resetForm`, `refreshDataSource`,
+`invalidateKey`, `toast`, `navigate`, `emit`. Full lifecycle, payload, `emit` boundary and error
+rules are in `spec/runtime-v1.md` and `spec/data-v1.md`; command contracts are in
+`spec/components-v1.md`.
+
+Events are static: documents cannot add, remove or override listeners at runtime. Conditional
+actions select behavior from data; composite `emit` dispatches `events.<event>` on the caller node;
+root `emit` goes to the host `EventSink`.
+
+## 7. i18n and accessibility
+
+- User-facing text props are key-based and locale-neutral: props ending in `Key` (`labelKey`,
+  `titleKey`, `placeholderKey`, `messageKey`, `textKey`, …) MUST be string literals. RenderPlan
+  carries the key, not a translation; the host resolves the catalog (11 locales, `en` fallback).
+- Parameters use `<base>Params` maps of value-or-expression. `*Params` without a matching
+  `<base>Key` is `UI_I18N_PARAMS_WITHOUT_KEY`; a non-literal `*Key` is
+  `UI_I18N_KEY_NOT_LITERAL`. A missing key is `UI_I18N_KEY_MISSING` (warning) and renders the key.
+- Static user-facing literals are forbidden; data-driven text uses `{ "$expr": ... }` (for
+  example `props.text`) or an i18n key. Server-provided messages use `toast.message` or
+  `ErrorEntry.message`.
+- `fallbackMessage` on `toast` is optional and is a non-i18n diagnostic fallback, not a
+  translation.
+- `i18n.t()` inside expressions is v1 scope (WP-UJ-02d). Locale and direction come from
+  `meta.locale`/`meta.dir`.
+- Accessibility fields keep the existing shape (`a11y.labelKey`, `descriptionKey`, `role`,
+  `headingLevel`, `labelParams`, `descriptionParams`). Interactive nodes require an accessible
+  name (`UI_A11Y_LABEL_MISSING`). Hidden or unmounted nodes are absent from the accessibility
+  tree. Baseline field components associate `meta.errors.<name>`. Heading order across
+  `$if`/composite is not a MUST; optional host lint only.
+
+## 8. Styling
+
+`style` is a typed Style AST (`spec/style-v1.md`): flat base properties plus reserved `states` and
+`breakpoints` layers, logical unitless numbers, closed enums, `{ "$token": "<namespace>.<name>" }`
+and `{ "$expr": "<text|AST>" }` wrappers only. `className` utility sugar is v1 scope (WP-UJ-02d);
+raw CSS, SCSS and `<style>` are permanent non-goals. `ui/raw-html` is the only sanitized web-only
+escape hatch. Style is not inherited, has
+no hidden platform defaults, and uses a border-box model.
+
+## 9. Limits
+
+| Limit | Value | Code |
+|---|---|---|
+| Document JSON size | 1 MiB (1,048,576 bytes) | `UI_LIMIT_EXCEEDED` |
+| Node depth | 64 | `UI_LIMIT_EXCEEDED` |
+| `children`/node-list entries per node | 1000 | `UI_LIMIT_EXCEEDED` |
+| `$for` items per loop | 1000 | `UI_LIMIT_EXCEEDED` |
+| Action list items per list | 64 | `UI_LIMIT_EXCEEDED` |
 | Expression depth / steps | 64 / 10,000 | `EXPR_DEPTH_EXCEEDED` / `EXPR_STEP_BUDGET_EXCEEDED` |
 | Logic statement depth / steps | 64 / 10,000 | `LOGIC_DEPTH_EXCEEDED` / `LOGIC_STEP_BUDGET_EXCEEDED` |
+| Total RenderPlan nodes per plan | 50,000 | `UI_LIMIT_EXCEEDED` |
+| Total expression steps per render pass | 1,000,000 | `UI_LIMIT_EXCEEDED` |
 
-Exceeding a limit is always an error; implementations MUST NOT truncate silently.
+The last two limits apply identically in `web`, `web-ssr`, `flutter` and `react-native` so a
+document cannot pass in one profile and fail in another.
 
-## 11. Semantic validation rules (Layer 2, owned by this spec)
+## 10. Removed pre-release surface
 
-These rules cannot all be expressed in JSON Schema; implementations MUST enforce them and report
-the listed code ([diagnostics-v1.md](diagnostics-v1.md)):
-
-| Rule | Code |
-|---|---|
-| Node has zero or multiple of `blockId`/`componentRef`/`slot` | `UI_NODE_VARIANT_INVALID` |
-| `version` on a non-`blockId` node | `UI_NODE_VERSION_TARGET` |
-| `repeat` on a `slot` outlet node (schema rejects; semantic validation reports this specific code; `visible` on a slot remains allowed) | `UI_SLOT_REPEAT_FORBIDDEN` |
-| `repeat.items` evaluates to non-array / key invalid or non-convertible / duplicate keys | `UI_REPEAT_ITEMS_NOT_ARRAY` / `UI_REPEAT_KEY_INVALID` / `UI_REPEAT_KEY_DUPLICATE` |
-| Component reference unresolved or invalid | `UI_COMPONENT_UNRESOLVED` / `UI_COMPONENT_INVALID` |
-| Slot required but missing | `UI_SLOT_MISSING` |
-| Structural/runtime limit exceeded | `UI_LIMIT_EXCEEDED` |
-| Invalid raw HTML or sanitizer rejection | `UI_RAWHTML_INVALID` |
-| Missing accessible label | `UI_A11Y_LABEL_MISSING` |
-| Missing translation key | `UI_I18N_KEY_MISSING` (warning) |
-| Inline logic alias shadowing/collisions, reference/kind/arity errors | `LOGIC_*` ([logic-v1.md](logic-v1.md)) |
-| Profile capability mismatches | `PROFILE_*` ([profiles-v1.md](profiles-v1.md)) |
+The following old surface is removed and rejected by schema/validation: root `blocks`; node
+`blockId`/`componentRef`; node-level `inputs`/`bindings`/`actions`; node-level `visible`/`repeat`;
+`$fragment`; `type: "$if"`, `type: "$for"`, `type: "$slot"`; `ui/if`, `ui/for`; `if`/`for`/`else`
+on a ComponentNode; conditional action objects carrying `type`; `closeOverlay`/`overlayId`;
+`resetForm.scope`; bare AST directly in a value position; manifest `requires.capabilities`;
+composite manifest `a11y`. A node `version` pin is out of the WP-UJ-02b surface and is v1 scope
+(reintroduced with semver resolution in WP-UJ-02d). Mentions here are explicit rejections, not
+valid syntax.

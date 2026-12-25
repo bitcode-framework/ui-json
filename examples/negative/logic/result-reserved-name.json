@@ -1,0 +1,16 @@
+{
+  "version": "1.0.0",
+  "handlers": {
+    "run": {
+      "steps": [
+        {
+          "callAction": {
+            "type": "operation",
+            "name": "a.b"
+          },
+          "result": "result"
+        }
+      ]
+    }
+  }
+}

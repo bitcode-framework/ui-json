@@ -1,0 +1,159 @@
+{
+  "name": "ui-catalog",
+  "description": "Baseline ui/* catalog usage (excluding ui/raw-html which is web-only).",
+  "state": {
+    "values": {
+      "name": "",
+      "qty": 1,
+      "agree": false,
+      "note": "",
+      "status": "open"
+    },
+    "open": false
+  },
+  "root": {
+    "type": "ui/form",
+    "children": [
+      {
+        "type": "ui/heading",
+        "props": {
+          "textKey": "catalog.title"
+        },
+        "a11y": {
+          "headingLevel": 2
+        }
+      },
+      {
+        "type": "ui/text",
+        "props": {
+          "textKey": "catalog.text"
+        }
+      },
+      {
+        "type": "ui/input-text",
+        "props": {
+          "name": "name",
+          "labelKey": "catalog.name",
+          "value": {
+            "$bind": "values.values.name"
+          }
+        }
+      },
+      {
+        "type": "ui/input-number",
+        "props": {
+          "name": "qty",
+          "labelKey": "catalog.qty",
+          "value": {
+            "$bind": "values.values.qty"
+          }
+        }
+      },
+      {
+        "type": "ui/input-boolean",
+        "props": {
+          "name": "agree",
+          "labelKey": "catalog.agree",
+          "value": {
+            "$bind": "values.values.agree"
+          }
+        }
+      },
+      {
+        "type": "ui/textarea",
+        "props": {
+          "name": "note",
+          "labelKey": "catalog.note",
+          "rows": 4,
+          "value": {
+            "$bind": "values.values.note"
+          }
+        }
+      },
+      {
+        "type": "ui/select",
+        "props": {
+          "name": "status",
+          "labelKey": "catalog.status",
+          "value": {
+            "$bind": "values.values.status"
+          },
+          "options": [
+            {
+              "value": "open",
+              "labelKey": "catalog.status.open"
+            },
+            {
+              "value": "closed",
+              "labelKey": "catalog.status.closed"
+            }
+          ]
+        }
+      },
+      {
+        "type": "ui/alert",
+        "props": {
+          "messageKey": "catalog.alert",
+          "level": "info"
+        }
+      },
+      {
+        "type": "ui/badge",
+        "props": {
+          "textKey": "catalog.badge",
+          "tone": "success"
+        }
+      },
+      {
+        "type": "ui/card",
+        "props": {
+          "titleKey": "catalog.card"
+        },
+        "slots": {
+          "header": {
+            "type": "ui/badge",
+            "props": {
+              "textKey": "catalog.card.header"
+            }
+          }
+        },
+        "children": [
+          {
+            "type": "ui/text",
+            "props": {
+              "textKey": "catalog.card.body"
+            }
+          }
+        ]
+      },
+      {
+        "type": "ui/spinner",
+        "props": {
+          "labelKey": "common.loading"
+        }
+      },
+      {
+        "type": "ui/dialog",
+        "props": {
+          "open": {
+            "$bind": "values.open"
+          },
+          "titleKey": "catalog.dialog",
+          "titleParams": {}
+        },
+        "events": {
+          "close": {
+            "type": "local",
+            "effects": [
+              {
+                "type": "setValue",
+                "path": "values.open",
+                "value": false
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

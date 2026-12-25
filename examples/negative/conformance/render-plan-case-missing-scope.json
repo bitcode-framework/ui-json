@@ -1,0 +1,19 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "document": {
+        "name": "x",
+        "root": {
+          "type": "ui/text"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_PROP_UNKNOWN"
+      }
+    }
+  ]
+}

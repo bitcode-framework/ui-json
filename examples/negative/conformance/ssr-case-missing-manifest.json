@@ -1,0 +1,19 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "document": {
+        "name": "x",
+        "root": {
+          "type": "ui/text"
+        }
+      },
+      "scope": {},
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_RAWHTML_UNSUPPORTED"
+      }
+    }
+  ]
+}

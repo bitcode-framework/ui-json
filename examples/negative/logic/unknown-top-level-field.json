@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "id": "logic-id",
+  "computed": {
+    "x": {
+      "expr": "1"
+    }
+  }
+}

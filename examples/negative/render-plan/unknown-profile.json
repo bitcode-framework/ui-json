@@ -1,0 +1,14 @@
+{
+  "profile": "electron",
+  "root": {
+    "kind": "fragment",
+    "key": "f:0",
+    "children": [
+      {
+        "kind": "element",
+        "key": "e:0",
+        "type": "ui/text"
+      }
+    ]
+  }
+}

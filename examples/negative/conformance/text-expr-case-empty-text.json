@@ -1,0 +1,13 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "text": "",
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_TEXT_SYNTAX"
+      }
+    }
+  ]
+}

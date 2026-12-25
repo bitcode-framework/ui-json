@@ -1,7 +1,0 @@
-{
-  "name": "profile-rawhtml-ssr",
-  "description": "Semantic: rawHtml requires the profile capability rawHtml: true.",
-  "document": "document.json",
-  "profile": "web-ssr",
-  "expect": ["PROFILE_RAWHTML_UNSUPPORTED"]
-}

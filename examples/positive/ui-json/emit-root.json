@@ -1,0 +1,44 @@
+{
+  "name": "emit-root",
+  "description": "Root document emit forwarded to the host EventSink; navigate/steps effects.",
+  "root": {
+    "type": "ui/form",
+    "events": {
+      "submit": {
+        "type": "local",
+        "effects": [
+          {
+            "type": "emit",
+            "event": "orderSaved",
+            "payload": {
+              "id": {
+                "$expr": "values.id"
+              },
+              "total": {
+                "$expr": "values.total"
+              }
+            }
+          },
+          {
+            "type": "navigate",
+            "to": "orderEdit",
+            "params": {
+              "id": {
+                "$expr": "values.id"
+              }
+            },
+            "replace": true
+          }
+        ]
+      }
+    },
+    "children": [
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "actions.save"
+        }
+      }
+    ]
+  }
+}

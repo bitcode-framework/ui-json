@@ -1,0 +1,48 @@
+{
+  "name": "layout-page",
+  "description": "Document slot declarations, default slot outlet, call-site named slots and fallback.",
+  "slots": {
+    "default": {
+      "fallback": {
+        "type": "ui/text",
+        "props": {
+          "textKey": "layout.default"
+        }
+      }
+    },
+    "header": {
+      "fallback": {
+        "type": "ui/heading",
+        "props": {
+          "textKey": "layout.header"
+        }
+      }
+    },
+    "footer": {}
+  },
+  "root": {
+    "type": "ui/card",
+    "slots": {
+      "header": {
+        "type": "ui/heading",
+        "props": {
+          "textKey": "card.header"
+        }
+      },
+      "footer": {
+        "type": "ui/text",
+        "props": {
+          "textKey": "card.footer"
+        }
+      }
+    },
+    "children": [
+      {
+        "$slot": "default"
+      },
+      {
+        "$slot": "header"
+      }
+    ]
+  }
+}

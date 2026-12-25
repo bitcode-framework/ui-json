@@ -1,0 +1,12 @@
+{
+  "type": "acme/chart",
+  "version": "1.0.0",
+  "tier": "native",
+  "profiles": [
+    "web"
+  ],
+  "props": {},
+  "implementation": {
+    "web": "./c.ts"
+  }
+}

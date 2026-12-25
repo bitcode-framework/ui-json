@@ -1,0 +1,7 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "$unknown": true
+  }
+}

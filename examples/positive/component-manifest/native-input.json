@@ -1,0 +1,56 @@
+{
+  "type": "acme/input-mask",
+  "version": "1.0.0",
+  "tier": "native",
+  "profiles": [
+    "web",
+    "web-ssr",
+    "flutter",
+    "react-native"
+  ],
+  "props": {
+    "name": {
+      "type": "string",
+      "required": true
+    },
+    "value": {
+      "type": "string",
+      "bindable": true
+    },
+    "mask": {
+      "type": "string"
+    },
+    "disabled": {
+      "type": "boolean"
+    },
+    "readOnly": {
+      "type": "boolean"
+    },
+    "required": {
+      "type": "boolean"
+    }
+  },
+  "events": {
+    "change": {
+      "payload": {
+        "value": "string",
+        "name": "string"
+      }
+    }
+  },
+  "commands": {
+    "focus": {},
+    "blur": {},
+    "reset": {},
+    "validate": {}
+  },
+  "a11y": {
+    "labelKey": "acme.input.label"
+  },
+  "implementation": {
+    "web": "./adapters/input-mask-web.ts",
+    "web-ssr": "./adapters/input-mask-ssr.ts",
+    "flutter": "./adapters/input_mask.dart",
+    "react-native": "./adapters/input-mask.tsx"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "bind-not-bindable",
+  "state": {
+    "x": 0
+  },
+  "root": {
+    "type": "ui/input-text",
+    "props": {
+      "name": {
+        "$bind": "values.x"
+      },
+      "labelKey": "probe.name"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "profile": "web",
+  "capabilities": {
+    "layerH": true,
+    "actions": [
+      "local"
+    ]
+  }
+}

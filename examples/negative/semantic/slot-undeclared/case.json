@@ -1,0 +1,9 @@
+{
+  "name": "slot-undeclared",
+  "description": "Semantic: $slot outlet names an undeclared slot.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_SLOT_UNDECLARED"
+  ]
+}

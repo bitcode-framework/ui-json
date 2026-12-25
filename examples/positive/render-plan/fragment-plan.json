@@ -1,0 +1,48 @@
+{
+  "profile": "web-ssr",
+  "root": {
+    "kind": "fragment",
+    "key": "fragment:0",
+    "children": [
+      {
+        "kind": "element",
+        "key": "ui/heading:0",
+        "type": "ui/heading",
+        "props": {
+          "textKey": "page.title"
+        },
+        "flags": {
+          "disabled": false,
+          "readOnly": false,
+          "required": true
+        },
+        "a11y": {
+          "headingLevel": 1
+        },
+        "inert": true,
+        "events": {
+          "press": {
+            "type": "command",
+            "target": "pageForm",
+            "command": "validate"
+          }
+        }
+      },
+      {
+        "kind": "element",
+        "key": "ui/form:1",
+        "type": "ui/form",
+        "id": "pageForm",
+        "props": {
+          "titleKey": "page.form"
+        },
+        "flags": {
+          "disabled": false,
+          "readOnly": false,
+          "required": true
+        },
+        "inert": true
+      }
+    ]
+  }
+}

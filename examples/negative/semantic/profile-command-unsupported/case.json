@@ -1,0 +1,9 @@
+{
+  "name": "profile-command-unsupported",
+  "description": "Semantic: command action against a profile manifest without command capability.",
+  "document": "document.json",
+  "manifest": "profile-no-command.json",
+  "expect": [
+    "PROFILE_COMMAND_UNSUPPORTED"
+  ]
+}

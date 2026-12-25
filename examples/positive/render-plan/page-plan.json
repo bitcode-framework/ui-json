@@ -2,42 +2,48 @@
   "profile": "web",
   "root": {
     "kind": "element",
-    "key": "page.form:0",
-    "blockId": "page.form",
+    "key": "ui/form:0",
+    "type": "ui/form",
+    "id": "orderForm",
     "props": {
-      "titleKey": "sales.order.form.title"
+      "titleKey": "sales.order.title"
     },
-    "values": {
-      "status": "draft",
-      "lines": []
+    "flags": {
+      "disabled": false,
+      "readOnly": false,
+      "required": false
     },
-    "data": {},
-    "disabled": false,
-    "readOnly": true,
+    "bindings": {
+      "value": {
+        "path": "values.customer",
+        "kind": "bind",
+        "owner": "root"
+      }
+    },
     "a11y": {
-      "headingLevel": 1
+      "labelKey": "sales.order.title"
     },
-    "actions": {
-      "submit": {
-        "type": "ref",
-        "ref": "submitOrder"
+    "style": {
+      "base": {
+        "padding": {
+          "$token": "space.4"
+        },
+        "gap": {
+          "$token": "space.3"
+        },
+        "display": "flex"
       },
-      "cancel": {
-        "type": "local",
-        "effects": [
-          {
-            "type": "resetForm",
-            "formId": "order-form"
-          },
-          {
-            "type": "closeOverlay",
-            "overlayId": "order-form"
-          },
-          {
-            "type": "emit",
-            "event": "sales.orderCancelled"
+      "states": {
+        "disabled": {
+          "opacity": 0.5
+        }
+      },
+      "breakpoints": {
+        "md": {
+          "padding": {
+            "$token": "space.6"
           }
-        ]
+        }
       }
     },
     "children": [
@@ -48,153 +54,133 @@
         "children": [
           {
             "kind": "element",
-            "key": "ui.heading:1",
-            "blockId": "ui.heading",
+            "key": "ui/heading:1",
+            "type": "ui/heading",
             "props": {
-              "textKey": "sales.order.form.title",
+              "textKey": "sales.order.title"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "a11y": {
               "headingLevel": 1
             }
           }
         ]
       },
       {
-        "kind": "element",
-        "key": "components@field/text:2",
-        "componentRef": "components@field/text",
-        "props": {
-          "name": "customer",
-          "labelKey": "sales.order.customer"
-        },
-        "values": {
-          "customer": ""
-        }
-      },
-      {
         "kind": "repeat",
-        "key": "order.lines:3",
+        "key": "repeat:2",
         "items": [
           {
             "key": "line-1",
             "index": 0,
             "node": {
               "kind": "element",
-              "key": "order.lines:3.0",
-              "blockId": "order.lines",
+              "key": "ui/text:2.0.0",
+              "type": "ui/text",
+              "props": {
+                "textKey": "lines.name"
+              },
+              "flags": {
+                "disabled": false,
+                "readOnly": false,
+                "required": false
+              },
               "children": [
                 {
-                  "kind": "element",
-                  "key": "components@field/number:3.0.0",
-                  "componentRef": "components@field/number",
-                  "props": {
-                    "name": "qty",
-                    "labelKey": "sales.order.qty"
-                  },
-                  "inputs": {
-                    "value": 2
-                  }
-                },
-                {
-                  "kind": "element",
-                  "key": "components@field/currency:3.0.1",
-                  "componentRef": "components@field/currency",
-                  "props": {
-                    "name": "subtotal",
-                    "labelKey": "sales.order.subtotal"
-                  },
-                  "inputs": {
-                    "value": 20
-                  }
+                  "kind": "fragment",
+                  "key": "fragment:2.0.0.0",
+                  "children": [
+                    {
+                      "kind": "element",
+                      "key": "ui/badge:2.0.0.0.0",
+                      "type": "ui/badge",
+                      "props": {
+                        "textKey": "lines.status"
+                      },
+                      "flags": {
+                        "disabled": false,
+                        "readOnly": false,
+                        "required": false
+                      }
+                    }
+                  ]
                 }
               ]
+            }
+          },
+          {
+            "key": "line-2",
+            "index": 1,
+            "node": {
+              "kind": "element",
+              "key": "ui/text:2.1.0",
+              "type": "ui/text",
+              "props": {
+                "textKey": "lines.name"
+              },
+              "flags": {
+                "disabled": false,
+                "readOnly": false,
+                "required": false
+              }
             }
           }
         ]
       },
       {
         "kind": "element",
-        "key": "components@button/submit:4",
-        "componentRef": "components@button/submit",
+        "key": "ui/button:3",
+        "type": "ui/button",
+        "id": "saveButton",
         "props": {
-          "labelKey": "sales.order.submit"
+          "textKey": "actions.save",
+          "disabled": false
         },
-        "actions": {
-          "click": {
-            "type": "ref",
-            "ref": "submitOrder"
-          }
-        }
-      },
-      {
-        "kind": "element",
-        "key": "components@button/quote:5",
-        "componentRef": "components@button/quote",
-        "props": {
-          "labelKey": "sales.order.quote"
+        "flags": {
+          "disabled": false,
+          "readOnly": false,
+          "required": false
         },
-        "actions": {
-          "click": {
-            "type": "url",
-            "method": "POST",
-            "url": "https://example.invalid/sales/quote",
-            "body": {
-              "kind": "path",
-              "path": "values"
+        "events": {
+          "press": [
+            {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "refreshDataSource",
+                  "key": "orders"
+                }
+              ]
             },
-            "onSuccess": [
-              {
-                "type": "emit",
-                "event": "sales.quoteReady"
-              }
-            ]
-          }
-        }
-      },
-      {
-        "kind": "element",
-        "key": "components@button/save:6",
-        "componentRef": "components@button/save",
-        "props": {
-          "labelKey": "sales.order.save"
-        },
-        "actions": {
-          "click": {
-            "type": "model",
-            "model": "sales.order",
-            "operation": "update",
-            "id": {
-              "kind": "path",
-              "path": "args.orderId"
-            },
-            "payload": {
-              "kind": "path",
-              "path": "values"
+            {
+              "type": "command",
+              "target": "orderForm",
+              "command": "submit",
+              "onSuccess": [
+                {
+                  "type": "toast",
+                  "level": "success",
+                  "messageKey": "sales.saved"
+                }
+              ]
             }
-          }
-        }
-      },
-      {
-        "kind": "element",
-        "key": "components@button/print:7",
-        "componentRef": "components@button/print",
-        "props": {
-          "labelKey": "sales.order.print"
+          ]
         },
-        "actions": {
-          "click": {
-            "type": "handler",
-            "handlerKey": "host.print"
-          }
-        }
+        "inert": false
       }
     ]
   },
   "diagnostics": [
     {
       "code": "UI_I18N_KEY_MISSING",
-      "message": "Translation key missing; renderer used the fallback.",
+      "message": "Key lines.status is missing from the locale catalog.",
       "severity": "warning",
       "source": "runtime",
-      "path": "blocks[0].props.titleKey"
+      "path": "root.children[1].items[0].node.children[0]"
     }
   ]
 }

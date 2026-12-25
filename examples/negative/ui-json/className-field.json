@@ -1,0 +1,10 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x"
+    },
+    "className": "text-lg"
+  }
+}

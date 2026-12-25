@@ -1,0 +1,49 @@
+{
+  "specVersion": "v1",
+  "name": "examplesConformance",
+  "description": "Example conformance manifest referencing schema-valid sample fixtures.",
+  "suites": [
+    {
+      "suite": "expressions",
+      "fixtures": [
+        "expressions-fixture.json"
+      ]
+    },
+    {
+      "suite": "logic",
+      "fixtures": [
+        "logic-fixture.json"
+      ]
+    },
+    {
+      "suite": "document",
+      "fixtures": [
+        "document-fixture.json"
+      ]
+    },
+    {
+      "suite": "render-plan",
+      "fixtures": [
+        "render-plan-fixture.json"
+      ]
+    },
+    {
+      "suite": "profiles",
+      "fixtures": [
+        "profile-fixture.json"
+      ]
+    },
+    {
+      "suite": "ssr",
+      "fixtures": [
+        "ssr-fixture.json"
+      ]
+    },
+    {
+      "suite": "text-expressions",
+      "fixtures": [
+        "text-expression-fixture.json"
+      ]
+    }
+  ]
+}

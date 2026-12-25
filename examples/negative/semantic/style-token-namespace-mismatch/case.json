@@ -1,0 +1,9 @@
+{
+  "name": "style-token-namespace-mismatch",
+  "description": "Semantic: style token namespace is incompatible with the property.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "STYLE_VALUE_INVALID"
+  ]
+}

@@ -214,14 +214,20 @@ test('spec map lists existing non-empty spec files and internal links resolve', 
   const specFiles = readdirSync(specDir).filter((f) => f.endsWith('.md')).sort();
   const expected = [
     'README.md',
+    'codec-v1.md',
+    'components-v1.md',
     'conformance-v1.md',
+    'data-v1.md',
     'diagnostics-v1.md',
+    'expression-text-v1.md',
     'expressions-v1.md',
     'language-v1.md',
     'logic-v1.md',
     'profiles-v1.md',
     'render-plan-v1.md',
+    'router-v1.md',
     'runtime-v1.md',
+    'style-v1.md',
   ];
   for (const f of expected) {
     assert.ok(specFiles.includes(f), `missing spec/${f}`);
@@ -281,11 +287,29 @@ test('README and CHANGELOG describe the reference core and its run commands', ()
   assert.match(changelog, /## Unreleased/);
 });
 
-test('CI workflow runs on Node 24 with npm ci, validate:schema, npm test and npm run conformance', () => {
+test('TypeScript toolchain is pinned exact, strict, noEmit and wired into CI', () => {
+  const pkg = readJson(path.join(root, 'package.json'));
+  assert.match(pkg.devDependencies.typescript, /^\d+\.\d+\.\d+$/);
+  assert.equal(pkg.scripts.typecheck, 'tsc --noEmit');
+  const tsconfigFile = path.join(root, 'tsconfig.json');
+  assert.ok(existsSync(tsconfigFile), 'tsconfig.json must exist');
+  const tsconfig = readJson(tsconfigFile);
+  assert.equal(tsconfig.compilerOptions.strict, true);
+  assert.equal(tsconfig.compilerOptions.noEmit, true);
+  assert.equal(tsconfig.compilerOptions.allowImportingTsExtensions, true);
+  assert.ok(tsconfig.include.includes('src/**/*.ts'));
+  const ci = readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const validateIndex = ci.indexOf('npm run validate:schema');
+  const typecheckIndex = ci.indexOf('npm run typecheck');
+  assert.ok(typecheckIndex > validateIndex, 'CI runs typecheck after validate:schema');
+});
+
+test('CI workflow runs on Node 24 with npm ci, validate:schema, typecheck, npm test and npm run conformance', () => {
   const ci = readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
   assert.match(ci, /node-version: \[24\]/);
   assert.match(ci, /npm ci/);
   assert.match(ci, /npm run validate:schema/);
+  assert.match(ci, /npm run typecheck/);
   assert.match(ci, /npm test/);
   assert.match(ci, /npm run conformance/);
 });

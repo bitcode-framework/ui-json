@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/render-plan.schema.json",
   "title": "ui-json RenderPlan v1",
-  "description": "Portable output of the ui-json compiler. Renderers consume RenderPlan; they MUST NOT re-evaluate document expressions or visibility. A RenderPlan is an artifact (no $schema/schema_version markers).",
+  "description": "RenderPlan = pure function of CompiledDocument + scope + profile, per render pass. Conditional false prunes (no hidden placeholder). Key derivation is deterministic and profile-independent. CompiledDocument is normative in spec/render-plan-v1.md.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,13 +24,6 @@
     }
   },
   "$defs": {
-    "profileId": {
-      "enum": [
-        "web",
-        "web-ssr",
-        "flutter"
-      ]
-    },
     "diagnostic": {
       "type": "object",
       "additionalProperties": false,
@@ -42,7 +35,7 @@
       "properties": {
         "code": {
           "type": "string",
-          "pattern": "^(?:EXPR|UI|LOGIC|PROFILE|BLOCK|ACTION)_[A-Z0-9_]+$"
+          "pattern": "^(?:EXPR|UI|LOGIC|PROFILE|ACTION|STYLE|ROUTER)_[A-Z0-9_]+$"
         },
         "message": {
           "type": "string",
@@ -60,7 +53,9 @@
             "expression",
             "logic",
             "profile",
-            "runtime"
+            "runtime",
+            "style",
+            "router"
           ]
         },
         "path": {
@@ -79,27 +74,57 @@
         }
       }
     },
-    "a11y": {
+    "planFlags": {
       "type": "object",
       "additionalProperties": false,
+      "required": [
+        "disabled",
+        "readOnly",
+        "required"
+      ],
       "properties": {
-        "labelKey": {
-          "type": "string",
-          "minLength": 1
+        "disabled": {
+          "type": "boolean"
         },
-        "descriptionKey": {
-          "type": "string",
-          "minLength": 1
+        "readOnly": {
+          "type": "boolean"
         },
-        "role": {
-          "type": "string",
-          "minLength": 1
-        },
-        "headingLevel": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 6
+        "required": {
+          "type": "boolean"
         }
+      }
+    },
+    "planBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "kind",
+        "owner"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/pathString"
+        },
+        "kind": {
+          "enum": [
+            "bind",
+            "forward"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "planBindings": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/propName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/planBinding"
       }
     },
     "repeatItem": {
@@ -113,8 +138,7 @@
       "properties": {
         "key": {
           "type": "string",
-          "minLength": 1,
-          "description": "Non-empty string key. Evaluated repeat.key results are converted canonically: string as-is, finite safe integer to decimal string."
+          "minLength": 1
         },
         "index": {
           "type": "integer",
@@ -130,7 +154,8 @@
       "additionalProperties": false,
       "required": [
         "kind",
-        "key"
+        "key",
+        "type"
       ],
       "properties": {
         "kind": {
@@ -140,17 +165,11 @@
           "type": "string",
           "minLength": 1
         },
-        "blockId": {
-          "type": "string",
-          "minLength": 1
+        "type": {
+          "$ref": "#/$defs/componentType"
         },
-        "componentRef": {
-          "type": "string",
-          "minLength": 1
-        },
-        "version": {
-          "type": "string",
-          "minLength": 1
+        "id": {
+          "$ref": "#/$defs/nodeId"
         },
         "props": {
           "type": "object",
@@ -158,33 +177,17 @@
             "$ref": "#/$defs/jsonValue"
           }
         },
-        "inputs": {
-          "description": "Evaluated input values for this block/component. Separate namespace from props; inputs wins when the component declares the same key as an input.",
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/jsonValue"
-          }
+        "flags": {
+          "$ref": "#/$defs/planFlags"
         },
-        "values": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/jsonValue"
-          }
-        },
-        "data": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/jsonValue"
-          }
-        },
-        "disabled": {
-          "type": "boolean"
-        },
-        "readOnly": {
-          "type": "boolean"
+        "bindings": {
+          "$ref": "#/$defs/planBindings"
         },
         "a11y": {
           "$ref": "#/$defs/a11y"
+        },
+        "style": {
+          "$ref": "#/$defs/planStyle"
         },
         "children": {
           "type": "array",
@@ -192,30 +195,44 @@
             "$ref": "#/$defs/renderNode"
           }
         },
-        "actions": {
+        "events": {
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/triggerName"
           },
           "additionalProperties": {
-            "$ref": "#/$defs/action"
+            "$ref": "#/$defs/actionItemOrList"
+          }
+        },
+        "inert": {
+          "type": "boolean"
+        }
+      }
+    },
+    "fragmentPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "key",
+        "children"
+      ],
+      "properties": {
+        "kind": {
+          "const": "fragment"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/renderNode"
           }
         }
-      },
-      "oneOf": [
-        {
-          "required": [
-            "blockId"
-          ],
-          "type": "object"
-        },
-        {
-          "required": [
-            "componentRef"
-          ],
-          "type": "object"
-        }
-      ]
+      }
     },
     "slotPlan": {
       "type": "object",
@@ -234,7 +251,7 @@
           "minLength": 1
         },
         "name": {
-          "$ref": "#/$defs/identifier"
+          "$ref": "#/$defs/slotName"
         },
         "children": {
           "type": "array",
@@ -274,30 +291,6 @@
         }
       }
     },
-    "hiddenPlan": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "key",
-        "reason"
-      ],
-      "properties": {
-        "kind": {
-          "const": "hidden"
-        },
-        "key": {
-          "type": "string",
-          "minLength": 1
-        },
-        "reason": {
-          "enum": [
-            "literal",
-            "evaluated"
-          ]
-        }
-      }
-    },
     "errorPlan": {
       "type": "object",
       "additionalProperties": false,
@@ -323,10 +316,762 @@
         }
       }
     },
+    "planStyleLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "display": {
+          "enum": [
+            "flex",
+            "none"
+          ]
+        },
+        "flexDirection": {
+          "enum": [
+            "row",
+            "row-reverse",
+            "column",
+            "column-reverse"
+          ]
+        },
+        "flexWrap": {
+          "enum": [
+            "nowrap",
+            "wrap",
+            "wrap-reverse"
+          ]
+        },
+        "justifyContent": {
+          "enum": [
+            "flex-start",
+            "center",
+            "flex-end",
+            "space-between",
+            "space-around",
+            "space-evenly"
+          ]
+        },
+        "alignItems": {
+          "enum": [
+            "flex-start",
+            "center",
+            "flex-end",
+            "stretch",
+            "baseline"
+          ]
+        },
+        "alignSelf": {
+          "enum": [
+            "auto",
+            "flex-start",
+            "center",
+            "flex-end",
+            "stretch",
+            "baseline"
+          ]
+        },
+        "gap": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "rowGap": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "columnGap": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "padding": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "paddingTop": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "paddingRight": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "paddingBottom": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "paddingLeft": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "paddingX": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "paddingY": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "margin": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "marginTop": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "marginRight": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "marginBottom": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "marginLeft": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "marginX": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "marginY": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "width": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:100(?:\\.0+)?|[0-9]{1,2}(?:\\.[0-9]+)?)%$"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "height": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:100(?:\\.0+)?|[0-9]{1,2}(?:\\.[0-9]+)?)%$"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "minWidth": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:100(?:\\.0+)?|[0-9]{1,2}(?:\\.[0-9]+)?)%$"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "minHeight": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:100(?:\\.0+)?|[0-9]{1,2}(?:\\.[0-9]+)?)%$"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "maxWidth": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:100(?:\\.0+)?|[0-9]{1,2}(?:\\.[0-9]+)?)%$"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "maxHeight": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^(?:100(?:\\.0+)?|[0-9]{1,2}(?:\\.[0-9]+)?)%$"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "fontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fontWeight": {
+          "enum": [
+            "normal",
+            "medium",
+            "semibold",
+            "bold"
+          ]
+        },
+        "fontFamily": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "lineHeight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "letterSpacing": {
+          "type": "number"
+        },
+        "textAlign": {
+          "enum": [
+            "left",
+            "center",
+            "right",
+            "justify"
+          ]
+        },
+        "textDecoration": {
+          "enum": [
+            "none",
+            "underline",
+            "line-through"
+          ]
+        },
+        "textTransform": {
+          "enum": [
+            "none",
+            "uppercase",
+            "lowercase",
+            "capitalize"
+          ]
+        },
+        "color": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "backgroundColor": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "borderWidth": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "borderColor": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "borderRadius": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "$token"
+              ],
+              "properties": {
+                "$token": {
+                  "$ref": "#/$defs/tokenRef"
+                }
+              }
+            }
+          ]
+        },
+        "borderStyle": {
+          "enum": [
+            "solid",
+            "none"
+          ]
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "overflow": {
+          "enum": [
+            "visible",
+            "hidden"
+          ]
+        },
+        "visibility": {
+          "enum": [
+            "visible",
+            "hidden"
+          ]
+        }
+      }
+    },
+    "planStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/planStyleLayer"
+        },
+        "states": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/planStyleLayer"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/styleStateName"
+          },
+          "minProperties": 1
+        },
+        "breakpoints": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/planStyleLayer"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/styleBreakpointName"
+          },
+          "minProperties": 1
+        }
+      }
+    },
     "renderNode": {
       "oneOf": [
         {
           "$ref": "#/$defs/elementPlan"
+        },
+        {
+          "$ref": "#/$defs/fragmentPlan"
         },
         {
           "$ref": "#/$defs/slotPlan"
@@ -335,42 +1080,101 @@
           "$ref": "#/$defs/repeatPlan"
         },
         {
-          "$ref": "#/$defs/hiddenPlan"
-        },
-        {
           "$ref": "#/$defs/errorPlan"
         }
       ]
     },
-    "identifier": {
+    "slotName": {
       "type": "string",
-      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+      "pattern": "^[a-z][a-zA-Z0-9_-]*$"
     },
-    "triggerName": {
-      "type": "string",
-      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$"
-    },
-    "jsonValue": {
-      "anyOf": [
+    "actionItemOrList": {
+      "oneOf": [
         {
-          "type": [
-            "string",
-            "number",
-            "boolean",
-            "null"
-          ]
+          "$ref": "#/$defs/actionItem"
         },
         {
+          "$ref": "#/$defs/actionList"
+        }
+      ]
+    },
+    "actionList": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/actionItem"
+      }
+    },
+    "actionItem": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/actionDescriptor"
+        },
+        {
+          "$ref": "#/$defs/conditionalAction"
+        }
+      ]
+    },
+    "conditionalAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "if",
+        "then"
+      ],
+      "properties": {
+        "if": {
+          "$ref": "#/$defs/expressionOrBoolean"
+        },
+        "then": {
+          "$ref": "#/$defs/actionItemOrList"
+        },
+        "elif": {
           "type": "array",
+          "minItems": 1,
           "items": {
-            "$ref": "#/$defs/jsonValue"
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "when",
+              "then"
+            ],
+            "properties": {
+              "when": {
+                "$ref": "#/$defs/expressionOrBoolean"
+              },
+              "then": {
+                "$ref": "#/$defs/actionItemOrList"
+              }
+            }
           }
         },
+        "else": {
+          "$ref": "#/$defs/actionItemOrList"
+        }
+      }
+    },
+    "expressionOrBoolean": {
+      "oneOf": [
         {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/jsonValue"
-          }
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/expressionTyped"
+        }
+      ]
+    },
+    "expressionTyped": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Expression text (canonicalized by the compiler; parser shipped in WP-UJ-02c)."
+        },
+        {
+          "$ref": "#/$defs/expression"
         }
       ]
     },
@@ -412,6 +1216,10 @@
               "type": "string",
               "minLength": 1,
               "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!__proto__(?:[.\\[]|$)|constructor(?:[.\\[]|$)|prototype(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[(?:[0-9]+|\\$index|\\$self|\\$parent|\\$root)\\])*$"
+            },
+            "optional": {
+              "type": "boolean",
+              "description": "Additive A5 field for optional access (a?.b). Authorization still runs first."
             }
           }
         },
@@ -489,6 +1297,70 @@
         }
       ]
     },
+    "actionDescriptor": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/operationAction"
+        },
+        {
+          "$ref": "#/$defs/modelAction"
+        },
+        {
+          "$ref": "#/$defs/urlAction"
+        },
+        {
+          "$ref": "#/$defs/localAction"
+        },
+        {
+          "$ref": "#/$defs/handlerAction"
+        },
+        {
+          "$ref": "#/$defs/refAction"
+        },
+        {
+          "$ref": "#/$defs/commandAction"
+        }
+      ]
+    },
+    "commandAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "target",
+        "command"
+      ],
+      "properties": {
+        "type": {
+          "const": "command"
+        },
+        "target": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "command": {
+          "$ref": "#/$defs/commandName"
+        },
+        "input": {
+          "$ref": "#/$defs/valueOrExpr"
+        },
+        "itemKey": {
+          "$ref": "#/$defs/valueOrExpr"
+        },
+        "onSuccess": {
+          "$ref": "#/$defs/effectList"
+        },
+        "onError": {
+          "$ref": "#/$defs/effectList"
+        }
+      }
+    },
+    "effectList": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/actionEffect"
+      }
+    },
     "actionEffect": {
       "oneOf": [
         {
@@ -504,8 +1376,7 @@
               "const": "setValue"
             },
             "path": {
-              "type": "string",
-              "minLength": 1
+              "$ref": "#/$defs/pathString"
             },
             "value": {
               "$ref": "#/$defs/valueOrExpr"
@@ -525,14 +1396,10 @@
               "const": "setMeta"
             },
             "path": {
-              "type": "string",
-              "minLength": 1
+              "$ref": "#/$defs/pathString"
             },
             "meta": {
-              "type": "object",
-              "additionalProperties": {
-                "$ref": "#/$defs/jsonValue"
-              }
+              "$ref": "#/$defs/valueOrExpr"
             }
           }
         },
@@ -549,18 +1416,25 @@
               "const": "setError"
             },
             "path": {
-              "type": "string",
-              "minLength": 1
+              "$ref": "#/$defs/relativeValuePath"
             },
             "error": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "$ref": "#/$defs/expression"
-                }
-              ]
+              "$ref": "#/$defs/valueOrExpr"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "resetForm"
+            },
+            "formId": {
+              "$ref": "#/$defs/nodeId"
             }
           }
         },
@@ -576,8 +1450,7 @@
               "const": "refreshDataSource"
             },
             "key": {
-              "type": "string",
-              "minLength": 1
+              "$ref": "#/$defs/datasourceKey"
             }
           }
         },
@@ -593,40 +1466,74 @@
               "const": "invalidateKey"
             },
             "key": {
-              "type": "string",
-              "minLength": 1
+              "$ref": "#/$defs/datasourceKey"
             }
           }
         },
         {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "type",
-            "level",
-            "fallbackMessage"
-          ],
-          "properties": {
-            "type": {
-              "const": "toast"
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "level",
+                "messageKey"
+              ],
+              "properties": {
+                "type": {
+                  "const": "toast"
+                },
+                "level": {
+                  "enum": [
+                    "info",
+                    "success",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "messageKey": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "messageParams": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/$defs/valueOrExpr"
+                  }
+                },
+                "fallbackMessage": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
             },
-            "level": {
-              "enum": [
-                "info",
-                "success",
-                "warning",
-                "error"
-              ]
-            },
-            "messageKey": {
-              "type": "string",
-              "minLength": 1
-            },
-            "fallbackMessage": {
-              "type": "string",
-              "minLength": 1
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "level",
+                "message"
+              ],
+              "properties": {
+                "type": {
+                  "const": "toast"
+                },
+                "level": {
+                  "enum": [
+                    "info",
+                    "success",
+                    "warning",
+                    "error"
+                  ]
+                },
+                "message": {
+                  "$ref": "#/$defs/valueOrExpr"
+                }
+              }
             }
-          }
+          ]
         },
         {
           "type": "object",
@@ -649,44 +1556,14 @@
             "params": {
               "type": "object",
               "additionalProperties": {
-                "$ref": "#/$defs/jsonValue"
+                "$ref": "#/$defs/valueOrExpr"
               }
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "type"
-          ],
-          "properties": {
-            "type": {
-              "const": "closeOverlay"
             },
-            "overlayId": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "type"
-          ],
-          "properties": {
-            "type": {
-              "const": "resetForm"
-            },
-            "formId": {
-              "type": "string",
-              "minLength": 1
-            },
-            "scope": {
-              "type": "string",
-              "minLength": 1
+            "query": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/valueOrExpr"
+              }
             }
           }
         },
@@ -702,44 +1579,167 @@
               "const": "emit"
             },
             "event": {
-              "type": "string",
-              "minLength": 1
+              "$ref": "#/$defs/eventName"
             },
             "payload": {
-              "$ref": "#/$defs/jsonValue"
+              "$ref": "#/$defs/valueOrExpr"
             }
           }
         }
       ]
     },
-    "localAction": {
+    "eventName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$"
+    },
+    "datasourceKey": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9]*$"
+    },
+    "nodeId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$"
+    },
+    "relativeValuePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!(?:__proto__|constructor|prototype)$)[A-Za-z_$][A-Za-z0-9_$-]*(?:\\[[^\\[\\]]+\\]|\\.(?!(?:__proto__|constructor|prototype)(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*)*$"
+    },
+    "valueOrExpr": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$expr"
+          ],
+          "properties": {
+            "$expr": {
+              "$ref": "#/$defs/expressionTyped"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$bind"
+          ],
+          "properties": {
+            "$bind": {
+              "$ref": "#/$defs/pathString"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$literal"
+          ],
+          "properties": {
+            "$literal": {
+              "$ref": "#/$defs/jsonValue"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/literalValue"
+        }
+      ]
+    },
+    "literalValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "anyOf": [
+                {
+                  "pattern": "^\\$"
+                },
+                {
+                  "const": "kind"
+                }
+              ]
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        }
+      ]
+    },
+    "jsonValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        }
+      ]
+    },
+    "pathString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!(?:__proto__|constructor|prototype)(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[[^\\[\\]]+\\])*$"
+    },
+    "commandName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    },
+    "refAction": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "type",
-        "effects"
+        "ref"
       ],
       "properties": {
         "type": {
-          "const": "local"
+          "const": "ref"
         },
-        "effects": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+        "ref": {
+          "type": "string",
+          "pattern": "^(?:[a-z][a-zA-Z0-9]*\\.)?[a-zA-Z_][a-zA-Z0-9_]*$"
+        },
+        "input": {
+          "$ref": "#/$defs/valueOrExpr"
         },
         "onSuccess": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         },
         "onError": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         }
       }
     },
@@ -758,17 +1758,36 @@
           "type": "string",
           "minLength": 1
         },
+        "input": {
+          "$ref": "#/$defs/valueOrExpr"
+        },
         "onSuccess": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         },
         "onError": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
+        }
+      }
+    },
+    "localAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "effects"
+      ],
+      "properties": {
+        "type": {
+          "const": "local"
+        },
+        "effects": {
+          "$ref": "#/$defs/effectList"
+        },
+        "onSuccess": {
+          "$ref": "#/$defs/effectList"
+        },
+        "onError": {
+          "$ref": "#/$defs/effectList"
         }
       }
     },
@@ -810,16 +1829,10 @@
           "minLength": 1
         },
         "onSuccess": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         },
         "onError": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         }
       }
     },
@@ -850,7 +1863,7 @@
           ]
         },
         "id": {
-          "$ref": "#/$defs/expression"
+          "$ref": "#/$defs/valueOrExpr"
         },
         "payload": {
           "$ref": "#/$defs/valueOrExpr"
@@ -864,34 +1877,28 @@
           "minLength": 1
         },
         "onSuccess": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         },
         "onError": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         }
       },
       "if": {
+        "type": "object",
+        "required": [
+          "operation"
+        ],
         "properties": {
           "operation": {
             "const": "custom"
           }
-        },
-        "required": [
-          "operation"
-        ],
-        "type": "object"
+        }
       },
       "then": {
+        "type": "object",
         "required": [
           "customOperation"
         ],
-        "type": "object",
         "properties": {
           "customOperation": true
         }
@@ -923,102 +1930,90 @@
           "type": "boolean"
         },
         "onSuccess": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         },
         "onError": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
+          "$ref": "#/$defs/effectList"
         }
       }
     },
-    "refAction": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "type",
-        "ref"
-      ],
-      "properties": {
-        "type": {
-          "const": "ref"
-        },
-        "ref": {
-          "type": "string",
-          "pattern": "^(?:[a-z][a-zA-Z0-9]*\\.)?[a-zA-Z_][a-zA-Z0-9_]*$"
-        },
-        "input": {
-          "$ref": "#/$defs/valueOrExpr"
-        },
-        "onSuccess": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
-        },
-        "onError": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/actionEffect"
-          }
-        }
-      }
+    "triggerName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$"
     },
-    "action": {
-      "oneOf": [
-        {
-          "$ref": "#/$defs/localAction"
-        },
-        {
-          "$ref": "#/$defs/handlerAction"
-        },
-        {
-          "$ref": "#/$defs/urlAction"
-        },
-        {
-          "$ref": "#/$defs/modelAction"
-        },
-        {
-          "$ref": "#/$defs/operationAction"
-        },
-        {
-          "$ref": "#/$defs/refAction"
-        }
+    "styleBreakpointName": {
+      "enum": [
+        "sm",
+        "md",
+        "lg",
+        "xl"
       ]
     },
-    "valueOrExpr": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/expression"
+    "styleStateName": {
+      "enum": [
+        "hover",
+        "focus",
+        "focusVisible",
+        "active",
+        "disabled",
+        "selected",
+        "invalid"
+      ]
+    },
+    "tokenRef": {
+      "type": "string",
+      "pattern": "^(?:color|space|radius|font)\\.[a-z0-9][a-z0-9-]*$"
+    },
+    "a11y": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labelKey": {
+          "type": "string",
+          "minLength": 1
         },
-        {
-          "$ref": "#/$defs/jsonValue"
-        }
-      ],
-      "if": {
-        "type": "object",
-        "required": [
-          "kind"
-        ],
-        "properties": {
-          "kind": {
-            "enum": [
-              "literal",
-              "path",
-              "op",
-              "call",
-              "if"
-            ]
+        "descriptionKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "labelParams": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
           }
+        },
+        "descriptionParams": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "headingLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
         }
-      },
-      "then": {
-        "$ref": "#/$defs/expression"
       }
+    },
+    "propName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    },
+    "componentType": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(?:/[a-z][a-z0-9-]*)+$"
+    },
+    "profileId": {
+      "enum": [
+        "web",
+        "web-ssr",
+        "flutter",
+        "react-native"
+      ]
     }
   }
 }

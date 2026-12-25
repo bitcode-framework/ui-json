@@ -1,18 +1,20 @@
 {
   "name": "expr-op-arity",
-  "blocks": [
-    {
-      "blockId": "ui.text",
-      "visible": {
-        "kind": "op",
-        "op": "eq",
-        "args": [
-          {
-            "kind": "literal",
-            "value": 1
-          }
-        ]
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "text": {
+        "$expr": {
+          "kind": "op",
+          "op": "eq",
+          "args": [
+            {
+              "kind": "literal",
+              "value": 1
+            }
+          ]
+        }
       }
     }
-  ]
+  }
 }

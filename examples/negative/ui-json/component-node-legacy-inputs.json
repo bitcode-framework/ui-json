@@ -1,0 +1,15 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/input-text",
+    "props": {
+      "name": "x",
+      "labelKey": "x"
+    },
+    "inputs": {
+      "value": {
+        "$expr": "values.x"
+      }
+    }
+  }
+}

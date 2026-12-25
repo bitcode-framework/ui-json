@@ -1,0 +1,12 @@
+{
+  "name": "probe",
+  "root": {
+    "$if": true,
+    "then": {
+      "type": "ui/text"
+    },
+    "style": {
+      "opacity": 0.5
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "profile": "web",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": true,
+    "actions": [
+      "local"
+    ],
+    "components": [
+      "Text"
+    ]
+  }
+}

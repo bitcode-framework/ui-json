@@ -1,0 +1,14 @@
+{
+  "version": "1.0.0",
+  "handlers": {
+    "run": {
+      "steps": [
+        {
+          "let": "x",
+          "expr": "1",
+          "value": 1
+        }
+      ]
+    }
+  }
+}

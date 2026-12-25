@@ -1,0 +1,9 @@
+{
+  "name": "datasource-unknown",
+  "description": "Semantic: refreshDataSource references an undeclared dataSource key.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_DATASOURCE_UNKNOWN"
+  ]
+}

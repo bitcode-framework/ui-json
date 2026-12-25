@@ -1,0 +1,9 @@
+{
+  "name": "i18n-params-without-key",
+  "description": "Semantic: labelParams present without labelKey.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_I18N_PARAMS_WITHOUT_KEY"
+  ]
+}

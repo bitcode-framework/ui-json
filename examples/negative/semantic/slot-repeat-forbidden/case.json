@@ -1,0 +1,9 @@
+{
+  "name": "slot-repeat-forbidden",
+  "description": "Semantic: $slot outlet inside a $for subtree.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_SLOT_REPEAT_FORBIDDEN"
+  ]
+}

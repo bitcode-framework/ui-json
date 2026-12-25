@@ -1,0 +1,9 @@
+{
+  "name": "effect-path-root-invalid",
+  "description": "Semantic: setValue path root is not values.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_EFFECT_PATH_ROOT_INVALID"
+  ]
+}

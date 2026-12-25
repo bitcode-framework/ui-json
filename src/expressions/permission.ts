@@ -1,5 +1,5 @@
-import type { ExpressionScope, PermissionSnapshot } from './types.ts';
-import type { PathAccessor, PathRoot } from './path.ts';
+import type { ExpressionScope, PathRoot, PermissionSnapshot } from './types.ts';
+import type { PathAccessor } from './path.ts';
 import { hasOwn } from './scope.ts';
 
 export type DenyReason = 'unauthorized-field' | 'unauthorized-service';

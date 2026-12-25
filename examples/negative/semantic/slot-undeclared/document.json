@@ -1,0 +1,6 @@
+{
+  "name": "slot-undeclared",
+  "root": {
+    "$slot": "main"
+  }
+}

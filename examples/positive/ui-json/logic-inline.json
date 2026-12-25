@@ -1,0 +1,139 @@
+{
+  "name": "logic-inline",
+  "description": "Inline logic: computed expr/steps and handlers with if/elif/else, let, callAction and return.",
+  "logic": {
+    "computed": {
+      "lineSubtotal": {
+        "params": [
+          "line"
+        ],
+        "expr": "args.line.price * args.line.qty"
+      },
+      "classify": {
+        "params": [
+          "score"
+        ],
+        "steps": [
+          {
+            "if": "args.score >= 90",
+            "then": {
+              "return": "A"
+            },
+            "elif": [
+              {
+                "when": "args.score >= 80",
+                "then": {
+                  "return": "B"
+                }
+              },
+              {
+                "when": "args.score >= 70",
+                "then": {
+                  "return": "C"
+                }
+              }
+            ],
+            "else": {
+              "return": "F"
+            }
+          }
+        ]
+      }
+    },
+    "handlers": {
+      "submitOrder": {
+        "params": [
+          "draft"
+        ],
+        "steps": [
+          {
+            "if": "isEmpty(args.draft)",
+            "then": {
+              "return": null
+            }
+          },
+          {
+            "let": "total",
+            "expr": "args.draft.total"
+          },
+          {
+            "let": "status",
+            "value": "draft"
+          },
+          {
+            "callAction": {
+              "type": "operation",
+              "name": "sales.placeOrder",
+              "input": {
+                "$expr": "args.draft"
+              }
+            },
+            "result": "placed"
+          },
+          {
+            "callAction": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "toast",
+                  "level": "success",
+                  "messageKey": "sales.placed"
+                }
+              ]
+            },
+            "result": "localResult"
+          },
+          {
+            "return": {
+              "$expr": "args.placed"
+            }
+          }
+        ]
+      },
+      "summarize": {
+        "params": [
+          "score"
+        ],
+        "steps": [
+          {
+            "callAction": {
+              "type": "ref",
+              "ref": "submitOrder",
+              "input": {
+                "$expr": "args.score"
+              }
+            },
+            "result": "submitted"
+          },
+          {
+            "return": {
+              "grade": {
+                "$expr": {
+                  "kind": "call",
+                  "fn": "classify",
+                  "args": [
+                    {
+                      "kind": "path",
+                      "path": "args.score"
+                    }
+                  ]
+                }
+              },
+              "result": {
+                "$expr": "args.submitted"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "text": {
+        "$expr": "classify(90)"
+      }
+    }
+  }
+}

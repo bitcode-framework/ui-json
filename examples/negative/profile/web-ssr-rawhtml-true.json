@@ -1,10 +1,10 @@
 {
   "profile": "web-ssr",
-  "description": "Invalid: web-ssr must declare rawHtml false.",
   "capabilities": {
-    "blocks": ["ui.heading"],
     "rawHtml": true,
     "layerH": false,
-    "actions": []
+    "actions": [
+      "local"
+    ]
   }
 }

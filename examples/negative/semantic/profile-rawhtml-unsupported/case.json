@@ -1,0 +1,9 @@
+{
+  "name": "profile-rawhtml-unsupported",
+  "description": "Semantic: ui/raw-html used against web-ssr capability manifest.",
+  "document": "document.json",
+  "profile": "web-ssr",
+  "expect": [
+    "PROFILE_RAWHTML_UNSUPPORTED"
+  ]
+}

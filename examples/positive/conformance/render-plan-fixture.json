@@ -1,0 +1,59 @@
+{
+  "specVersion": "v1",
+  "name": "render-plan-sample",
+  "suite": "render-plan",
+  "cases": [
+    {
+      "id": "plan-minimal",
+      "document": {
+        "name": "mini",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "mini.text"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/text:0",
+            "type": "ui/text",
+            "props": {
+              "textKey": "mini.text"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-diagnostic",
+      "document": {
+        "name": "bad",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "x"
+          }
+        }
+      },
+      "profile": "flutter",
+      "scope": {},
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_PROP_UNKNOWN",
+        "pathPattern": "props"
+      }
+    }
+  ]
+}

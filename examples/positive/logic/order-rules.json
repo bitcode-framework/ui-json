@@ -1,82 +1,89 @@
 {
   "version": "1.0.0",
-  "label": "Order pricing rules",
-  "description": "Pure pricing logic and the order submit handler shared by order documents.",
-  "exports": {
+  "label": "Order rules",
+  "description": "Computed helpers and handlers for order entry.",
+  "computed": {
     "lineSubtotal": {
-      "kind": "pure",
-      "params": ["line"],
-      "returns": "number",
-      "body": [
-        {
-          "kind": "let",
-          "name": "price",
-          "value": { "kind": "path", "path": "args.line.price" }
-        },
-        {
-          "kind": "let",
-          "name": "qty",
-          "value": { "kind": "path", "path": "args.line.qty" }
-        },
-        {
-          "kind": "return",
-          "value": {
-            "kind": "op",
-            "op": "mul",
-            "args": [
-              { "kind": "path", "path": "args.price" },
-              { "kind": "path", "path": "args.qty" }
-            ]
-          }
-        }
-      ]
+      "params": [
+        "line"
+      ],
+      "expr": "args.line.price * args.line.qty"
     },
-    "computeTotal": {
-      "kind": "pure",
-      "params": ["prices"],
-      "returns": "number",
-      "body": [
+    "classify": {
+      "params": [
+        "score"
+      ],
+      "steps": [
         {
-          "kind": "return",
-          "value": {
-            "kind": "op",
-            "op": "sum",
-            "args": [{ "kind": "path", "path": "args.prices" }]
-          }
-        }
-      ]
-    },
-    "submitOrder": {
-      "kind": "handler",
-      "params": ["draft"],
-      "returns": "object",
-      "body": [
-        {
-          "kind": "if",
-          "test": {
-            "kind": "op",
-            "op": "isEmpty",
-            "args": [{ "kind": "path", "path": "args.draft" }]
+          "if": "args.score >= 90",
+          "then": {
+            "return": "A"
           },
-          "then": [
+          "elif": [
             {
-              "kind": "return",
-              "value": { "kind": "literal", "value": null }
+              "when": "args.score >= 70",
+              "then": {
+                "return": "B"
+              }
             }
-          ]
+          ],
+          "else": {
+            "return": "C"
+          }
+        }
+      ]
+    }
+  },
+  "handlers": {
+    "submitOrder": {
+      "params": [
+        "draft"
+      ],
+      "steps": [
+        {
+          "if": "isEmpty(args.draft)",
+          "then": {
+            "return": null
+          }
         },
         {
-          "kind": "callAction",
-          "action": {
+          "let": "payload",
+          "value": {}
+        },
+        {
+          "callAction": {
             "type": "operation",
             "name": "sales.placeOrder",
-            "input": { "kind": "path", "path": "args.draft" }
+            "input": {
+              "$expr": "args.draft"
+            }
           },
           "result": "placed"
         },
         {
-          "kind": "return",
-          "value": { "kind": "path", "path": "args.placed" }
+          "return": {
+            "$expr": "args.placed"
+          }
+        }
+      ]
+    },
+    "notify": {
+      "steps": [
+        {
+          "callAction": {
+            "type": "local",
+            "effects": [
+              {
+                "type": "toast",
+                "level": "success",
+                "messageKey": "sales.placed"
+              }
+            ]
+          },
+          "result": "toastResult"
+        },
+        {
+          "return": null
         }
       ]
     }

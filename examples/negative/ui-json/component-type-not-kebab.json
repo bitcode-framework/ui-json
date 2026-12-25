@@ -1,0 +1,9 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/Text",
+    "props": {
+      "textKey": "x"
+    }
+  }
+}

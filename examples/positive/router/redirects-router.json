@@ -1,0 +1,29 @@
+{
+  "name": "redirects-router",
+  "routes": [
+    {
+      "path": "/",
+      "to": "app/home",
+      "name": "home"
+    },
+    {
+      "path": "/start",
+      "to": "app/home",
+      "redirect": {
+        "to": "home",
+        "replace": false
+      }
+    },
+    {
+      "path": "/go-home",
+      "to": "app/home",
+      "redirect": "home"
+    },
+    {
+      "path": "/go-root",
+      "to": "app/home",
+      "redirect": "/"
+    }
+  ],
+  "notFound": "app/not-found"
+}

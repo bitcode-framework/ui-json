@@ -1,0 +1,45 @@
+{
+  "specVersion": "v1",
+  "name": "document-sample",
+  "suite": "document",
+  "cases": [
+    {
+      "id": "valid-minimal",
+      "document": {
+        "name": "mini",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "mini.text"
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "diagnostic-command",
+      "document": {
+        "name": "command-doc",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "textKey": "button.label"
+          },
+          "events": {
+            "press": {
+              "type": "command",
+              "target": "missing",
+              "command": "focus"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_COMMAND_TARGET_UNKNOWN"
+      }
+    }
+  ]
+}

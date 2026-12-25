@@ -1,8 +1,10 @@
 {
-  "name": "in-document-schema-marker",
-  "description": "Invalid: definition documents must not carry $schema or schema_version markers.",
-  "$schema": "https://bitcode-framework.github.io/ui-json/schema/v1/ui-json.schema.json",
-  "blocks": [
-    { "blockId": "ui.heading", "props": { "textKey": "ui.title" } }
-  ]
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    }
+  },
+  "$schema": "https://example.test/schema.json"
 }

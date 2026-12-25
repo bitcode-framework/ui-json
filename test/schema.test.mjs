@@ -1,31 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const schemaDir = path.join(root, 'schema', 'v1');
-const SCHEMA_NAMES = ['ui-json', 'logic', 'render-plan', 'profile', 'conformance'];
+const SCHEMA_NAMES = [
+  'ui-json',
+  'logic',
+  'component-manifest',
+  'router',
+  'profile',
+  'render-plan',
+  'conformance',
+];
 const DIR_TO_SCHEMA = {
   'ui-json': 'ui-json',
   logic: 'logic',
+  'component-manifest': 'component-manifest',
+  router: 'router',
   profile: 'profile',
   'render-plan': 'render-plan',
   conformance: 'conformance',
 };
 
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 const validators = {};
 
 for (const name of SCHEMA_NAMES) {
-  const schema = JSON.parse(readFileSync(path.join(schemaDir, `${name}.schema.json`), 'utf8'));
+  const schema = readJson(path.join(schemaDir, `${name}.schema.json`));
   validators[name] = ajv.compile(schema);
 }
 
-const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const validate = (schemaName, value) => validators[schemaName](value);
+const errors = (schemaName) => ajv.errorsText(validators[schemaName].errors);
+
+const miniDoc = (overrides = {}) => ({
+  name: 'mini',
+  root: { type: 'ui/text', props: { textKey: 'ui.x' } },
+  ...overrides,
+});
 
 test('schemas declare draft 2020-12 meta, documented $id base, and compile', () => {
   for (const name of SCHEMA_NAMES) {
@@ -41,19 +58,18 @@ test('schemas declare draft 2020-12 meta, documented $id base, and compile', () 
 });
 
 test('positive examples validate against their schema', () => {
+  let count = 0;
   for (const [dirName, schemaName] of Object.entries(DIR_TO_SCHEMA)) {
     const dir = path.join(root, 'examples', 'positive', dirName);
     const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
     assert.ok(files.length > 0, `positive/${dirName} has examples`);
     for (const file of files) {
       const doc = readJson(path.join(dir, file));
-      assert.equal(
-        validate(schemaName, doc),
-        true,
-        `${dirName}/${file}: ${ajv.errorsText(validators[schemaName].errors)}`,
-      );
+      assert.equal(validate(schemaName, doc), true, `${dirName}/${file}: ${errors(schemaName)}`);
+      count += 1;
     }
   }
+  assert.equal(count, 53, 'expected 53 positive examples across the 7 schemas');
 });
 
 test('schema-negative examples are rejected', () => {
@@ -62,31 +78,185 @@ test('schema-negative examples are rejected', () => {
     const dir = path.join(root, 'examples', 'negative', dirName);
     if (!existsSync(dir)) continue;
     const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort();
+    assert.ok(files.length > 0, `negative/${dirName} has examples`);
     for (const file of files) {
       const doc = readJson(path.join(dir, file));
-      assert.equal(validate(schemaName, doc), false, `${dirName}/${file} should be rejected`);
+      assert.equal(
+        validate(schemaName, doc),
+        false,
+        `${dirName}/${file} should be rejected (${errors(schemaName)})`,
+      );
       count += 1;
     }
   }
-  assert.ok(count >= 19, `expected at least 19 schema negatives, got ${count}`);
+  assert.equal(count, 166, 'expected 166 schema-negative examples rejected');
 });
 
-test('ui-json documents reject in-document markers and the legacy profile field', () => {
-  const base = { name: 'mini', blocks: [{ blockId: 'ui.text', props: { textKey: 'ui.x' } }] };
+test('semantic-negative documents are schema-valid (they require semantic rules)', () => {
+  const semanticDir = path.join(root, 'examples', 'negative', 'semantic');
+  const caseDirs = readdirSync(semanticDir).sort();
+  assert.ok(caseDirs.length >= 20);
+  for (const dirName of caseDirs) {
+    const doc = readJson(path.join(semanticDir, dirName, 'document.json'));
+    assert.equal(validate('ui-json', doc), true, `${dirName}: ${errors('ui-json')}`);
+  }
+});
+
+test('ui-json documents reject in-document markers and legacy surfaces', () => {
+  const base = miniDoc();
   assert.equal(validate('ui-json', base), true);
-  assert.equal(validate('ui-json', { ...base, $schema: 'x' }), false);
-  assert.equal(validate('ui-json', { ...base, schema_version: 'v1' }), false);
-  assert.equal(validate('ui-json', { ...base, profile: 'web' }), false);
-  assert.equal(validate('ui-json', { ...base, blocks: [] }), false);
+  for (const forbidden of [
+    { $schema: 'x' },
+    { schema_version: 'v1' },
+    { specVersion: 'v1' },
+    { profile: 'web' },
+    { blocks: [] },
+    { kind: 'page' },
+  ]) {
+    assert.equal(validate('ui-json', { ...base, ...forbidden }), false, JSON.stringify(forbidden));
+  }
+  for (const forbidden of [
+    { blockId: 'ui.text' },
+    { componentRef: 'components@field/text' },
+    { inputs: { value: { $expr: 'values.x' } } },
+    { bindings: { values: { a: 1 } } },
+    { visible: true },
+    { repeat: { items: 'values.items' } },
+    { actions: { press: { type: 'local', effects: [] } } },
+    { $if: true, then: base.root },
+  ]) {
+    assert.equal(
+      validate('ui-json', { name: 'mini', root: { ...base.root, ...forbidden } }),
+      false,
+      `legacy node surface ${JSON.stringify(forbidden)} must be rejected`,
+    );
+  }
+});
+
+test('control nodes are discriminated by $if/$for/$slot and never mix type or style', () => {
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({
+        root: {
+          $if: 'values.ok',
+          then: { type: 'ui/text', props: { textKey: 'a' } },
+          elif: [{ when: 'values.alt', then: { type: 'ui/text', props: { textKey: 'b' } } }],
+          else: { type: 'ui/text', props: { textKey: 'c' } },
+        },
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({
+        root: {
+          $for: { items: 'values.rows', as: 'row', index: 'idx', key: '$self.id' },
+          children: { type: 'ui/text', props: { textExpr: { $expr: 'args.row.name' } } },
+          empty: { type: 'ui/text', props: { textKey: 'empty' } },
+        },
+      }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(
+    validate('ui-json', miniDoc({ slots: { main: {} }, root: { $slot: 'main' } })),
+    true,
+  );
+  assert.equal(
+    validate('ui-json', miniDoc({ root: { $if: true, then: [], else: null } })),
+    false,
+    'empty node list in then is rejected',
+  );
+  assert.equal(
+    validate('ui-json', miniDoc({ root: { $if: true, then: baseTextNode(), type: 'ui/text' } })),
+    false,
+    'control node with type is rejected',
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({ root: { $if: true, then: baseTextNode(), style: { display: 'flex' } } }),
+    ),
+    false,
+    'style on control node is rejected',
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({
+        slots: { default: {} },
+        root: { type: 'ui/card', slots: { default: baseTextNode() } },
+      }),
+    ),
+    false,
+    'call-site slots.default is forbidden (children is the default slot)',
+  );
+});
+
+function baseTextNode() {
+  return { type: 'ui/text', props: { textKey: 'x' } };
+}
+
+test('value-or-expression wrappers, $literal escapes and bare-AST rejection behave deterministically', () => {
+  const withProps = (props) =>
+    miniDoc({ root: { type: 'ui/input-text', props: { name: 'q', labelKey: 'q', ...props } } });
+  assert.equal(
+    validate('ui-json', withProps({ value: { $expr: 'values.x' } })),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(validate('ui-json', withProps({ value: { $expr: { kind: 'path', path: 'values.x' } } })), true);
+  assert.equal(validate('ui-json', withProps({ disabled: { $expr: 'values.locked' } })), true);
+  assert.equal(validate('ui-json', withProps({ value: { $bind: 'values.q' } })), true);
+  assert.equal(
+    validate('ui-json', withProps({ data: { $literal: { $expr: 'literal', kind: 'path' } } })),
+    true,
+  );
+  assert.equal(
+    validate('ui-json', withProps({ value: { $expr: 'values.x', extra: 1 } })),
+    false,
+    'wrapper mixed with another key is a conflict',
+  );
+  assert.equal(
+    validate('ui-json', withProps({ value: { kind: 'path', path: 'values.x' } })),
+    false,
+    'bare AST is not a value-or-expression',
+  );
+  assert.equal(
+    validate('ui-json', withProps({ value: { $expr: { kind: 'literal', value: { nested: 1 } } } })),
+    false,
+    'expression literal accepts primitives only',
+  );
+  assert.equal(
+    validate('ui-json', withProps({ value: { $expr: { kind: 'op', op: 'xor', args: [] } } })),
+    true,
+    'operator membership is semantic, not schema-enumerated',
+  );
+  assert.equal(
+    validate('ui-json', withProps({ value: { $expr: 'x'.repeat(4097) } })),
+    false,
+    'expression text is capped at 4096 characters',
+  );
+  assert.equal(
+    validate('ui-json', withProps({ value: { $expr: 'x'.repeat(4096) } })),
+    true,
+  );
+});
+
+test('state initial values reject $bind and accept $expr/literals', () => {
+  assert.equal(validate('ui-json', miniDoc({ state: { count: 0 } })), true);
+  assert.equal(validate('ui-json', miniDoc({ state: { total: { $expr: 'args.base' } } })), true);
+  assert.equal(validate('ui-json', miniDoc({ state: { total: { $bind: 'values.total' } } })), false);
 });
 
 test('uses pins are required for cross-module paths and optional for local paths', () => {
-  const docWithUses = (entry) => ({
-    name: 'uses-check',
-    uses: { pricing: entry },
-    blocks: [{ blockId: 'ui.text', props: { textKey: 'ui.x' } }],
-  });
+  const docWithUses = (entry) => miniDoc({ uses: { pricing: entry } });
   assert.equal(validate('ui-json', docWithUses({ path: 'pricing' })), true);
+  assert.equal(validate('ui-json', docWithUses({ path: 'logic/helpers' })), true);
   assert.equal(
     validate('ui-json', docWithUses({ path: 'pricing', version: '1.2.3', sha256: 'a'.repeat(64) })),
     true,
@@ -97,38 +267,471 @@ test('uses pins are required for cross-module paths and optional for local paths
     validate('ui-json', docWithUses({ path: 'crm::pricing', version: '1.2.3', sha256: 'A'.repeat(64) })),
     false,
   );
-  assert.equal(validate('ui-json', docWithUses({ path: '../escape' })), false);
   assert.equal(
-    validate('ui-json', {
-      name: 'shadow',
-      uses: { values: { path: 'pricing' } },
-      blocks: [{ blockId: 'ui.text' }],
-    }),
+    validate('ui-json', docWithUses({ path: 'crm::pricing', version: '1.2.3', sha256: 'a'.repeat(64) })),
+    true,
+  );
+  assert.equal(validate('ui-json', docWithUses({ path: '../escape' })), false);
+  assert.equal(validate('ui-json', miniDoc({ uses: { values: { path: 'pricing' } } })), false);
+});
+
+test('command actions are typed and static (Amendment 2)', () => {
+  const commandDoc = (action) =>
+    miniDoc({
+      root: {
+        type: 'ui/form',
+        children: [
+          { type: 'ui/input-text', id: 'nameInput', props: { name: 'name', labelKey: 'x' } },
+          { type: 'ui/button', props: { textKey: 'b' }, events: { press: action } },
+        ],
+      },
+    });
+  assert.equal(
+    validate(
+      'ui-json',
+      commandDoc({ type: 'command', target: 'nameInput', command: 'focus' }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      commandDoc({
+        type: 'command',
+        target: 'nameInput',
+        command: 'reset',
+        input: { $expr: 'values.selected' },
+        itemKey: { $expr: 'values.id' },
+        onSuccess: [{ type: 'toast', level: 'info', messageKey: 'done' }],
+      }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(validate('ui-json', commandDoc({ type: 'command', command: 'focus' })), false);
+  assert.equal(validate('ui-json', commandDoc({ type: 'command', target: 'nameInput' })), false);
+  assert.equal(
+    validate('ui-json', commandDoc({ type: 'command', target: { $expr: 'values.id' }, command: 'focus' })),
     false,
+    'command target must be static',
+  );
+  assert.equal(
+    validate('ui-json', commandDoc({ type: 'command', target: 'nameInput', command: 'focus/all' })),
+    false,
+    'command names have no slash',
+  );
+  assert.equal(
+    validate('ui-json', commandDoc({ type: 'command', target: 'nameInput', command: 'focus', if: true })),
+    false,
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      commandDoc({
+        type: 'local',
+        effects: [{ type: 'setValue', path: 'values.x', value: 1 }],
+        if: true,
+      }),
+    ),
+    false,
+    'conditional action objects never carry type',
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      commandDoc({
+        if: 'values.ok',
+        then: { type: 'command', target: 'nameInput', command: 'focus' },
+        else: [{ type: 'command', target: 'nameInput', command: 'validate' }],
+      }),
+    ),
+    true,
+    errors('ui-json'),
   );
 });
 
-test('logic Layer P rejects callAction and Layer H accepts it', () => {
-  const moduleWith = (kind, body) => ({
-    version: '1.0.0',
-    exports: { x: { kind, params: [], body } },
-  });
-  const callAction = {
-    kind: 'callAction',
-    action: { type: 'operation', name: 'sales.placeOrder' },
-    result: 'placed',
-  };
-  const ret = { kind: 'return', value: { kind: 'literal', value: null } };
-  assert.equal(validate('logic', moduleWith('pure', [callAction, ret])), false);
-  assert.equal(validate('logic', moduleWith('handler', [callAction, ret])), true);
-  assert.equal(validate('logic', moduleWith('pure', [{ kind: 'while', test: { kind: 'literal', value: true }, then: [] }])), false);
-  assert.equal(validate('logic', moduleWith('handler', [{ kind: 'try', body: [], catch: [] }])), false);
+test('events, actions and effects stay inside their closed enums', () => {
+  const withEvent = (trigger, action) =>
+    miniDoc({
+      root: {
+        type: 'ui/button',
+        props: { textKey: 'b' },
+        events: { [trigger]: action },
+      },
+    });
+  assert.equal(
+    validate('ui-json', withEvent('press', { type: 'local', effects: [{ type: 'toast', level: 'info', messageKey: 'x' }] })),
+    true,
+  );
+  assert.equal(
+    validate('ui-json', withEvent('onPress', { type: 'local', effects: [{ type: 'toast', level: 'info', messageKey: 'x' }] })),
+    true,
+    'legacy on-prefixed trigger syntax is schema-accepted and rejected semantically as UI_EVENT_UNKNOWN',
+  );
+  assert.equal(
+    validate('ui-json', withEvent('bad trigger', { type: 'local', effects: [{ type: 'toast', level: 'info', messageKey: 'x' }] })),
+    false,
+    'trigger names must match the trigger identifier pattern',
+  );
+  assert.equal(validate('ui-json', withEvent('press', { type: 'invoke', name: 'focus' })), false);
+  assert.equal(
+    validate('ui-json', withEvent('press', { type: 'local', effects: [{ type: 'closeOverlay', overlayId: 'x' }] })),
+    false,
+  );
+  assert.equal(
+    validate('ui-json', withEvent('press', { type: 'local', effects: [{ type: 'resetForm', scope: 'all' }] })),
+    false,
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      withEvent('press', {
+        type: 'local',
+        effects: [{ type: 'toast', level: 'info', messageKey: 'x', message: 'both' }],
+      }),
+    ),
+    false,
+    'toast accepts exactly one message branch',
+  );
 });
 
-test('profile conditionals enforce rawHtml and Layer H caps', () => {
+test('style schema is closed: tokens/expressions only, no className/raw CSS/unknown keys', () => {
+  const styled = (style) => miniDoc({ root: { ...baseTextNode(), style } });
+  assert.equal(validate('ui-json', styled({ padding: { $token: 'space.4' }, gap: 8 })), true);
+  assert.equal(
+    validate('ui-json', styled({ states: { hover: { opacity: 0.8 } }, breakpoints: { md: { gap: { $token: 'space.4' } } } })),
+    true,
+  );
+  assert.equal(validate('ui-json', styled({ className: 'p-4' })), false);
+  assert.equal(validate('ui-json', styled({ padding: '16px' })), false);
+  assert.equal(validate('ui-json', styled({ padding: { $literal: 4 } })), false);
+  assert.equal(validate('ui-json', styled({ states: { pressed: { opacity: 0.5 } } })), false);
+  assert.equal(validate('ui-json', styled({ breakpoints: { xxl: { gap: 4 } } })), false);
+  assert.equal(validate('ui-json', styled({})), false);
+  assert.equal(validate('ui-json', styled({ padding: { $token: 'not-a-token' } })), false);
+});
+
+test('logic schema: compact exports, op-keyed steps, Layer P constraints, forbidden constructs', () => {
+  assert.equal(validate('logic', { version: '1.0.0', computed: { x: { expr: '1' } } }), true);
+  assert.equal(
+    validate('logic', { version: '1.0.0', handlers: { run: { steps: [{ return: null }] } } }),
+    true,
+  );
+  assert.equal(validate('logic', { version: '1.0.0' }), false, 'computed or handlers required');
+  assert.equal(validate('logic', { computed: { x: { expr: '1' } } }), false, 'version required');
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      exports: { x: { kind: 'pure', params: [], body: [] } },
+    }),
+    false,
+    'legacy exports/kind/body rejected',
+  );
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      computed: { x: { params: ['a'], expr: 'args.a' } },
+      handlers: { run: { params: ['a', 'a'], steps: [{ return: null }] } },
+    }),
+    false,
+    'duplicate params rejected',
+  );
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      computed: { x: { params: ['value'], expr: 'args.value' } },
+    }),
+    false,
+    'reserved args names rejected',
+  );
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      handlers: {
+        run: {
+          steps: [
+            { callAction: { type: 'operation', name: 'a.b' }, result: 'result' },
+            { return: null },
+          ],
+        },
+      },
+    }),
+    false,
+    'callAction.result cannot use reserved name',
+  );
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      handlers: {
+        run: {
+          steps: [
+            {
+              callAction: {
+                type: 'command',
+                target: 'form',
+                command: 'submit',
+              },
+            },
+          ],
+        },
+      },
+    }),
+    false,
+    'command is not allowed in callAction',
+  );
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      handlers: {
+        run: {
+          steps: [
+            { callAction: { type: 'model', model: 'x', operation: 'create' } },
+          ],
+        },
+      },
+    }),
+    false,
+    'model is not allowed in callAction',
+  );
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      handlers: { run: { steps: [{ while: 'values.x', do: [] }] } },
+    }),
+    false,
+    'while is forbidden',
+  );
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      computed: { x: { expr: '1', steps: [{ return: null }] } },
+    }),
+    false,
+    'computed expr and steps are mutually exclusive',
+  );
+  assert.equal(
+    validate('logic', {
+      version: '1.0.0',
+      computed: { x: { steps: [] } },
+    }),
+    false,
+    'steps must be non-empty',
+  );
+});
+
+test('component manifest schema: composite and native tiers plus strict commands', () => {
+  const composite = {
+    type: 'acme/divider',
+    version: '1.0.0',
+    tier: 'composite',
+    source: 'divider.json',
+    profiles: ['web'],
+  };
+  const native = {
+    type: 'acme/chart',
+    version: '2.1.0',
+    tier: 'native',
+    profiles: ['web', 'flutter'],
+    props: { series: { type: 'array', required: true } },
+    implementation: { web: './chart.ts', flutter: './chart.dart' },
+  };
+  assert.equal(validate('component-manifest', composite), true, errors('component-manifest'));
+  assert.equal(validate('component-manifest', native), true, errors('component-manifest'));
+  assert.equal(
+    validate('component-manifest', {
+      ...composite,
+      events: { open: { payload: { id: 'string', meta: { count: 'number' } } } },
+      commands: {
+        focus: {
+          params: { selectAll: 'boolean' },
+          forward: { target: 'input', command: 'focus' },
+        },
+      },
+      dependencies: { 'ui/card': '^1.0.0' },
+    }),
+    true,
+    errors('component-manifest'),
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      events: { select: { payload: { point: 'object' } } },
+      commands: {
+        focusPoint: { params: { index: 'number' } },
+        scrollToPoint: { params: { index: 'number' }, result: 'null' },
+      },
+    }),
+    true,
+    errors('component-manifest'),
+  );
+  assert.equal(
+    validate('component-manifest', { ...composite, source: undefined }),
+    false,
+    'composite source required',
+  );
+  assert.equal(validate('component-manifest', { ...composite, a11y: { role: 'img' } }), false);
+  assert.equal(
+    validate('component-manifest', { ...native, requires: { capabilities: [] } }),
+    false,
+  );
+  assert.equal(
+    validate('component-manifest', { ...native, profiles: ['web', 'web'] }),
+    false,
+    'profiles must be unique',
+  );
+  assert.equal(validate('component-manifest', { ...native, profiles: ['email'] }), false);
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      profiles: ['web', 'flutter', 'react-native'],
+      implementation: {
+        web: './chart.ts',
+        flutter: './chart.dart',
+        'react-native': './chart.tsx',
+      },
+    }),
+    true,
+    errors('component-manifest'),
+  );
+  assert.equal(
+    validate('component-manifest', { ...native, implementation: { web: './chart.ts' } }),
+    false,
+    'every declared native profile requires an implementation adapter',
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      profiles: ['web'],
+      implementation: { web: './chart.ts', flutter: './chart.dart' },
+    }),
+    false,
+    'implementation keys must be declared in profiles',
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      profiles: ['web', 'web-ssr', 'flutter', 'react-native'],
+      implementation: {
+        web: './chart.ts',
+        'react-native': './chart.tsx',
+      },
+    }),
+    false,
+    'profiles and implementation keys must be the exact same set',
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      events: { select: { payload: { point: 'blob' } } },
+    }),
+    false,
+    'payload types are from the closed set',
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      commands: { focusPoint: { params: { index: 'blob' } } },
+    }),
+    false,
+    'command params use the closed type set',
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...composite,
+      commands: { focus: { forward: { target: 'input' } } },
+    }),
+    false,
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...composite,
+      commands: { focus: { forward: { target: 'input', command: 'focus' } } },
+      a11y: { role: 'img' },
+    }),
+    false,
+  );
+  assert.equal(validate('component-manifest', { ...native, methods: ['focus'] }), false);
+  assert.equal(validate('component-manifest', { ...native, props: {} }), false);
+  assert.equal(validate('component-manifest', { ...native, implementation: {} }), false);
+});
+
+test('router schema: routes, redirect objects and guard expression types', () => {
+  const router = (overrides = {}) => ({
+    name: 'erp-router',
+    routes: [
+      { path: '/', to: 'app/home', name: 'home', titleKey: 'nav.home' },
+    ],
+    ...overrides,
+  });
+  assert.equal(validate('router', router()), true, errors('router'));
+  assert.equal(
+    validate(
+      'router',
+      router({
+        routes: [
+          {
+            path: '/orders/:id',
+            to: 'sales/order-form',
+            name: 'orderEdit',
+            guard: 'permissions.canViewOrders',
+            redirect: { to: '/orders/new', params: { id: 1 }, query: { from: 'legacy' }, replace: true },
+            inputs: { orderId: { $expr: 'args.route.params.id' } },
+            layout: 'app/shell',
+          },
+          { path: '/admin/*', to: 'app/admin', redirect: '/' },
+        ],
+        notFound: 'app/not-found',
+        forbidden: 'app/forbidden',
+      }),
+    ),
+    true,
+    errors('router'),
+  );
+  assert.equal(validate('router', router({ name: 'Bad Name' })), false);
+  assert.equal(validate('router', router({ routes: [] })), false);
+  assert.equal(
+    validate('router', router({ routes: [{ path: '/x', to: 'app/x', guard: true }] })),
+    true,
+    'literal boolean guard is valid',
+  );
+  assert.equal(
+    validate('router', router({ routes: [{ path: '/x', to: 'app/x', guard: { $expr: 'true' } }] })),
+    false,
+    'guard is an expression-typed value, not a $expr value wrapper',
+  );
+  assert.equal(
+    validate('router', router({ routes: [{ path: 'relative', to: 'app/x' }] })),
+    false,
+    'route paths start with /',
+  );
+  assert.equal(
+    validate('router', router({ routes: [{ path: '/x/:id/:id', to: 'app/x' }] })),
+    true,
+    'duplicate param names are semantically ROUTER_DUPLICATE_ROUTE, not schema-enforced',
+  );
+  assert.equal(
+    validate('router', router({ routes: [{ path: '/x/:1bad', to: 'app/x' }] })),
+    false,
+    'param names must be identifiers per path pattern',
+  );
+  assert.equal(validate('router', router({ routes: [{ path: '/x' }] })), false);
+  assert.equal(
+    validate('router', router({ routes: [{ path: '/x', to: 'app/x', redirect: { query: {} } }] })),
+    false,
+    'redirect object requires to',
+  );
+  assert.equal(
+    validate('router', router({ routes: [{ path: '/x', to: 'app/x', kind: 'page' }] })),
+    false,
+  );
+  assert.equal(validate('router', router({ notFound: 'app/not-found', extra: true })), false);
+});
+
+test('profile schema enforces per-profile capability invariants', () => {
   const manifest = (profile, overrides = {}) => ({
     profile,
-    capabilities: { blocks: ['ui.text'], rawHtml: false, layerH: true, actions: [], ...overrides },
+    capabilities: { rawHtml: false, layerH: true, actions: [], ...overrides },
   });
   assert.equal(validate('profile', manifest('web', { rawHtml: true })), true);
   assert.equal(validate('profile', manifest('web-ssr', { layerH: false })), true);
@@ -136,128 +739,317 @@ test('profile conditionals enforce rawHtml and Layer H caps', () => {
   assert.equal(validate('profile', manifest('web-ssr', { layerH: false, rawHtml: true })), false);
   assert.equal(validate('profile', manifest('flutter', { rawHtml: false })), true);
   assert.equal(validate('profile', manifest('flutter', { rawHtml: true })), false);
+  assert.equal(validate('profile', manifest('react-native', { rawHtml: true })), false);
+  assert.equal(validate('profile', manifest('web-ssr', { layerH: false, actions: ['handler'] })), false);
+  assert.equal(validate('profile', manifest('web-ssr', { layerH: false, actions: ['ref'] })), false);
+  assert.equal(
+    validate('profile', manifest('web-ssr', { layerH: false, actions: ['operation', 'local', 'command'] })),
+    true,
+  );
   assert.equal(validate('profile', manifest('email')), false);
+  assert.equal(validate('profile', manifest('web:react')), false);
+  assert.equal(validate('profile', manifest('web', { actions: ['command', 'command'] })), false);
+  assert.equal(validate('profile', manifest('web', { actions: ['invoke'] })), false);
+  assert.equal(
+    validate('profile', manifest('web', { effects: ['toast', 'closeOverlay'] })),
+    false,
+  );
+  assert.equal(
+    validate(
+      'profile',
+      manifest('web', {
+        styles: { reactive: true, states: ['hover'], breakpoints: ['sm', 'md', 'lg', 'xl'] },
+      }),
+    ),
+    true,
+  );
+  assert.equal(validate('profile', manifest('web', { styles: { states: ['pressed'] } })), false);
+  assert.equal(
+    validate('profile', manifest('web', { components: ['not-namespaced'] })),
+    false,
+  );
+  assert.equal(validate('profile', { profile: 'web' }), false);
 });
 
-test('render-plan accepts the positive plan and rejects unknown plan kinds', () => {
+test('render-plan schema: node kinds, props/bindings, flags, repeat/slot/error plans', () => {
   const plan = readJson(path.join(root, 'examples', 'positive', 'render-plan', 'page-plan.json'));
-  assert.equal(validate('render-plan', plan), true);
+  assert.equal(validate('render-plan', plan), true, errors('render-plan'));
   assert.equal(
     validate('render-plan', { profile: 'web', root: { kind: 'mystery', key: 'k' } }),
     false,
   );
-  assert.equal(validate('render-plan', { profile: 'email', root: { kind: 'hidden', key: 'k', reason: 'literal' } }), false);
-});
-
-test('conformance wrapper rejects malformed expectations', () => {
-  const fixture = readJson(path.join(root, 'examples', 'positive', 'conformance', 'sample-fixture.json'));
-  assert.equal(validate('conformance', fixture), true);
   assert.equal(
-    validate('conformance', {
-      name: 'bad',
-      cases: [{ id: 'bad-01', expr: { kind: 'literal', value: 1 }, scope: {}, expect: { kind: 'error' } }],
-    }),
+    validate('render-plan', { profile: 'email', root: { kind: 'repeat', key: 'k', items: [] } }),
     false,
-  );
-  assert.equal(validate('conformance', { name: 'bad', cases: [] }), false);
-  assert.equal(validate('conformance', { name: 'bad', cases: [{ id: 'x', expr: { kind: 'literal', value: 1 }, scope: {}, expect: { kind: 'value' } }] }), false);
-});
-
-test('render-plan elementPlan keeps props and inputs separate and requires exactly one variant (B3, m1)', () => {
-  const baseNode = {
-    kind: 'element',
-    key: 'ui.text:0',
-    blockId: 'ui.text',
-    props: { value: 'static', labelKey: 'ui.label' },
-    inputs: { value: 'evaluated' },
-  };
-  assert.equal(
-    validate('render-plan', { profile: 'web', root: baseNode }),
-    true,
-    ajv.errorsText(validators['render-plan'].errors),
   );
   assert.equal(
     validate('render-plan', {
       profile: 'web',
-      root: { kind: 'element', key: 'k', blockId: 'ui.text', componentRef: 'components@field/text' },
+      root: { kind: 'hidden', key: 'k', reason: 'literal' },
     }),
     false,
+    'hidden kind is removed',
+  );
+  const element = (overrides = {}) => ({
+    kind: 'element',
+    key: 'ui/text:0',
+    type: 'ui/text',
+    props: { textKey: 'ui.x' },
+    flags: { disabled: false, readOnly: false, required: false },
+    ...overrides,
+  });
+  assert.equal(validate('render-plan', { profile: 'web', root: element() }), true, errors('render-plan'));
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: element({ inputs: { value: 1 } }) }),
+    false,
+    'old inputs field is removed',
+  );
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: element({ blockId: 'ui.text' }) }),
+    false,
+  );
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: element({ componentRef: 'components@field/text' }) }),
+    false,
+  );
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: element({ flags: { disabled: false, readOnly: false } }),
+    }),
+    false,
+    'flags requires disabled/readOnly/required',
+  );
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: element({ bindings: { value: { path: 'values.x', kind: 'bind', owner: 'root' } } }),
+    }),
+    true,
+    errors('render-plan'),
+  );
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: element({ bindings: { value: { path: 'values.x', kind: 'link', owner: 'root' } } }),
+    }),
+    false,
+  );
+  const repeat = (key, itemOverrides = {}) => ({
+    profile: 'web',
+    root: {
+      kind: 'repeat',
+      key: 'repeat:0',
+      items: [{ key, index: 0, node: element(), ...itemOverrides }],
+    },
+  });
+  assert.equal(validate('render-plan', repeat('row-1')), true, errors('render-plan'));
+  assert.equal(validate('render-plan', repeat('0')), true);
+  assert.equal(validate('render-plan', repeat(1)), false);
+  assert.equal(validate('render-plan', repeat('')), false);
+  assert.equal(validate('render-plan', repeat('row-1', { index: -1 })), false);
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: { kind: 'slot', key: 'slot:header', name: 'header', children: [] },
+    }),
+    true,
+  );
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: { kind: 'slot', key: 'slot:header' } }),
+    false,
+  );
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: { kind: 'fragment', key: 'fragment:0', children: [] },
+    }),
+    false,
+    'fragment requires at least one child',
+  );
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: { kind: 'error', key: 'ui/text:0', diagnostics: [] },
+    }),
+    false,
+    'error plan requires at least one diagnostic',
   );
   assert.equal(
     validate('render-plan', { profile: 'web', root: { kind: 'element', key: 'k' } }),
     false,
-    'neither blockId nor componentRef is rejected',
+    'element requires type',
   );
   assert.equal(
-    validate('render-plan', { profile: 'web', root: { ...baseNode, inputs: [] } }),
+    validate('render-plan', { profile: 'web', root: element({ style: { base: { padding: '16px' } } }) }),
     false,
-    'inputs must be an object',
+    'raw CSS strings are rejected in plan style',
   );
 });
 
-test('render-plan repeatItem.key is a non-empty string (M4)', () => {
-  const planWithKey = (key) => ({
-    profile: 'web',
-    root: {
-      kind: 'repeat',
-      key: 'r:0',
-      items: [{ key, index: 0, node: { kind: 'hidden', key: 'r:0.0', reason: 'literal' } }],
-    },
+test('conformance schema: suites, fixtures, case shapes and strict expect kinds', () => {
+  const fixture = (cases, overrides = {}) => ({ name: 'probe', cases, ...overrides });
+  const exprCase = (overrides = {}) => ({
+    id: 'p1',
+    expr: { kind: 'literal', value: 1 },
+    scope: {},
+    expect: { kind: 'value', value: 1 },
+    ...overrides,
   });
-  assert.equal(validate('render-plan', planWithKey('row-1')), true);
-  assert.equal(validate('render-plan', planWithKey('0')), true);
-  assert.equal(validate('render-plan', planWithKey(1)), false);
-  assert.equal(validate('render-plan', planWithKey('')), false);
-});
-
-test('value-or-expression rejects malformed expression-like objects while literal positions stay literal (M5, O1)', () => {
-  const doc = (node, extra = {}) => ({ name: 'vexpr-probe', blocks: [{ blockId: 'ui.text', ...node }], ...extra });
-  assert.equal(validate('ui-json', doc({ inputs: { value: { kind: 'path' } } })), false);
-  assert.equal(validate('ui-json', doc({ inputs: { value: { kind: 'op', op: 'add' } } })), false);
-  assert.equal(validate('ui-json', doc({ inputs: { value: { kind: 'path', path: 'values.x' } } })), true);
-  assert.equal(validate('ui-json', doc({ props: { value: { kind: 'path' } } })), true);
+  assert.equal(validate('conformance', fixture([exprCase()])), true, errors('conformance'));
   assert.equal(
-    validate('ui-json', doc({ bindings: { values: { a: { kind: 'path' } }, data: { b: { kind: 'op', op: 'add' } } } })),
-    true,
-  );
-  assert.equal(
-    validate('ui-json', {
-      name: 'vexpr-probe',
-      inputs: { value: { type: 'string', default: { kind: 'path' } } },
-      blocks: [{ blockId: 'ui.text' }],
-    }),
-    true,
-  );
-  assert.equal(
-    validate('ui-json', doc({ visible: { kind: 'path' } })),
+    validate('conformance', fixture([exprCase()], { specVersion: 'v1' })),
     false,
-    'visible is an expression position, not literal JSON',
+    'specVersion requires suite',
   );
   assert.equal(
-    validate('ui-json', doc({ visible: { kind: 'op', op: 'xor', args: [] } })),
+    validate('conformance', fixture([exprCase()], { specVersion: 'v1', suite: 'expressions' })),
     true,
-    'operator membership is semantic, not schema-enumerated (O1)',
   );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture(
+        [
+          {
+            id: 'd1',
+            document: miniDoc(),
+            manifest: { profile: 'web', capabilities: { rawHtml: true, layerH: true, actions: [] } },
+            expect: { kind: 'valid' },
+          },
+        ],
+        { specVersion: 'v1', suite: 'document' },
+      ),
+    ),
+    true,
+    errors('conformance'),
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture(
+        [
+          {
+            id: 'r1',
+            document: miniDoc(),
+            profile: 'web',
+            scope: {},
+            expect: {
+              kind: 'plan',
+              plan: {
+                profile: 'web',
+                root: {
+                  kind: 'element',
+                  key: 'ui/text:0',
+                  type: 'ui/text',
+                  flags: { disabled: false, readOnly: false, required: false },
+                },
+              },
+            },
+          },
+        ],
+        { specVersion: 'v1', suite: 'render-plan' },
+      ),
+    ),
+    true,
+    errors('conformance'),
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture(
+        [
+          {
+            id: 's1',
+            document: miniDoc(),
+            manifest: { profile: 'web-ssr', capabilities: { rawHtml: false, layerH: false, actions: [] } },
+            scope: {},
+            expect: { kind: 'ssr', html: '<div>x</div>' },
+          },
+        ],
+        { specVersion: 'v1', suite: 'ssr' },
+      ),
+    ),
+    true,
+    errors('conformance'),
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture(
+        [
+          {
+            id: 't1',
+            text: 'values.a + 1',
+            expect: { kind: 'canonical', ast: { kind: 'op', op: 'add', args: [] } },
+          },
+        ],
+        { specVersion: 'v1', suite: 'text-expressions' },
+      ),
+    ),
+    true,
+    errors('conformance'),
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture(
+        [
+          {
+            id: 't2',
+            text: '',
+            expect: { kind: 'error', code: 'EXPR_TEXT_SYNTAX' },
+          },
+        ],
+        { specVersion: 'v1', suite: 'text-expressions' },
+      ),
+    ),
+    false,
+  );
+  assert.equal(
+    validate('conformance', fixture([exprCase({ expect: { kind: 'value' } })])),
+    false,
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture([exprCase({ expect: { kind: 'value', value: 1, code: 'X' } })]),
+    ),
+    false,
+  );
+  assert.equal(
+    validate('conformance', fixture([exprCase({ expect: { kind: 'bogus' } })])),
+    false,
+  );
+  assert.equal(
+    validate('conformance', fixture([exprCase({ expect: { kind: 'plan' } })])),
+    false,
+    'plan expectation requires plan',
+  );
+  const manifest = {
+    specVersion: 'v1',
+    name: 'suiteManifest',
+    suites: [{ suite: 'expressions', fixtures: ['expressions/probe.json'] }],
+  };
+  assert.equal(validate('conformance', manifest), true, errors('conformance'));
+  assert.equal(validate('conformance', { ...manifest, suites: [] }), false);
+  assert.equal(
+    validate('conformance', { ...manifest, suites: [{ suite: 'bogus', fixtures: ['x/y.json'] }] }),
+    false,
+  );
+  assert.equal(
+    validate('conformance', { ...manifest, suites: [{ suite: 'expressions', fixtures: [] }] }),
+    false,
+  );
+  assert.equal(validate('conformance', { ...manifest, specVersion: 'v2' }), false);
+  assert.equal(validate('conformance', { ...manifest, extra: true }), false);
 });
 
-test('profile schema rejects rawHtml in blocks and handler/ref actions when layerH is false (m2)', () => {
-  const manifest = (overrides = {}) => ({
-    profile: 'web',
-    capabilities: { blocks: ['ui.text'], rawHtml: false, layerH: true, actions: [], ...overrides },
-  });
-  assert.equal(validate('profile', manifest({ rawHtml: true })), true);
-  assert.equal(validate('profile', manifest({ blocks: ['ui.text', 'rawHtml'], rawHtml: true })), false);
-  assert.equal(validate('profile', manifest({ layerH: false, actions: ['local', 'url', 'model', 'operation'] })), true);
-  assert.equal(validate('profile', manifest({ layerH: false, actions: ['handler'] })), false);
-  assert.equal(validate('profile', manifest({ layerH: false, actions: ['ref'] })), false);
-  assert.equal(validate('profile', manifest({ layerH: true, actions: ['handler', 'ref'] })), true);
-});
-
-test('path grammar schema probes match the evaluator roots/indices/forbidden segments (O4)', () => {
-  const docWithPath = (pathValue) => ({
-    name: 'path-probe',
-    blocks: [{ blockId: 'ui.text', visible: { kind: 'path', path: pathValue } }],
-  });
+test('path grammar schema probes match the evaluator roots/indices/forbidden segments', () => {
+  const docWithPath = (pathValue) =>
+    miniDoc({
+      root: { type: 'ui/text', props: { text: { $expr: { kind: 'path', path: pathValue } } } },
+    });
   for (const okPath of [
     'values.x',
     'data.items[0].name',
@@ -287,36 +1079,22 @@ test('path grammar schema probes match the evaluator roots/indices/forbidden seg
   }
 });
 
-test('legacy PortableExpressionEnvelope is not a v1 expression (m6) and logic modules reject id (O2)', () => {
-  const envelopeDoc = {
-    name: 'envelope-probe',
-    blocks: [{ blockId: 'ui.text', visible: { schemaVersion: 1, expr: { kind: 'literal', value: 1 } } }],
-  };
-  assert.equal(validate('ui-json', envelopeDoc), false);
-
-  const logicMod = readJson(path.join(root, 'examples', 'positive', 'logic', 'order-rules.json'));
-  assert.equal(validate('logic', logicMod), true);
-  assert.equal(validate('logic', { ...logicMod, id: 'order-rules' }), false);
-
-  const moduleWith = (kind, body) => ({ version: '1.0.0', exports: { x: { kind, params: [], body } } });
-  assert.equal(validate('logic', moduleWith('handler', [{ kind: 'for', body: [] }])), false);
-});
-
-test('slot outlets allow visible but forbid repeat (N3)', () => {
-  const slotDoc = (node) => ({ name: 'slot-probe', blocks: [{ slot: 'main', ...node }] });
-  const repeat = { items: { kind: 'path', path: 'values.items' } };
-  assert.equal(validate('ui-json', slotDoc({})), true);
-  assert.equal(validate('ui-json', slotDoc({ visible: true })), true);
-  assert.equal(validate('ui-json', slotDoc({ visible: false })), true);
+test('a $for name colliding with a reserved arg is schema-rejected; other shadowing is semantic', () => {
+  const forDoc = (spec) =>
+    miniDoc({
+      state: { rows: [] },
+      root: { $for: spec, children: baseTextNode() },
+    });
+  assert.equal(validate('ui-json', forDoc('values.rows')), true, errors('ui-json'));
+  assert.equal(validate('ui-json', forDoc({ items: 'values.rows', as: 'row', index: 'i', key: '$index' })), true);
   assert.equal(
-    validate('ui-json', slotDoc({ visible: { kind: 'literal', value: true } })),
-    true,
-    'visible expression on a slot outlet remains allowed',
+    validate('ui-json', forDoc({ items: 'values.rows', as: 'value' })),
+    false,
+    'reserved args name is schema-rejected',
   );
-  assert.equal(validate('ui-json', slotDoc({ repeat })), false);
   assert.equal(
-    validate('ui-json', { name: 'block-repeat-probe', blocks: [{ blockId: 'ui.text', repeat }] }),
-    true,
-    'repeat on blockId/componentRef stays valid',
+    validate('ui-json', forDoc({ items: 'values.rows', index: 'route' })),
+    false,
+    'reserved args index name is schema-rejected',
   );
 });

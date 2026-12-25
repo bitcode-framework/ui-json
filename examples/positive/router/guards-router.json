@@ -1,0 +1,33 @@
+{
+  "name": "guards-router",
+  "routes": [
+    {
+      "path": "/public",
+      "to": "app/public",
+      "name": "publicPage",
+      "guard": true
+    },
+    {
+      "path": "/blocked",
+      "to": "app/blocked",
+      "name": "blockedPage",
+      "guard": false
+    },
+    {
+      "path": "/reports/:reportId",
+      "to": "app/report",
+      "name": "report",
+      "guard": "permissions.facts.canViewReports",
+      "inputs": {
+        "reportId": {
+          "$expr": "args.route.params.reportId"
+        },
+        "tab": {
+          "$expr": "args.route.query.tab"
+        }
+      }
+    }
+  ],
+  "forbidden": "app/forbidden",
+  "notFound": "app/not-found"
+}

@@ -12,6 +12,7 @@ on:
       - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'tsconfig.json'
       - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -24,6 +25,7 @@ on:
       - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
+      - 'tsconfig.json'
       - '.github/workflows/ci.yml'
 
 jobs:
@@ -40,5 +42,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run validate:schema
+      - run: npm run typecheck
       - run: npm test
       - run: npm run conformance

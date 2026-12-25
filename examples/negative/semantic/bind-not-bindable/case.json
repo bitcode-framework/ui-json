@@ -1,0 +1,9 @@
+{
+  "name": "bind-not-bindable",
+  "description": "Semantic: $bind on a prop not declared bindable.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_BIND_NOT_BINDABLE"
+  ]
+}

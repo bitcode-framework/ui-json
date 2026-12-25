@@ -1,26 +1,63 @@
 {
   "profile": "flutter",
-  "description": "Flutter interactive profile: Layer H allowed, rawHtml never supported.",
+  "description": "Flutter widget host (including Flutter Web); rawHtml disabled.",
   "capabilities": {
-    "blocks": [
-      "page.form",
-      "field.currency",
-      "order.lines",
-      "ui.heading",
-      "ui.text",
-      "ui.emptyState"
-    ],
-    "components": [
-      "components@field/text",
-      "components@field/number",
-      "components@field/currency",
-      "components@button/submit",
-      "components@button/quote",
-      "components@button/save",
-      "components@button/print"
-    ],
     "rawHtml": false,
     "layerH": true,
-    "actions": ["local", "handler", "url", "model", "operation", "ref"]
+    "actions": [
+      "operation",
+      "model",
+      "url",
+      "local",
+      "handler",
+      "ref",
+      "command"
+    ],
+    "effects": [
+      "setValue",
+      "setMeta",
+      "setError",
+      "resetForm",
+      "refreshDataSource",
+      "invalidateKey",
+      "toast",
+      "navigate",
+      "emit"
+    ],
+    "components": [
+      "ui/text",
+      "ui/heading",
+      "ui/button",
+      "ui/form",
+      "ui/input-text",
+      "ui/input-number",
+      "ui/input-boolean",
+      "ui/textarea",
+      "ui/select",
+      "ui/alert",
+      "ui/badge",
+      "ui/card",
+      "ui/spinner",
+      "ui/dialog",
+      "sales/order-card"
+    ],
+    "styles": {
+      "reactive": true,
+      "states": [
+        "hover",
+        "focus",
+        "focusVisible",
+        "active",
+        "disabled",
+        "selected",
+        "invalid"
+      ],
+      "breakpoints": [
+        "sm",
+        "md",
+        "lg",
+        "xl"
+      ]
+    }
   }
 }

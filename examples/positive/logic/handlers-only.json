@@ -1,0 +1,49 @@
+{
+  "version": "2.0.0",
+  "label": "Handlers only",
+  "deprecated": false,
+  "handlers": {
+    "run": {
+      "params": [
+        "id"
+      ],
+      "steps": [
+        {
+          "callAction": {
+            "type": "operation",
+            "name": "sales.process",
+            "input": {
+              "id": {
+                "$expr": "args.id"
+              }
+            }
+          },
+          "result": "processed"
+        },
+        {
+          "if": "args.processed.ok",
+          "then": {
+            "return": {
+              "$expr": "args.processed.data"
+            }
+          },
+          "else": {
+            "return": {
+              "failed": true,
+              "id": {
+                "$expr": "args.id"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ping": {
+      "steps": [
+        {
+          "return": "pong"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,795 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/component-manifest.schema.json",
+  "title": "ui-json Component Manifest v1",
+  "description": "Component manifest for a composite (document + manifest) or native component. Composite manifests carry packaging metadata + events payloads + typed commands with forward (no a11y, no requires.capabilities; props/slots are the document contract). Native manifests carry props schema + implementation + typed commands.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/compositeManifest"
+    },
+    {
+      "$ref": "#/$defs/nativeManifest"
+    }
+  ],
+  "$defs": {
+    "payloadType": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/typeName"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/payloadType"
+          }
+        }
+      ]
+    },
+    "commandParams": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/propName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/payloadType"
+      }
+    },
+    "nativeCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/commandParams"
+        },
+        "result": {
+          "$ref": "#/$defs/payloadType"
+        }
+      }
+    },
+    "compositeForward": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "command"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/nodeId"
+        },
+        "command": {
+          "$ref": "#/$defs/commandName"
+        }
+      }
+    },
+    "compositeCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "forward"
+      ],
+      "minProperties": 1,
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/commandParams"
+        },
+        "result": {
+          "$ref": "#/$defs/payloadType"
+        },
+        "forward": {
+          "$ref": "#/$defs/compositeForward"
+        }
+      }
+    },
+    "commandMap": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/commandName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/nativeCommand"
+      }
+    },
+    "compositeCommandMap": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/commandName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/compositeCommand"
+      }
+    },
+    "manifestEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/payloadType"
+          }
+        }
+      }
+    },
+    "manifestEvents": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/triggerName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/manifestEvent"
+      }
+    },
+    "dependenciesMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "profilesList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/profileId"
+      }
+    },
+    "compositeManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "tier",
+        "source",
+        "profiles"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/componentType"
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "tier": {
+          "const": "composite"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profiles": {
+          "$ref": "#/$defs/profilesList"
+        },
+        "events": {
+          "$ref": "#/$defs/manifestEvents"
+        },
+        "commands": {
+          "$ref": "#/$defs/compositeCommandMap"
+        },
+        "dependencies": {
+          "$ref": "#/$defs/dependenciesMap"
+        }
+      }
+    },
+    "nativePropDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/typeName"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "bindable": {
+          "type": "boolean"
+        },
+        "default": {
+          "$ref": "#/$defs/jsonValue"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "nativeSlotDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "nativeManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "tier",
+        "profiles",
+        "props",
+        "implementation"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/componentType"
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        },
+        "tier": {
+          "const": "native"
+        },
+        "profiles": {
+          "$ref": "#/$defs/profilesList"
+        },
+        "props": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/propName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/nativePropDeclaration"
+          }
+        },
+        "events": {
+          "$ref": "#/$defs/manifestEvents"
+        },
+        "commands": {
+          "$ref": "#/$defs/commandMap"
+        },
+        "slots": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/slotName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/nativeSlotDeclaration"
+          }
+        },
+        "a11y": {
+          "$ref": "#/$defs/a11y"
+        },
+        "implementation": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/profileId"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "dependencies": {
+          "$ref": "#/$defs/dependenciesMap"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "web"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "web"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "web"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "web"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "web-ssr"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "web-ssr"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "web-ssr"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "web-ssr"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "flutter"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "flutter"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "flutter"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "flutter"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "react-native"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "react-native"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "react-native"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "react-native"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "a11y": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labelKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "descriptionKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "labelParams": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "descriptionParams": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "headingLevel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        }
+      }
+    },
+    "valueOrExpr": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$expr"
+          ],
+          "properties": {
+            "$expr": {
+              "$ref": "#/$defs/expressionTyped"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$bind"
+          ],
+          "properties": {
+            "$bind": {
+              "$ref": "#/$defs/pathString"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$literal"
+          ],
+          "properties": {
+            "$literal": {
+              "$ref": "#/$defs/jsonValue"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/literalValue"
+        }
+      ]
+    },
+    "literalValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "anyOf": [
+                {
+                  "pattern": "^\\$"
+                },
+                {
+                  "const": "kind"
+                }
+              ]
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        }
+      ]
+    },
+    "jsonValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        }
+      ]
+    },
+    "pathString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!(?:__proto__|constructor|prototype)(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[[^\\[\\]]+\\])*$"
+    },
+    "expressionTyped": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Expression text (canonicalized by the compiler; parser shipped in WP-UJ-02c)."
+        },
+        {
+          "$ref": "#/$defs/expression"
+        }
+      ]
+    },
+    "expression": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "literal"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "const": "path"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!__proto__(?:[.\\[]|$)|constructor(?:[.\\[]|$)|prototype(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[(?:[0-9]+|\\$index|\\$self|\\$parent|\\$root)\\])*$"
+            },
+            "optional": {
+              "type": "boolean",
+              "description": "Additive A5 field for optional access (a?.b). Authorization still runs first."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "op",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "op"
+            },
+            "op": {
+              "type": "string",
+              "minLength": 1
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fn",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "call"
+            },
+            "fn": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*(?:\\.[A-Za-z][A-Za-z0-9]*)*$"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "test",
+            "then",
+            "else"
+          ],
+          "properties": {
+            "kind": {
+              "const": "if"
+            },
+            "test": {
+              "$ref": "#/$defs/expression"
+            },
+            "then": {
+              "$ref": "#/$defs/expression"
+            },
+            "else": {
+              "$ref": "#/$defs/expression"
+            }
+          }
+        }
+      ]
+    },
+    "slotName": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+    },
+    "typeName": {
+      "enum": [
+        "any",
+        "string",
+        "number",
+        "boolean",
+        "null",
+        "object",
+        "array"
+      ]
+    },
+    "propName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    },
+    "commandName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    },
+    "nodeId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$"
+    },
+    "triggerName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$"
+    },
+    "profileId": {
+      "enum": [
+        "web",
+        "web-ssr",
+        "flutter",
+        "react-native"
+      ]
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "componentType": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(?:/[a-z][a-z0-9-]*)+$"
+    }
+  }
+}

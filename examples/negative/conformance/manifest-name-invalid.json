@@ -1,0 +1,12 @@
+{
+  "specVersion": "v1",
+  "name": "bad-name",
+  "suites": [
+    {
+      "suite": "expressions",
+      "fixtures": [
+        "expressions/sample.json"
+      ]
+    }
+  ]
+}

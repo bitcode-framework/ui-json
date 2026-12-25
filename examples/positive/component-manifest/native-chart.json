@@ -1,0 +1,58 @@
+{
+  "type": "acme/chart",
+  "version": "2.1.0",
+  "tier": "native",
+  "profiles": [
+    "web",
+    "flutter"
+  ],
+  "props": {
+    "series": {
+      "type": "array",
+      "required": true
+    },
+    "height": {
+      "type": "number",
+      "default": 240
+    },
+    "value": {
+      "type": "string",
+      "bindable": true
+    }
+  },
+  "events": {
+    "select": {
+      "payload": {
+        "point": "object",
+        "value": "number"
+      }
+    }
+  },
+  "commands": {
+    "focusPoint": {
+      "params": {
+        "index": "number"
+      }
+    },
+    "scrollToPoint": {
+      "params": {
+        "index": "number"
+      },
+      "result": "null"
+    },
+    "clear": {}
+  },
+  "slots": {
+    "header": {
+      "required": false,
+      "description": "Optional chart header"
+    }
+  },
+  "a11y": {
+    "role": "img"
+  },
+  "implementation": {
+    "web": "./adapters/chart-web.ts",
+    "flutter": "./adapters/chart_flutter.dart"
+  }
+}

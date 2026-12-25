@@ -1,8 +1,9 @@
 {
   "name": "logic-name-shadowed",
-  "description": "Semantic: inline logic export names must not shadow a uses alias.",
+  "description": "Semantic: inline computed export shadows a builtin namespace.",
   "document": "document.json",
   "profile": "web",
-  "modules": { "logic/order-rules": "order-rules.json" },
-  "expect": ["LOGIC_NAME_SHADOWED"]
+  "expect": [
+    "LOGIC_NAME_SHADOWED"
+  ]
 }

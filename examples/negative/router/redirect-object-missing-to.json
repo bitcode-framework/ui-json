@@ -1,0 +1,12 @@
+{
+  "name": "probe",
+  "routes": [
+    {
+      "path": "/",
+      "to": "app/home",
+      "redirect": {
+        "replace": true
+      }
+    }
+  ]
+}

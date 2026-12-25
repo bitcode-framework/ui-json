@@ -1,0 +1,26 @@
+{
+  "name": "raw-html-web",
+  "description": "ui/raw-html with inline sanitized HTML and a reactive html prop (web-only capability).",
+  "state": {
+    "bodyHtml": "<p>Body</p>"
+  },
+  "root": {
+    "type": "ui/card",
+    "children": [
+      {
+        "type": "ui/raw-html",
+        "props": {
+          "html": "<p><strong>Trusted</strong> <a href=\"https://example.test\" rel=\"noopener noreferrer\">link</a></p>"
+        }
+      },
+      {
+        "type": "ui/raw-html",
+        "props": {
+          "html": {
+            "$expr": "values.bodyHtml"
+          }
+        }
+      }
+    ]
+  }
+}

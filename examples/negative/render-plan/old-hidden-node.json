@@ -1,0 +1,8 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "hidden",
+    "key": "h:0",
+    "reason": "literal"
+  }
+}

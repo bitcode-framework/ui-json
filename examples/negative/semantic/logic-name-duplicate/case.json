@@ -1,7 +1,9 @@
 {
   "name": "logic-name-duplicate",
-  "description": "Semantic: inline computed and handler export names share one namespace.",
+  "description": "Semantic: inline computed and handler export share a name.",
   "document": "document.json",
   "profile": "web",
-  "expect": ["LOGIC_NAME_DUPLICATE"]
+  "expect": [
+    "LOGIC_NAME_DUPLICATE"
+  ]
 }

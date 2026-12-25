@@ -1,0 +1,14 @@
+{
+  "name": "style-token-namespace-mismatch",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    },
+    "style": {
+      "padding": {
+        "$token": "color.primary"
+      }
+    }
+  }
+}

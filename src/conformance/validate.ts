@@ -5,6 +5,8 @@ export const SUITE_NAMES = [
   'render-plan',
   'profiles',
   'actions',
+  'ssr',
+  'text-expressions',
 ] as const;
 
 export type ConformanceSuiteName = (typeof SUITE_NAMES)[number];
@@ -23,7 +25,7 @@ const CATEGORIES: ReadonlySet<string> = new Set([
   'permission',
 ]);
 
-const PROFILE_IDS: ReadonlySet<string> = new Set(['web', 'web-ssr', 'flutter']);
+const PROFILE_IDS: ReadonlySet<string> = new Set(['web', 'web-ssr', 'flutter', 'react-native']);
 
 const FIXTURE_PATH_RE = /^[a-z0-9][a-z0-9/_.-]*\.json$/;
 const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -56,6 +58,8 @@ const EXPECT_KINDS: ReadonlySet<string> = new Set([
   'valid',
   'diagnostic',
   'plan',
+  'canonical',
+  'ssr',
 ]);
 
 const SUITE_EXPECT_KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -64,6 +68,8 @@ const SUITE_EXPECT_KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
   document: new Set(['valid', 'diagnostic']),
   'render-plan': new Set(['plan', 'diagnostic']),
   profiles: new Set(['valid', 'diagnostic']),
+  ssr: new Set(['ssr', 'diagnostic']),
+  'text-expressions': new Set(['canonical', 'error']),
 };
 
 const DENIED_REASONS: ReadonlySet<string> = new Set([
@@ -344,6 +350,12 @@ function validateCaseForSuite(
     case 'profiles':
       validateProfileCase(caseValue, label, errors);
       break;
+    case 'ssr':
+      validateSsrCase(caseValue, label, errors);
+      break;
+    case 'text-expressions':
+      validateTextExpressionCase(caseValue, label, errors);
+      break;
     default:
       validateReservedSuiteCase(caseValue, label, errors);
       break;
@@ -449,9 +461,12 @@ function validateDocumentCase(
   label: string,
   errors: string[],
 ): void {
-  checkClosed(caseValue, ['id', 'description', 'notes', 'document', 'expect'], label, errors);
+  checkClosed(caseValue, ['id', 'description', 'notes', 'document', 'manifest', 'expect'], label, errors);
   if (!isPlainRecord(caseValue.document) || Object.keys(caseValue.document).length === 0) {
     errors.push(`${label}: document must be a non-empty object`);
+  }
+  if (hasOwn(caseValue, 'manifest') && (!isPlainRecord(caseValue.manifest) || Object.keys(caseValue.manifest).length === 0)) {
+    errors.push(`${label}: manifest must be a non-empty object`);
   }
   validateCommonCaseFields(caseValue, label, errors);
 }
@@ -471,7 +486,7 @@ function validateRenderPlanCase(
     errors.push(`${label}: document must be a non-empty object`);
   }
   if (typeof caseValue.profile !== 'string' || !PROFILE_IDS.has(caseValue.profile)) {
-    errors.push(`${label}: profile must be one of web, web-ssr, flutter`);
+    errors.push(`${label}: profile must be one of web, web-ssr, flutter, react-native`);
   }
   if (hasOwn(caseValue, 'scope')) validateScope(caseValue.scope, `${label}.scope`, errors);
   validateCommonCaseFields(caseValue, label, errors);
@@ -497,6 +512,45 @@ function validateProfileCase(
   validateCommonCaseFields(caseValue, label, errors);
 }
 
+function validateSsrCase(
+  caseValue: Record<string, unknown>,
+  label: string,
+  errors: string[],
+): void {
+  checkClosed(
+    caseValue,
+    ['id', 'description', 'notes', 'document', 'manifest', 'scope', 'expect'],
+    label,
+    errors,
+  );
+  if (!isPlainRecord(caseValue.document) || Object.keys(caseValue.document).length === 0) {
+    errors.push(`${label}: document must be a non-empty object`);
+  }
+  if (!isPlainRecord(caseValue.manifest) || Object.keys(caseValue.manifest).length === 0) {
+    errors.push(`${label}: manifest must be a non-empty object`);
+  }
+  if (!hasOwn(caseValue, 'scope')) {
+    errors.push(`${label}: missing scope`);
+  } else {
+    validateScope(caseValue.scope, `${label}.scope`, errors);
+  }
+  validateCommonCaseFields(caseValue, label, errors);
+}
+
+function validateTextExpressionCase(
+  caseValue: Record<string, unknown>,
+  label: string,
+  errors: string[],
+): void {
+  checkClosed(caseValue, ['id', 'description', 'notes', 'text', 'expect'], label, errors);
+  if (typeof caseValue.text !== 'string' || caseValue.text.length === 0) {
+    errors.push(`${label}: text must be a non-empty string`);
+  } else if (caseValue.text.length > 4096) {
+    errors.push(`${label}: text must be at most 4096 characters`);
+  }
+  validateCommonCaseFields(caseValue, label, errors);
+}
+
 function validateReservedSuiteCase(
   caseValue: Record<string, unknown>,
   label: string,
@@ -508,6 +562,8 @@ function validateReservedSuiteCase(
     validateDocumentCase,
     validateRenderPlanCase,
     validateProfileCase,
+    validateSsrCase,
+    validateTextExpressionCase,
   ];
   for (const form of forms) {
     const probe: string[] = [];
@@ -613,6 +669,22 @@ function validateExpect(expect: unknown, label: string, errors: string[]): void 
       checkClosed(expect, ['kind', 'plan'], label, errors);
       if (!hasOwn(expect, 'plan')) errors.push(`${label}: missing plan`);
       else if (!isJsonValue(expect.plan)) errors.push(`${label}: plan must be a JSON value`);
+      return;
+    case 'canonical':
+      checkClosed(expect, ['kind', 'ast'], label, errors);
+      if (!hasOwn(expect, 'ast')) errors.push(`${label}: missing ast`);
+      else if (!isPlainRecord(expect.ast) || Object.keys(expect.ast).length === 0) {
+        errors.push(`${label}: ast must be a non-empty expression object`);
+      }
+      return;
+    case 'ssr':
+      checkClosed(expect, ['kind', 'html', 'plan'], label, errors);
+      if (typeof expect.html !== 'string' || expect.html.length === 0) {
+        errors.push(`${label}: html must be a non-empty string`);
+      }
+      if (hasOwn(expect, 'plan') && !isJsonValue(expect.plan)) {
+        errors.push(`${label}: plan must be a JSON value`);
+      }
       return;
   }
 }

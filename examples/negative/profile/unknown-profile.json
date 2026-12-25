@@ -1,0 +1,10 @@
+{
+  "profile": "electron",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": true,
+    "actions": [
+      "local"
+    ]
+  }
+}

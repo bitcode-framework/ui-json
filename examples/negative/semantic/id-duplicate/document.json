@@ -1,0 +1,22 @@
+{
+  "name": "id-duplicate",
+  "root": {
+    "type": "ui/form",
+    "children": [
+      {
+        "type": "ui/text",
+        "id": "dup",
+        "props": {
+          "textKey": "probe.one"
+        }
+      },
+      {
+        "type": "ui/text",
+        "id": "dup",
+        "props": {
+          "textKey": "probe.two"
+        }
+      }
+    ]
+  }
+}

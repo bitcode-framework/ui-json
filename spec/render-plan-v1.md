@@ -1,15 +1,89 @@
 # ui-json RenderPlan v1
 
-Normative rules for the portable compiler output consumed by renderers. The machine-readable
-shape is [`../schema/v1/render-plan.schema.json`](../schema/v1/render-plan.schema.json); this
-document defines the semantics JSON Schema cannot express: deterministic key derivation, node
-ordering, visibility/repeat results, diagnostics and `inputs` precedence.
+Normative rules for the two named compiler artifacts (`CompiledDocument` and `RenderPlan`), their
+fields, deterministic key derivation, plan node kinds, effective flags, dependency sets,
+profile-independent parity and limits. Aligned with
+`ADR-026` (monorepo `docs/adr/026-ui-json-v1-locked-contract.md`) §10.1, §10.3, §13 (Amendment 1
+A7/A8/A10 and Amendment 2). The machine-readable shape of a **RenderPlan** is
+[`../schema/v1/render-plan.schema.json`](../schema/v1/render-plan.schema.json); `CompiledDocument`
+is normative in §2 of this document (it is an internal cacheable artifact, not a wire schema).
 
-A renderer consumes a RenderPlan only: it MUST NOT re-evaluate document expressions, re-run
-`repeat`, or re-resolve visibility. A compiler that cannot produce a plan for a node emits an
-`error` node instead (fail-loud; never a silent omission).
+A renderer consumes a RenderPlan only: it MUST NOT re-evaluate document expressions, branch on
+`$if`, expand `$for`, resolve slots, compute effective flags or resolve style expressions. A
+compiler that cannot produce a plan node emits an `error` node instead (fail-loud; never a silent
+omission).
 
-## 1. Root
+## 1. Two artifacts (A8)
+
+| Artifact | Nature | Contents |
+|---|---|---|
+| **`CompiledDocument`** | static, cacheable, precompilable, scope-free | tree with canonical expression ASTs (no text), composites expanded, styles/variants resolved to canonical layers, ordinal keys, static **dependency set** per node, binding metadata resolved to absolute paths, deferred action/event/command descriptors, `requirements.dataSources[]`, slot wiring, manifest/registry resolution results |
+| **`RenderPlan`** | per render pass = pure function `CompiledDocument + scope + profile` | element `type` + resolved props, runtime binding metadata, effective flags, repeat items/keys (`$for` + `empty`), slot content, selected `$if` branch (false = not mounted, no placeholder), `error` fail-loud nodes, deferred event/action/command descriptors (marked inert in `web-ssr`), `fragment` groups for multi-node branches/arrays (flattening without a visual wrapper) |
+
+The compiler never evaluates expression text; only canonical ASTs are stored and evaluated at
+render time. The renderer never defines semantics; RenderPlan carries resolved props, effective
+flags, absolute binding paths and deferred descriptors so the renderer performs no path algebra
+and no branching on document structure.
+
+Q66 "precompiled plan" refers to **`CompiledDocument`**, not to a final RenderPlan value.
+
+## 2. `CompiledDocument` (normative shape)
+
+```json
+{
+  "document": { "name": "order-form" },
+  "profileSet": ["web", "web-ssr"],
+  "root": <CompiledNode>,
+  "requirements": {
+    "dataSources": [
+      { "key": "order", "source": "sales.order.get", "params": { "id": { "kind": "path", "path": "args.orderId" } } }
+    ]
+  },
+  "components": { "sales/order-card": { "tier": "composite", "version": "1.0.0", "profiles": ["web"] } },
+  "diagnostics": []
+}
+```
+
+`CompiledNode` is one of:
+
+- **component**: `{ kind: "component", key, type, id?, props: { <name>: <CompiledValue> }, events: { <trigger>: <DeferredActionItem> }, children: CompiledNode[], slots: { <name>: CompiledNode[] }, a11y?, style: CanonicalStyleLayers, bindings: [{ prop, path, kind: "bind" | "forward", owner }], flags: { disabled, readOnly, required }, dependencies: string[] }`
+- **if**: `{ kind: "if", key, branches: [{ when: ExprAst, then: CompiledNode[] }], else?: CompiledNode[] }`
+- **for**: `{ kind: "for", key, items: ExprAst, as, index, itemKey: ExprAst, children: CompiledNode[], empty?: CompiledNode[] }`
+- **slot**: `{ kind: "slot", key, name, fallback?: CompiledNode[] }`
+- **fragment**: `{ kind: "fragment", key, children: CompiledNode[] }` (multi-node positions, never a visual wrapper)
+- **error**: `{ kind: "error", key, diagnostics: [Diagnostic] }`
+
+`CompiledValue` is one of `{ kind: "literal", value }`, `{ kind: "expr", ast }`,
+`{ kind: "bind", path }`, or `{ kind: "object" | "array", ... }` recursively.
+
+Normative `CompiledDocument` rules:
+
+- Text expression positions are canonicalized to canonical ASTs (`spec/expression-text-v1.md`);
+  no raw expression text remains.
+- Composite component nodes are validated against their manifest and **expanded** at compilation:
+  caller props/events stay on the instance boundary node (`boundary: true` marker, key prefix
+  preserved) while the composite root is compiled with caller values bound to `args.<input>`;
+  instance boundary identity is retained for a11y/test/state.
+- `style` is normalized into canonical layers (`base`, `states`, `breakpoints`) per
+  `spec/style-v1.md`; variant/recipe defaults are folded into the layer model (component default <
+  variant/recipe < document base < state < breakpoint).
+- `bindings` paths are resolved to absolute form (`args.qty` forwarding inside a composite becomes
+  `values.lines[$index].qty` in the caller frame); `owner` identifies the boundary/instance that
+  owns the writable path.
+- **Dependency set** (`dependencies` per node) is the set of scope path prefixes read by the
+  node's props, conditions, repeat expressions, style expressions, event inputs and effects,
+  computed transitively through computed calls (cyclic-safe). It is the basis for incremental
+  invalidation and performance review. Memoization MUST be semantically transparent (identical to
+  a full recompile for the same scope).
+- **Deferred descriptors**: events/actions/commands are compiled to descriptors, never executed.
+  Command actions keep `type: "command"` with static `target`/`command` and deferred `input`/
+  `itemKey`. `web-ssr` marks event/action/command descriptors inert.
+- `requirements.dataSources[]`: `[{ key, source, params: <deferred AST map> | literal }]`, one entry
+  per declared `dataSources` key, in document key order.
+- `root` may be a single compiled node or a `fragment` for a `root` array.
+- Keys are derived from document structure only (see §4) and are profile-independent.
+
+## 3. `RenderPlan` root
 
 ```json
 { "profile": "web", "root": <RenderNode>, "diagnostics": [<Diagnostic>...] }
@@ -17,213 +91,155 @@ A renderer consumes a RenderPlan only: it MUST NOT re-evaluate document expressi
 
 | Field | Required | Rule |
 |---|---|---|
-| `profile` | yes | `web`, `web-ssr` or `flutter`. |
-| `root` | yes | One render node (§2). |
-| `diagnostics` | no | Compiler diagnostics in discovery order (§6). Omit when empty. |
+| `profile` | yes | one of `web`, `web-ssr`, `flutter`, `react-native` |
+| `root` | yes | one render node (§5) |
+| `diagnostics` | no | plan diagnostics in discovery order; omit when empty |
 
-A RenderPlan is an artifact: no `$schema`/`schema_version`/`specVersion`/`profile` markers are
-added to nodes. `profile` is a root field of the plan, not a document field.
+A RenderPlan is an artifact; nodes carry no `$schema`/`schema_version`/`specVersion` markers.
 
-## 2. Node kinds
+## 4. Key derivation (deterministic, profile-independent)
 
-Exactly five node kinds exist (closed set). Every node has a non-empty `key` (§3).
+Keys depend only on document structure, never on evaluated data, locale, time or profile. Keys are
+unique within one plan.
 
-### 2.1 `element`
+### 4.1 Head
+
+- ComponentNode: the component `type` (for example `ui/form`, `sales/order-card`).
+- `$for` control node: `repeat`.
+- `$if` control node (only when it renders a multi-node `fragment`): `fragment`.
+- `$slot` outlet (or slot plan node): `slot:<name>`.
+- Caller slot content and composites are keyed by their own nodes' heads; a composite boundary
+  keeps the caller node's key and its expanded internals get relative paths under it.
+
+### 4.2 Ordinal path
+
+A static numbering pass over the document tree assigns ordinals before any evaluation; pruned
+`$if` branches keep their ordinals, so keys stay stable across scope changes.
+
+- **Main frame.** An integer counter `seq` starts at `0`. Every ComponentNode, `$if`, `$for` and
+  visible content node in the main frame consumes the next `seq` in document pre-order (document
+  order: node, then `then`, each `elif` `then`, `else`, `children`, `slots` in sorted slot-name
+  order). A `$slot` outlet consumes no `seq`; its resolved content is numbered in place at the
+  outlet position in document order. Root arrays are traversed in order.
+- **Repeat frames.** For a `$for` node with path `R`:
+  - item `i` (`i >= 0`) at child position `c` compiles with path `R.<i>.<c>`;
+  - nested child at zero-based position `c` of a node with path `P` gets `P.<c>`;
+  - `empty` child `c` gets `R.empty.<c>`;
+  - expanded repeat items/empty do not advance the main-frame `seq`.
+- **Slot outlets.** `$slot` outlets use `slot:<name>`; if the same slot name occurs more than once,
+  the first occurrence is `slot:<name>`, later ones append `#2`, `#3`, … (`slot:header#2`).
+
+Component keys are `<type>:<ordinalPath>` (for example `ui/alert:2`); repeat keys are
+`repeat:<ordinalPath>`; fragment keys are `fragment:<ordinalPath>`; slot keys are
+`slot:<orderId>`. `$for` item entries (`repeat.items[k].key`) use the resolved loop key value as a
+canonical string (the value of the `key` expression, or the default `$index`); keys must be unique
+(`UI_FOR_KEY_DUPLICATE`).
+
+## 5. Node kinds (closed set of five)
+
+### 5.1 `element`
 
 | Field | Type | Rule |
 |---|---|---|
 | `kind` | `"element"` | — |
-| `key` | string | Deterministic key (§3). |
-| `blockId` | string | Exactly one of `blockId` / `componentRef` is present (`oneOf`). |
-| `componentRef` | string | See above. |
-| `version` | string | Present only when copied from a `blockId` node. |
-| `props` | object of JSON | Static props. Never evaluated. Omitted when empty. |
-| `inputs` | object of JSON | Evaluated input values (§5). Omitted when empty. |
-| `values` | object of JSON | Merged static `bindings.values` snapshot. |
-| `data` | object of JSON | Merged static `bindings.data` snapshot. |
-| `disabled` | boolean | Resolved effective flag (inherited OR own). |
-| `readOnly` | boolean | Resolved effective flag (inherited OR own). |
-| `a11y` | object | `labelKey`, `descriptionKey`, `role`, `headingLevel` (1–6). |
-| `children` | array of nodes | Child nodes in document order (§4). |
-| `actions` | object | Deferred action descriptors keyed by trigger name; **not executed** at render ([runtime-v1.md](runtime-v1.md)). |
+| `key` | string | deterministic key (§4) |
+| `type` | string | component `type` (`<namespace>/<name>`) |
+| `id` | string | node logical `id` when present |
+| `props` | object of JSON value | resolved prop values (canonical literals; expressions evaluated; bindable props exclude their binding value or carry the current value per host contract) |
+| `flags` | object | `{ disabled, readOnly, required }` — all booleans REQUIRED, effective values resolved by the compiler (`effective = own OR nearest ancestor declaring the prop in the manifest inherits chain`; `loading` is not a flag and is not inherited) |
+| `bindings` | object | map prop name → `{ path, kind: "bind" \| "forward", owner }` — absolute resolved path and boundary owner |
+| `a11y` | object | resolved a11y descriptor (`labelKey`, `descriptionKey`, `labelParams`, `descriptionParams`, `role`, `headingLevel`; values JSON) |
+| `style` | object | canonical style `{ base?, states?, breakpoints? }` with token refs preserved (no `$expr`; evaluated values are literals/generated literals; see `spec/style-v1.md` §8) |
+| `children` | array of nodes | child render nodes in document order (including slot/repeat/fragment nodes) |
+| `events` | object | deferred event descriptors keyed by trigger; actions are **never executed** at render; invalid in `web-ssr` execution (descriptor still present, marked inert) |
+| `inert` | boolean | `true` in `web-ssr` for deferred listener/action/command descriptors (no listener attached, no event attribute emitted, never executed) |
 
-### 2.2 `slot`
+A node that is not mounted (`$if` false) is **absent** from the plan: there is no `hidden` kind and
+no placeholder. `display: none` style is a mounted-hidden element (the element stays in the plan).
+
+### 5.2 `fragment`
+
+| Field | Type | Rule |
+|---|---|---|
+| `kind` | `"fragment"` | — |
+| `key` | string | deterministic key |
+| `children` | array of nodes (min 1) | flattened group with no visual wrapper |
+
+Used for multi-node positions (root array, `$if` branch array, composite multi-root expansion).
+
+### 5.3 `slot`
 
 | Field | Type | Rule |
 |---|---|---|
 | `kind` | `"slot"` | — |
-| `key` | string | `slot:<name>` (§3). |
-| `name` | identifier | Slot name from the `slot` outlet. |
-| `children` | array of nodes | Resolved slot content: nearest enclosing node's `slots[name]` content (compiled) or the document-declared `fallback` (compiled), in source order. Omitted when empty. |
+| `key` | string | `slot:<name>` (§4) |
+| `name` | string | slot name (`default` or named) |
+| `children` | array of nodes | resolved outlet content: nearest instance boundary caller content (`children` for `default`, `slots.<name>` for named), else document slot `fallback`, else empty (unless `required` → `UI_SLOT_MISSING`) |
 
-A `slot` outlet node cannot carry `repeat` (`UI_SLOT_REPEAT_FORBIDDEN`; rejected structurally by
-`ui-json.schema.json`). `visible` on a slot outlet remains allowed ([language-v1.md](language-v1.md)
-§4.2).
+`$slot` inside `$for` is forbidden (`UI_SLOT_REPEAT_FORBIDDEN`) and never reaches the plan.
 
-### 2.3 `repeat`
+### 5.4 `repeat`
 
 | Field | Type | Rule |
 |---|---|---|
 | `kind` | `"repeat"` | — |
-| `key` | string | Key of the node carrying `repeat` (§3). `repeat` is allowed only on `blockId`/`componentRef` nodes, never on a `slot` outlet ([language-v1.md](language-v1.md) §4.2). |
-| `items` | array of repeat items | One entry per element, index order. Each is `{ key, index, node }`. |
-| `empty` | array of nodes | Present only when `items` evaluated to an empty array and the document declares `repeat.empty`; compiled in the parent scope in source order. |
+| `key` | string | deterministic key |
+| `items` | array of `{ key, index, node }` | one entry per item in ascending `index`; `key` is the canonical string loop key; `node` is the compiled item node |
+| `empty` | array of nodes | present only when `items` is empty; compiled in parent scope |
 
-`items[k].key` is the canonical string key (§4.2 of [language-v1.md](language-v1.md));
-`items[k].index` is the zero-based integer index; `items[k].node` is the compiled node for that
-item: `element`, nested `repeat`, `hidden` or `error`. A `slot` node is **never** an item node:
-`repeat` is forbidden on a `slot` outlet (`UI_SLOT_REPEAT_FORBIDDEN`; rejected structurally by the
-schema, [language-v1.md](language-v1.md) §4.2), so the repeat-carrying node is always a
-`blockId`/`componentRef` node and its item compilation can only be `element`, `repeat`, `hidden`
-or `error`. An item whose `visible` resolves `false` emits a `hidden` node as `items[k].node` —
-the item entry is **never omitted**, so `index` and key stay stable (the subtree of that item is
-pruned).
+`$for` items over a non-array value fail loud (`UI_FOR_ITEMS_NOT_ARRAY`); duplicate keys fail loud
+(`UI_FOR_KEY_DUPLICATE`); more than 1000 items is `UI_LIMIT_EXCEEDED`.
 
-### 2.4 `hidden`
-
-| Field | Type | Rule |
-|---|---|---|
-| `kind` | `"hidden"` | — |
-| `key` | string | Key of the hidden node (§3). |
-| `reason` | `"literal"` \| `"evaluated"` | `literal` when `visible` is the boolean literal `false`; `evaluated` when an expression resolved `false`. |
-
-A `hidden` node renders nothing (absent from the accessibility tree), has no children and prunes
-its subtree: `bindings`, `inputs`, `props`, `actions`, `children` and `slots` of the subtree are
-not evaluated and do not appear in the plan.
-
-### 2.5 `error`
+### 5.5 `error`
 
 | Field | Type | Rule |
 |---|---|---|
 | `kind` | `"error"` | — |
-| `key` | string | Key of the failed node (§3). |
-| `diagnostics` | array of diagnostics | Non-empty; the fatal diagnostics that aborted the node, discovery order. |
+| `key` | string | deterministic key |
+| `diagnostics` | array of diagnostics (min 1) | fatal diagnostics that aborted the node, discovery order |
 
-A node that fails expression evaluation, repeat evaluation/key validation, capability validation
-or reference resolution emits an `error` node with its subtree pruned. Renderers render an
-accessible diagnostic fallback (never silent null).
+A node that fails expression evaluation, condition/repeat validation, capability checks or
+reference resolution emits an `error` node with its subtree pruned. Renderers render an accessible
+diagnostic fallback (never silent null).
 
-## 3. Key derivation (deterministic)
+## 6. Ordering and diagnostics
 
-Keys are derived only from document structure — never from evaluated values, host data, locale or
-time. Two compilers given the same document and profile MUST produce identical keys.
+- `element.children`: document order; each child exactly once.
+- `slot.children`: resolved content source order.
+- `repeat.items`: ascending `index`; `repeat.empty` source order.
+- Diagnostic discovery order: node itself, then condition/repeat evaluation, flags/props, deferred
+  events (trigger names ascending UTF-16 code-unit order), children in order, slots in order.
+- `diagnostics` in the root are diagnostics that did not abort a node (warnings such as
+  `UI_I18N_KEY_MISSING`); fatal node diagnostics appear in the `error` node.
 
-### 3.1 Head
+## 7. Profile rules (summary)
 
-`head(node)` is one of:
+- `web`: full plan; listeners/actions/commands active; `rawHtml` gated by host capability.
+- `web-ssr`: same structural plan as `web` for the same document + scope, except the closed list:
+  event/listener handling (descriptors marked `inert`), inert Layer H markers and `ui/raw-html`
+  nodes (rejected by `PROFILE_RAWHTML_UNSUPPORTED`). `RenderPlan(web-ssr)` on scope S is
+  structurally equal to `RenderPlan(web)` on scope S outside that list. Key derivation is
+  profile-independent.
+- `flutter` / `react-native`: same node kinds; style/effect/action mappings per
+  `spec/style-v1.md` / `spec/profiles-v1.md`; no SSR plan.
 
-- `blockId` node: `blockId`, or `<blockId>@<version>` when `version` is present;
-- `componentRef` node: `componentRef`;
-- `slot` outlet node: `slot:<slotName>` (slot outlets carry no ordinal; they cannot carry
-  `repeat`, see [language-v1.md](language-v1.md) §4.2).
+## 8. Limits
 
-### 3.2 Ordinal path
+| Limit | Value | Code |
+|---|---|---|
+| Total RenderPlan nodes per plan | 50,000 | `UI_LIMIT_EXCEEDED` |
+| Total expression steps per render pass | 1,000,000 | `UI_LIMIT_EXCEEDED` |
 
-The compiler assigns each non-`slot` node an **ordinal path** and emits
-`<head>:<ordinalPath>`. Slot outlets emit `slot:<name>` and carry no ordinal in their key, but
-still define where their resolved children are placed.
+Both limits are identical in `web`, `web-ssr`, `flutter` and `react-native` so a document cannot
+pass in one profile and fail in another. `requirements.dataSources[]` preload in `web-ssr` happens
+before render (`spec/profiles-v1.md`).
 
-- **Main frame.** A global integer counter `seq` starts at `0`. Each non-`slot` node compiled in
-  the main frame takes the next `seq` (incremented by 1) as its ordinal path. A `slot` outlet
-  does not consume `seq`; its resolved children are compiled in the main frame immediately at the
-  outlet position (each consumes the next `seq` in order). If the document root is a `slot`
-  outlet, the root key is `slot:<name>` and its resolved children consume `seq` starting at `0` —
-  the same general rule, not an exception.
-- **Repeat frames.** For a repeat node with ordinal path `R`:
-  - item `i` (`i` ≥ 0) compiles with ordinal path `R + "." + i`;
-  - the item node's descendants use the relative rule below;
-  - `empty` node `j` (`j` ≥ 0) compiles with ordinal path `R + ".empty." + j`;
-  - expanded repeat items/empty do **not** advance the main-frame `seq`.
-- **Relative rule.** For a node inside a repeat frame (item, empty, or any descendant with ordinal
-  path `P`), its child at zero-based position `c` gets ordinal path `P + "." + c`. A `slot`
-  outlet at position `c` emits `slot:<name>` and its resolved children get ordinal path
-  `P + "." + c + "." + j` for content index `j`.
-- **Nested repeats.** A repeat inside a relative frame takes its ordinal path from the frame rule
-  (e.g. `R.0.2`), then its own items use `R.0.2.<i>` and empty `R.0.2.empty.<j>`. A nested
-  repeat in the main frame consumes `seq` like any main-frame node.
+## 9. Conformance
 
-An ordinal path segment is a decimal non-negative integer (`0`, `1`, `2`, ...) with no leading
-zeros. Ordinal paths are joined with `.` (e.g. `2.0`, `2.empty.0`, `2.0.1`).
-
-### 3.3 Component / nested examples
-
-A component node inside a repeat item at item ordinal `2.0` (child position `0`):
-
-```json
-{ "kind": "element", "key": "components@field/number:2.0.0", "componentRef": "components@field/number" }
-```
-
-A nested `slot` outlet inside that item at child position `1` (the slot outlet carries no ordinal;
-its resolved child at content index `0` uses `P.c.j` = `2.0.1.0`):
-
-```json
-{ "kind": "slot", "key": "slot:detail", "name": "detail" }
-{ "kind": "element", "key": "components@detail:2.0.1.0", "componentRef": "components@detail" }
-```
-
-A root `slot` outlet (no `seq` consumed by the outlet; first resolved child gets `seq = 0`):
-
-```json
-{ "kind": "slot", "key": "slot:main", "name": "main" }
-{ "kind": "element", "key": "ui.heading:0", "blockId": "ui.heading" }
-{ "kind": "element", "key": "components@field/text:1", "componentRef": "components@field/text" }
-```
-
-Slot key collision rule: if the same slot `name` is resolved by more than one outlet in one plan,
-the first (in plan order) is `slot:<name>` and later ones append `#<occurrence>` starting at `2`
-(`slot:header#2`, `slot:header#3`). Keys MUST be unique within one RenderPlan.
-
-## 4. Ordering
-
-- `element.children`: compiled children in document `children` order; each child appears exactly
-  once (hidden/error children are kept as `hidden`/`error` nodes in place).
-- `slot.children`: resolved content in source order (supplied `slots[name]` array or fallback).
-- `repeat.items`: ascending `index` (`0..n-1`), regardless of key values; `repeat.empty` in source
-  order.
-- Node traversal/compilation order (also diagnostic discovery order): the node itself, then
-  repeat (items in ascending index, then `empty` when used), visibility/flags/inputs, deferred
-  `actions` (trigger names in ascending UTF-16 code-unit order), children in order, slot outlets
-  resolved content in order.
-- `element.actions` is a JSON object; its key order is not significant.
-- `values`/`data` merged objects contain `parent` merged with `bindings.values`/`bindings.data`
-  (node entries overwrite parent entries with the same key); key order is not significant.
-
-## 5. `inputs` and `props` precedence
-
-- `props` are static JSON copied from the document node unchanged; expressions in `props` are
-  never evaluated.
-- `inputs` are the evaluated values of the node's `inputs` entries (each entry is
-  value-or-expression, [language-v1.md](language-v1.md) §2.1), evaluated in the node scope after
-  visibility/flags. They form a namespace **separate** from `props`.
-- If the same key exists in both `props` and `inputs`, both are preserved in the plan. For a
-  component/block that declares an input with that name, `inputs[key]` is authoritative for the
-  input binding; `props[key]` remains static configuration and MUST NOT override `inputs[key]`.
-  Components that do not declare an input with that name read `props[key]`; extra `inputs` keys
-  are ignored by renderers (host catalog validation may report an unknown input).
-- `inputs` schema entries are evaluated JSON values (primitives, arrays, objects, null) — never
-  unevaluated expression ASTs. `inputs` is omitted when the document node declares no `inputs`
-  (or declares an empty object).
-
-## 6. Diagnostics
-
-- A diagnostic has the shape in [diagnostics-v1.md](diagnostics-v1.md) §1: `code`, `message`,
-  `severity`, optional `source`, `path`, `nodePath`, `suggestions`.
-- Plan-level `diagnostics` (the root object's `diagnostics` array) lists every diagnostic produced
-  by validation/compilation in discovery order (§4), deduplicated by `(code, path, nodePath)`
-  keeping the first occurrence. It is omitted when empty. Warnings never change the success of a
-  compile/render.
-- An `error` node's `diagnostics` holds the fatal diagnostic(s) for that node in discovery order
-  (the same diagnostic objects that also appear in the plan-level `diagnostics` when present).
-- Diagnostics MUST NOT contain secrets, tokens, PII, evaluated values or raw scope contents
-  ([diagnostics-v1.md](diagnostics-v1.md) §8).
-- Validation order is: structural schema (Layer 1) → semantic validation (Layer 2: naming,
-  references, arity, capability, unknown operator) → evaluation/compilation (Layer 3). The first
-  fatal diagnostic aborts the affected node; compilation continues for sibling nodes unless the
-  whole document is rejected.
-
-## 7. Conformance
-
-The `render-plan` suite ([conformance-v1.md](conformance-v1.md) §3.2) compares an expected
-`expect: { kind: "plan", plan: <RenderPlan> }` deeply against the compiler output. Keys, node
-order, `hidden`/`error` placement and `diagnostics` order are part of the comparison. Examples:
-[`../examples/positive/render-plan/`](../examples/positive/render-plan/).
+- Suite `render-plan`: fixture `{ document, profile, scope, expect: { kind: "plan", plan } }`
+  validates the resolved RenderPlan (per `conformance.schema.json` and `spec/conformance-v1.md`).
+- Suite `ssr`: fixture `{ document, manifest, scope, expect: { kind: "ssr", html, plan? } }`
+  validates SSR HTML skeleton + client plan parity.
+- Suite `render-plan` in v1 covers `RenderPlan`; `CompiledDocument` is normative in §2 and is an
+  internal cacheable artifact (not a wire schema), so it does not require a separate conformance
+  suite in v1.

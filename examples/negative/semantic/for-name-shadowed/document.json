@@ -1,0 +1,23 @@
+{
+  "name": "for-name-shadowed",
+  "inputs": {
+    "line": {
+      "type": "string"
+    }
+  },
+  "state": {
+    "rows": []
+  },
+  "root": {
+    "$for": {
+      "items": "values.rows",
+      "as": "line"
+    },
+    "children": {
+      "type": "ui/text",
+      "props": {
+        "textKey": "probe.text"
+      }
+    }
+  }
+}

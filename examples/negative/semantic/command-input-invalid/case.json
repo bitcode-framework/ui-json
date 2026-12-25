@@ -1,0 +1,9 @@
+{
+  "name": "command-input-invalid",
+  "description": "Semantic: command input supplied for an arity-0 command.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_COMMAND_INPUT_INVALID"
+  ]
+}

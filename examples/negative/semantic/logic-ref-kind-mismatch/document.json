@@ -1,15 +1,31 @@
 {
-  "name": "logic-ref-kind-mismatch-doc",
-  "uses": {
-    "rules": { "path": "order-rules" }
-  },
-  "blocks": [
-    {
-      "componentRef": "components@button/submit",
-      "props": { "labelKey": "ui.submit" },
-      "actions": {
-        "click": { "type": "ref", "ref": "rules.lineSubtotal" }
+  "name": "logic-ref-kind-mismatch",
+  "logic": {
+    "computed": {
+      "double": {
+        "params": [
+          "x"
+        ],
+        "expr": "args.x * 2"
+      }
+    },
+    "handlers": {
+      "run": {
+        "steps": [
+          {
+            "callAction": {
+              "type": "ref",
+              "ref": "double"
+            }
+          }
+        ]
       }
     }
-  ]
+  },
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    }
+  }
 }

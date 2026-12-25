@@ -1,0 +1,30 @@
+{
+  "name": "logic-callaction-in-computed",
+  "logic": {
+    "computed": {
+      "work": {
+        "steps": [
+          {
+            "callAction": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "setValue",
+                  "path": "values.x",
+                  "value": 1
+                }
+              ]
+            },
+            "result": "r"
+          }
+        ]
+      }
+    }
+  },
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    }
+  }
+}

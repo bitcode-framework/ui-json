@@ -1,0 +1,215 @@
+{
+  "name": "events-actions",
+  "description": "All seven action types, conditional actions, action lists, and all nine effects.",
+  "state": {
+    "open": false,
+    "rows": []
+  },
+  "dataSources": {
+    "customer": {
+      "source": "crm.customer.get"
+    },
+    "orders": {
+      "source": "sales.order.list",
+      "when": "values.customer != null"
+    }
+  },
+  "logic": {
+    "handlers": {
+      "submitOrder": {
+        "params": [
+          "draft",
+          "total"
+        ],
+        "steps": [
+          {
+            "return": {
+              "$expr": "args.draft"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "root": {
+    "type": "ui/form",
+    "id": "orderForm",
+    "events": {
+      "submit": [
+        {
+          "type": "operation",
+          "name": "sales.placeOrder",
+          "input": {
+            "$expr": "values"
+          },
+          "timeoutMs": 3000,
+          "idempotent": true,
+          "onSuccess": [
+            {
+              "type": "setValue",
+              "path": "values.customer",
+              "value": "saved"
+            },
+            {
+              "type": "setMeta",
+              "path": "meta.ui",
+              "meta": {
+                "saved": true
+              }
+            },
+            {
+              "type": "setError",
+              "path": "customer",
+              "error": "sales.customer.required"
+            }
+          ],
+          "onError": [
+            {
+              "type": "setError",
+              "path": "customer",
+              "error": null
+            },
+            {
+              "type": "toast",
+              "level": "error",
+              "messageKey": "sales.failed",
+              "messageParams": {
+                "code": {
+                  "$expr": "args.result.code"
+                }
+              },
+              "fallbackMessage": "Could not save"
+            }
+          ]
+        },
+        {
+          "type": "model",
+          "model": "sales.order",
+          "operation": "create",
+          "payload": {
+            "$expr": "values"
+          },
+          "adapter": "default"
+        },
+        {
+          "type": "model",
+          "model": "sales.order",
+          "operation": "custom",
+          "customOperation": "syncTotals",
+          "id": {
+            "$expr": "values.id"
+          }
+        },
+        {
+          "type": "url",
+          "method": "POST",
+          "url": "https://example.test/orders",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": {
+            "$expr": "values"
+          },
+          "idempotencyKey": "order-submit"
+        }
+      ]
+    },
+    "children": [
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "actions.run"
+        },
+        "events": {
+          "press": [
+            {
+              "if": "values.open",
+              "then": {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "resetForm",
+                    "formId": "orderForm"
+                  }
+                ]
+              },
+              "elif": [
+                {
+                  "when": "values.rows.length == 0",
+                  "then": {
+                    "type": "local",
+                    "effects": [
+                      {
+                        "type": "refreshDataSource",
+                        "key": "customer"
+                      },
+                      {
+                        "type": "invalidateKey",
+                        "key": "orders"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "else": {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "toast",
+                    "level": "info",
+                    "message": {
+                      "$expr": "values.message"
+                    }
+                  },
+                  {
+                    "type": "navigate",
+                    "to": "/orders/new",
+                    "replace": false,
+                    "params": {
+                      "id": {
+                        "$expr": "values.id"
+                      }
+                    },
+                    "query": {
+                      "from": "list"
+                    }
+                  },
+                  {
+                    "type": "emit",
+                    "event": "orderSaved",
+                    "payload": {
+                      "id": {
+                        "$expr": "values.id"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "handler",
+              "handlerKey": "clipboard.write",
+              "input": {
+                "text": {
+                  "$expr": "values.note"
+                }
+              }
+            },
+            {
+              "type": "ref",
+              "ref": "submitOrder",
+              "input": {
+                "draft": {
+                  "$expr": "values"
+                },
+                "total": {
+                  "$expr": "values.total"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

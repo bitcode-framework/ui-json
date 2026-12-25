@@ -1,0 +1,9 @@
+{
+  "name": "bind-invalid",
+  "description": "Semantic: $bind target root is not writable (data).",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_BIND_INVALID"
+  ]
+}

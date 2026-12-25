@@ -9,7 +9,11 @@ const readJson = (rel) => JSON.parse(readFileSync(path.join(root, rel), 'utf8'))
 
 function collectKeys(node, out = []) {
   if (!node || typeof node !== 'object') return out;
-  out.push(node.key);
+  if (Array.isArray(node)) {
+    node.forEach((child) => collectKeys(child, out));
+    return out;
+  }
+  if (node.key !== undefined) out.push(node.key);
   if (Array.isArray(node.children)) node.children.forEach((child) => collectKeys(child, out));
   if (Array.isArray(node.items)) node.items.forEach((item) => collectKeys(item.node, out));
   if (Array.isArray(node.empty)) node.empty.forEach((child) => collectKeys(child, out));
@@ -18,47 +22,32 @@ function collectKeys(node, out = []) {
 
 const plan = (file) => readJson(path.join('examples', 'positive', 'render-plan', file));
 
-test('RenderPlan keys follow the deterministic ordinal algorithm and are unique (B1)', () => {
+test('RenderPlan keys follow the deterministic ordinal algorithm and are unique', () => {
   const cases = {
     'page-plan.json': [
-      'page.form:0',
+      'ui/form:0',
       'slot:header',
-      'ui.heading:1',
-      'components@field/text:2',
-      'order.lines:3',
-      'order.lines:3.0',
-      'components@field/number:3.0.0',
-      'components@field/currency:3.0.1',
-      'components@button/submit:4',
-      'components@button/quote:5',
-      'components@button/save:6',
-      'components@button/print:7',
+      'ui/heading:1',
+      'repeat:2',
+      'ui/text:2.0.0',
+      'fragment:2.0.0.0',
+      'ui/badge:2.0.0.0.0',
+      'ui/text:2.1.0',
+      'ui/button:3',
     ],
-    'repeat-visible-plan.json': [
-      'components@row/item:0',
-      'components@row/item:0.0',
-      'components@field/text:0.0.0',
-      'components@row/item:0.1',
-      'components@row/item:0.2',
-    ],
-    'repeat-empty-plan.json': [
-      'page.empty:0',
-      'order.lines:1',
-      'ui.emptyState:1.empty.0',
-      'slot:emptyHint',
-      'ui.text:1.empty.1.0',
-    ],
+    'repeat-plan.json': ['ui/form:0', 'repeat:0.0', 'ui/text:0.0.0.0'],
+    'repeat-empty-plan.json': ['repeat:0', 'ui/text:0.empty.0'],
     'slot-nested-plan.json': [
-      'page.card:0',
+      'ui/card:0',
       'slot:header',
-      'components@badge:1',
-      'components@list/rows:2',
-      'components@list/rows:2.0',
-      'components@field/text:2.0.0',
+      'ui/badge:1',
       'slot:detail',
-      'components@detail:2.0.1.0',
+      'slot:detail#2',
+      'ui/text:2.0',
     ],
-    'root-slot-plan.json': ['slot:main', 'ui.heading:0', 'components@field/text:1'],
+    'slot-root-plan.json': ['slot:main', 'ui/heading:0', 'ui/text:1'],
+    'fragment-plan.json': ['fragment:0', 'ui/heading:0', 'ui/form:1'],
+    'error-plan.json': ['ui/text:0'],
   };
   for (const [file, expected] of Object.entries(cases)) {
     const artifact = plan(file);
@@ -68,87 +57,156 @@ test('RenderPlan keys follow the deterministic ordinal algorithm and are unique 
   }
 });
 
-test('repeat per-item visibility keeps the item entry and emits a hidden item node (M2)', () => {
-  const artifact = plan('repeat-visible-plan.json');
-  const repeat = artifact.root;
-  assert.equal(repeat.kind, 'repeat');
-  assert.equal(repeat.items.length, 3);
-  assert.deepEqual(repeat.items.map((item) => [item.key, item.index]), [
-    ['row-a', 0],
-    ['row-b', 1],
-    ['row-c', 2],
-  ]);
-  const hidden = repeat.items[1].node;
-  assert.equal(hidden.kind, 'hidden');
-  assert.equal(hidden.key, 'components@row/item:0.1');
-  assert.equal(hidden.reason, 'evaluated');
-  assert.equal(Object.hasOwn(hidden, 'children'), false);
-});
-
-test('elementPlan preserves props and inputs separately with inputs authoritative (B3)', () => {
+test('repeat plan entries carry canonical loop keys and ascending indices; empty plan uses R.empty.c', () => {
   const artifact = plan('page-plan.json');
-  const currency = artifact.root.children[2].items[0].node.children[1];
-  assert.equal(currency.key, 'components@field/currency:3.0.1');
-  assert.deepEqual(currency.props, { name: 'subtotal', labelKey: 'sales.order.subtotal' });
-  assert.deepEqual(currency.inputs, { value: 20 });
-  assert.equal(currency.props.value, undefined, 'props must not be populated from inputs');
+  const repeat = artifact.root.children[1];
+  assert.equal(repeat.kind, 'repeat');
+  assert.equal(repeat.key, 'repeat:2');
+  assert.equal(repeat.items.length, 2);
+  assert.deepEqual(repeat.items.map((item) => [item.key, item.index]), [
+    ['line-1', 0],
+    ['line-2', 1],
+  ]);
+  assert.equal(repeat.items[0].node.kind, 'element');
+  assert.equal(repeat.items[0].node.key, 'ui/text:2.0.0');
+  assert.equal(repeat.items[0].node.children[0].kind, 'fragment');
+  assert.equal(repeat.items[0].node.children[0].key, 'fragment:2.0.0.0');
+  assert.equal(repeat.items[0].node.children[0].children[0].key, 'ui/badge:2.0.0.0.0');
+  assert.equal(Object.hasOwn(repeat, 'empty'), false, 'empty is omitted when items are present');
+
+  const empty = plan('repeat-empty-plan.json').root;
+  assert.equal(empty.kind, 'repeat');
+  assert.deepEqual(empty.items, []);
+  assert.equal(empty.empty.length, 1);
+  assert.equal(empty.empty[0].key, 'ui/text:0.empty.0');
 });
 
-test('render-plan schema prunes unreachable definition and slot-on-element content (O3)', () => {
+test('elementPlan carries resolved props, effective flags, binding metadata, a11y and canonical style layers', () => {
+  const artifact = plan('page-plan.json');
+  const form = artifact.root;
+  assert.equal(form.kind, 'element');
+  assert.equal(form.type, 'ui/form');
+  assert.deepEqual(form.props, { titleKey: 'sales.order.title' });
+  assert.deepEqual(form.flags, { disabled: false, readOnly: false, required: false });
+  assert.deepEqual(form.bindings, {
+    value: { path: 'values.customer', kind: 'bind', owner: 'root' },
+  });
+  assert.deepEqual(form.a11y, { labelKey: 'sales.order.title' });
+  assert.deepEqual(form.style.base.padding, { $token: 'space.4' });
+  assert.deepEqual(form.style.states.disabled, { opacity: 0.5 });
+  assert.deepEqual(form.style.breakpoints.md.padding, { $token: 'space.6' });
+  assert.equal(Object.hasOwn(form, 'inputs'), false, 'old inputs field is gone');
+  assert.equal(Object.hasOwn(form, 'blockId'), false, 'old blockId field is gone');
+
+  const disabledRepeat = plan('repeat-plan.json').root;
+  assert.deepEqual(disabledRepeat.flags, { disabled: true, readOnly: true, required: false });
+  assert.equal(
+    disabledRepeat.children[0].items[0].node.flags.disabled,
+    true,
+    'inherited flags are resolved in the plan',
+  );
+});
+
+test('slot plans resolve default/named outlets and duplicate slot names get #2 keys', () => {
+  const nested = plan('slot-nested-plan.json').root;
+  const first = nested.children[0];
+  assert.equal(first.kind, 'slot');
+  assert.equal(first.key, 'slot:header');
+  assert.equal(first.name, 'header');
+  const second = nested.children[1];
+  assert.equal(second.kind, 'slot');
+  assert.equal(second.key, 'slot:detail');
+  const inner = second.children[0];
+  assert.equal(inner.kind, 'slot');
+  assert.equal(inner.key, 'slot:detail#2');
+  assert.equal(inner.name, 'detail');
+
+  const rootSlot = plan('slot-root-plan.json').root;
+  assert.equal(rootSlot.kind, 'slot');
+  assert.equal(rootSlot.key, 'slot:main');
+  assert.equal(rootSlot.name, 'main');
+});
+
+test('fragment, error and inert SSR descriptors are represented explicitly', () => {
+  const fragment = plan('fragment-plan.json');
+  assert.equal(fragment.profile, 'web-ssr');
+  assert.equal(fragment.root.kind, 'fragment');
+  assert.equal(fragment.root.key, 'fragment:0');
+  assert.equal(fragment.root.children.length, 2);
+  assert.equal(fragment.root.children[0].inert, true);
+  assert.equal(fragment.root.children[0].events.press.type, 'command');
+  assert.equal(fragment.root.children[1].inert, true);
+
+  const error = plan('error-plan.json').root;
+  assert.equal(error.kind, 'error');
+  assert.equal(error.key, 'ui/text:0');
+  assert.equal(error.diagnostics.length, 1);
+  assert.equal(error.diagnostics[0].code, 'EXPR_PATH_MISSING');
+
+  const page = plan('page-plan.json');
+  assert.equal(page.diagnostics.length, 1);
+  assert.equal(page.diagnostics[0].code, 'UI_I18N_KEY_MISSING');
+  assert.equal(page.diagnostics[0].severity, 'warning');
+  assert.equal(page.root.children[1].items[0].key, 'line-1');
+});
+
+test('render-plan schema prunes removed plan kinds and keeps the five node kinds', () => {
   const schema = readJson('schema/v1/render-plan.schema.json');
-  assert.deepEqual(Object.keys(schema.$defs).sort(), [
-    'a11y',
-    'action',
-    'actionEffect',
-    'diagnostic',
+  const defs = schema.$defs;
+  for (const expected of [
     'elementPlan',
-    'errorPlan',
-    'expression',
-    'handlerAction',
-    'hiddenPlan',
-    'identifier',
-    'localAction',
-    'modelAction',
-    'operationAction',
-    'profileId',
-    'refAction',
-    'repeatItem',
-    'repeatPlan',
-    'renderNode',
+    'fragmentPlan',
     'slotPlan',
-    'triggerName',
-    'urlAction',
-    'valueOrExpr',
-    'jsonValue',
-  ].sort());
-  for (const removed of [
-    'letStmt',
-    'returnStmt',
-    'exprStmt',
-    'pureIfStmt',
-    'handlerIfStmt',
-    'callActionStmt',
-    'pureStatement',
-    'handlerStatement',
-    'pureBody',
-    'handlerBody',
+    'repeatPlan',
+    'errorPlan',
+    'planBinding',
+    'planFlags',
+    'planStyle',
   ]) {
-    assert.equal(Object.hasOwn(schema.$defs, removed), false, `${removed} must stay pruned`);
+    assert.ok(Object.hasOwn(defs, expected), `${expected} must exist`);
   }
-  assert.equal(Object.hasOwn(schema.$defs.elementPlan.properties, 'slots'), false);
+  for (const removed of ['hiddenPlan', 'blockId', 'componentRef']) {
+    assert.equal(Object.hasOwn(defs, removed), false, `${removed} must stay pruned`);
+  }
+  assert.equal(Object.hasOwn(defs.elementPlan.properties, 'inputs'), false);
+  assert.equal(Object.hasOwn(defs.elementPlan.properties, 'slots'), false);
+  assert.equal(Object.hasOwn(defs.elementPlan.properties, 'blockId'), false);
+  assert.equal(Object.hasOwn(defs.elementPlan.properties, 'componentRef'), false);
+  assert.deepEqual(
+    defs.renderNode.oneOf.map((branch) => branch.$ref?.split('/').pop()).sort(),
+    ['elementPlan', 'errorPlan', 'fragmentPlan', 'repeatPlan', 'slotPlan'],
+  );
+  assert.deepEqual(Object.keys(defs.elementPlan.properties).sort(), [
+    'a11y',
+    'bindings',
+    'children',
+    'events',
+    'flags',
+    'id',
+    'inert',
+    'key',
+    'kind',
+    'props',
+    'style',
+    'type',
+  ]);
 });
 
-test('render-plan spec examples match the ordinal rule and use plan-level diagnostics (N1, N2, N4, N6)', () => {
+test('render-plan spec states the five plan kinds, CompiledDocument rules, inert SSR and limits', () => {
   const spec = readFileSync(path.join(root, 'spec', 'render-plan-v1.md'), 'utf8');
-  assert.ok(spec.includes('"kind": "slot", "key": "slot:detail", "name": "detail"'));
-  assert.ok(spec.includes('"key": "components@detail:2.0.1.0"'));
-  assert.equal(spec.includes('"key": "components@field/currency:2.0.1"'), false);
-  assert.equal(spec.includes('starting at `1`'), false);
-  assert.ok(spec.includes('"key": "slot:main"'));
-  assert.ok(spec.includes('"key": "ui.heading:0"'));
-  assert.ok(spec.includes('"key": "components@field/text:1"'));
-  assert.equal(spec.includes('root.diagnostics'), false);
-  assert.ok(spec.includes('plan-level `diagnostics`'));
-  assert.ok(spec.includes('A `slot` node is **never** an item node'));
+  assert.ok(spec.includes('`CompiledDocument`'));
+  assert.ok(spec.includes('error` fail-loud nodes'));
+  assert.ok(spec.includes('### 5.1 `element`'));
+  assert.ok(spec.includes('### 5.2 `fragment`'));
+  assert.ok(spec.includes('### 5.3 `slot`'));
+  assert.ok(spec.includes('### 5.4 `repeat`'));
+  assert.ok(spec.includes('### 5.5 `error`'));
+  assert.ok(spec.includes('`inert`'));
   assert.ok(spec.includes('UI_SLOT_REPEAT_FORBIDDEN'));
+  assert.ok(spec.includes('UI_LIMIT_EXCEEDED'));
+  assert.ok(spec.includes('50,000'));
+  assert.ok(spec.includes('mounted'));
+  assert.ok(spec.includes('`fragment`'));
+  assert.equal(spec.includes('there is no `hidden` kind'), true);
+  assert.ok(spec.includes('no placeholder'));
 });

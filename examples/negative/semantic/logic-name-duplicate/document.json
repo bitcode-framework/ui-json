@@ -1,22 +1,25 @@
 {
-  "name": "logic-name-duplicate-doc",
+  "name": "logic-name-duplicate",
   "logic": {
     "computed": {
-      "total": {
-        "params": [],
-        "returns": "number",
-        "body": [{ "kind": "return", "value": { "kind": "literal", "value": 1 } }]
+      "foo": {
+        "expr": "1"
       }
     },
     "handlers": {
-      "total": {
-        "params": [],
-        "returns": "number",
-        "body": [{ "kind": "return", "value": { "kind": "literal", "value": 2 } }]
+      "foo": {
+        "steps": [
+          {
+            "return": null
+          }
+        ]
       }
     }
   },
-  "blocks": [
-    { "blockId": "ui.text", "props": { "textKey": "ui.total" } }
-  ]
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    }
+  }
 }

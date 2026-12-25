@@ -1,0 +1,13 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "$if",
+    "$if": true,
+    "then": {
+      "type": "ui/text",
+      "props": {
+        "textKey": "x"
+      }
+    }
+  }
+}

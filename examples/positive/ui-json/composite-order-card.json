@@ -1,0 +1,66 @@
+{
+  "name": "order-card",
+  "description": "Composite component document (type sales/order-card): inputs, slots, $bind forwarding, emit and command target.",
+  "inputs": {
+    "orderId": {
+      "type": "string",
+      "required": true
+    },
+    "customer": {
+      "type": "string",
+      "bindable": true
+    }
+  },
+  "slots": {
+    "header": {
+      "fallback": {
+        "type": "ui/heading",
+        "props": {
+          "textKey": "sales.order.title"
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "ui/form",
+    "id": "orderForm",
+    "children": [
+      {
+        "$slot": "header"
+      },
+      {
+        "type": "ui/input-text",
+        "id": "customerInput",
+        "props": {
+          "name": "customer",
+          "labelKey": "sales.order.customer.label",
+          "value": {
+            "$bind": "args.customer"
+          }
+        }
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "sales.order.open"
+        },
+        "events": {
+          "press": {
+            "type": "local",
+            "effects": [
+              {
+                "type": "emit",
+                "event": "open",
+                "payload": {
+                  "id": {
+                    "$expr": "args.orderId"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

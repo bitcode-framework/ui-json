@@ -1,0 +1,20 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/button",
+    "props": {
+      "textKey": "x"
+    },
+    "events": {
+      "press": {
+        "type": "local",
+        "effects": [
+          {
+            "type": "closeOverlay",
+            "overlayId": "o"
+          }
+        ]
+      }
+    }
+  }
+}

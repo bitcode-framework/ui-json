@@ -1,0 +1,36 @@
+{
+  "specVersion": "v1",
+  "name": "profile-sample",
+  "suite": "profiles",
+  "cases": [
+    {
+      "id": "web-ssr-rawhtml",
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "components": [
+            "ui/raw-html"
+          ]
+        }
+      },
+      "document": {
+        "name": "raw-html-page",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<b>Trusted</b>"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_RAWHTML_UNSUPPORTED"
+      }
+    }
+  ]
+}

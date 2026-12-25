@@ -1,0 +1,74 @@
+{
+  "specVersion": "v1",
+  "name": "expressions-sample",
+  "description": "Expression conformance wrapper covering value, error and denied expectations.",
+  "suite": "expressions",
+  "cases": [
+    {
+      "id": "value-add",
+      "expr": {
+        "kind": "op",
+        "op": "add",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 2
+          },
+          {
+            "kind": "literal",
+            "value": 3
+          }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": 5
+      }
+    },
+    {
+      "id": "error-arith",
+      "expr": {
+        "kind": "op",
+        "op": "div",
+        "args": [
+          {
+            "kind": "literal",
+            "value": 1
+          },
+          {
+            "kind": "literal",
+            "value": 0
+          }
+        ]
+      },
+      "scope": {},
+      "expect": {
+        "kind": "error",
+        "code": "EXPR_OP_DIV_ZERO"
+      }
+    },
+    {
+      "id": "denied-field",
+      "expr": {
+        "kind": "path",
+        "path": "values.secret"
+      },
+      "scope": {
+        "values": {
+          "secret": 1
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "permissions": {
+          "allowedValueFields": []
+        }
+      },
+      "expect": {
+        "kind": "denied",
+        "reason": "unauthorized-field"
+      }
+    }
+  ]
+}

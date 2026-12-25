@@ -1,0 +1,6 @@
+{
+  "name": "probe",
+  "root": {
+    "$if": true
+  }
+}

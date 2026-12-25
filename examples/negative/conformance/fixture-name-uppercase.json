@@ -1,0 +1,17 @@
+{
+  "name": "Probe",
+  "cases": [
+    {
+      "id": "x",
+      "expr": {
+        "kind": "literal",
+        "value": 1
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": 1
+      }
+    }
+  ]
+}

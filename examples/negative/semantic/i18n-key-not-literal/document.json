@@ -1,0 +1,11 @@
+{
+  "name": "i18n-key-not-literal",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": {
+        "$literal": "probe.text"
+      }
+    }
+  }
+}

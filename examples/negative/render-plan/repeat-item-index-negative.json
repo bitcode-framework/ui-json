@@ -1,0 +1,18 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "repeat",
+    "key": "r:0",
+    "items": [
+      {
+        "key": "r-0",
+        "index": -1,
+        "node": {
+          "kind": "element",
+          "key": "e:0",
+          "type": "ui/text"
+        }
+      }
+    ]
+  }
+}

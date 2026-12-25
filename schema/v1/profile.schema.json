@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/profile.schema.json",
   "title": "ui-json output profile capability manifest v1",
-  "description": "Capability declaration for a ui-json output profile. Capability mismatches are fail-loud (PROFILE_*): a renderer or compiler MUST NOT silently fall back.",
+  "description": "Capability declaration for one v1 output profile family. The v1 family closed set has six members (web, web-ssr, flutter, react-native, email, print); this WP-UJ-02b schema covers the four interactive profiles (web, web-ssr, flutter, react-native), while email and print capability manifests are v1 completeness normative in WP-UJ-02d in the same edition v1 (no deferral outside v1). Capability mismatches are fail-loud (PROFILE_*); there is no platform x framework profile.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,76 +17,31 @@
       "type": "string"
     },
     "capabilities": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "blocks",
-        "rawHtml",
-        "layerH",
-        "actions"
-      ],
-      "properties": {
-        "blocks": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/blockId",
-            "not": {
-              "const": "rawHtml"
-            }
-          }
-        },
-        "components": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "$ref": "#/$defs/componentRef"
-          }
-        },
-        "rawHtml": {
-          "type": "boolean"
-        },
-        "layerH": {
-          "type": "boolean"
-        },
-        "actions": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "local",
-              "handler",
-              "url",
-              "model",
-              "operation",
-              "ref"
-            ]
-          }
-        }
-      }
+      "$ref": "#/$defs/capabilities"
     }
   },
   "allOf": [
     {
       "if": {
+        "type": "object",
+        "required": [
+          "profile"
+        ],
         "properties": {
           "profile": {
             "const": "web-ssr"
           }
-        },
-        "required": [
-          "profile"
-        ],
-        "type": "object"
+        }
       },
       "then": {
         "properties": {
           "capabilities": {
+            "type": "object",
             "properties": {
-              "layerH": {
+              "rawHtml": {
                 "const": false
               },
-              "rawHtml": {
+              "layerH": {
                 "const": false
               }
             }
@@ -96,19 +51,23 @@
     },
     {
       "if": {
-        "properties": {
-          "profile": {
-            "const": "flutter"
-          }
-        },
+        "type": "object",
         "required": [
           "profile"
         ],
-        "type": "object"
+        "properties": {
+          "profile": {
+            "enum": [
+              "flutter",
+              "react-native"
+            ]
+          }
+        }
       },
       "then": {
         "properties": {
           "capabilities": {
+            "type": "object",
             "properties": {
               "rawHtml": {
                 "const": false
@@ -139,7 +98,6 @@
         }
       },
       "then": {
-        "type": "object",
         "properties": {
           "capabilities": {
             "type": "object",
@@ -147,12 +105,12 @@
               "actions": {
                 "type": "array",
                 "items": {
-                  "enum": [
-                    "local",
-                    "url",
-                    "model",
-                    "operation"
-                  ]
+                  "not": {
+                    "enum": [
+                      "handler",
+                      "ref"
+                    ]
+                  }
                 }
               }
             }
@@ -162,20 +120,124 @@
     }
   ],
   "$defs": {
+    "stylesCapability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reactive": {
+          "type": "boolean"
+        },
+        "states": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/styleStateName"
+          }
+        },
+        "breakpoints": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/styleBreakpointName"
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rawHtml",
+        "layerH",
+        "actions"
+      ],
+      "properties": {
+        "rawHtml": {
+          "type": "boolean"
+        },
+        "layerH": {
+          "type": "boolean"
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/actionTypeName"
+          }
+        },
+        "effects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/effectTypeName"
+          }
+        },
+        "components": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/componentType"
+          }
+        },
+        "styles": {
+          "$ref": "#/$defs/stylesCapability"
+        }
+      }
+    },
+    "styleBreakpointName": {
+      "enum": [
+        "sm",
+        "md",
+        "lg",
+        "xl"
+      ]
+    },
+    "styleStateName": {
+      "enum": [
+        "hover",
+        "focus",
+        "focusVisible",
+        "active",
+        "disabled",
+        "selected",
+        "invalid"
+      ]
+    },
+    "componentType": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(?:/[a-z][a-z0-9-]*)+$"
+    },
+    "effectTypeName": {
+      "enum": [
+        "setValue",
+        "setMeta",
+        "setError",
+        "resetForm",
+        "refreshDataSource",
+        "invalidateKey",
+        "toast",
+        "navigate",
+        "emit"
+      ]
+    },
+    "actionTypeName": {
+      "enum": [
+        "operation",
+        "model",
+        "url",
+        "local",
+        "handler",
+        "ref",
+        "command"
+      ]
+    },
     "profileId": {
       "enum": [
         "web",
         "web-ssr",
-        "flutter"
+        "flutter",
+        "react-native"
       ]
-    },
-    "blockId": {
-      "type": "string",
-      "pattern": "^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)*$"
-    },
-    "componentRef": {
-      "type": "string",
-      "pattern": "^(?:[a-z][a-zA-Z0-9_-]*::)?(?:components@)?[a-z0-9][a-z0-9/_-]*$"
     }
   }
 }

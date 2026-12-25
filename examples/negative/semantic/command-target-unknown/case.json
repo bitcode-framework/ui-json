@@ -1,0 +1,9 @@
+{
+  "name": "command-target-unknown",
+  "description": "Semantic: command action target id does not exist in the document.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_COMMAND_TARGET_UNKNOWN"
+  ]
+}

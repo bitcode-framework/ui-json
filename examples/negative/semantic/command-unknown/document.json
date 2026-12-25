@@ -1,0 +1,29 @@
+{
+  "name": "command-unknown",
+  "root": {
+    "type": "ui/form",
+    "children": [
+      {
+        "type": "ui/input-text",
+        "id": "nameInput",
+        "props": {
+          "name": "name",
+          "labelKey": "probe.name"
+        }
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "probe.button"
+        },
+        "events": {
+          "press": {
+            "type": "command",
+            "target": "nameInput",
+            "command": "teleport"
+          }
+        }
+      }
+    ]
+  }
+}

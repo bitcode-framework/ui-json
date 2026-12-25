@@ -1,0 +1,22 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/button",
+    "props": {
+      "textKey": "x"
+    },
+    "events": {
+      "press": {
+        "type": "local",
+        "effects": [
+          {
+            "type": "toast",
+            "level": "info",
+            "messageKey": "k",
+            "message": "m"
+          }
+        ]
+      }
+    }
+  }
+}

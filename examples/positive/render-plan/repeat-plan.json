@@ -1,0 +1,47 @@
+{
+  "profile": "flutter",
+  "root": {
+    "kind": "element",
+    "key": "ui/form:0",
+    "type": "ui/form",
+    "props": {
+      "titleKey": "sales.order.title"
+    },
+    "flags": {
+      "disabled": true,
+      "readOnly": true,
+      "required": false
+    },
+    "style": {
+      "base": {
+        "display": "flex",
+        "flexDirection": "column"
+      }
+    },
+    "children": [
+      {
+        "kind": "repeat",
+        "key": "repeat:0.0",
+        "items": [
+          {
+            "key": "row-a",
+            "index": 0,
+            "node": {
+              "kind": "element",
+              "key": "ui/text:0.0.0.0",
+              "type": "ui/text",
+              "props": {
+                "textKey": "rows.a"
+              },
+              "flags": {
+                "disabled": true,
+                "readOnly": true,
+                "required": false
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

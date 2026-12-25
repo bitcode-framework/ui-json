@@ -1,0 +1,23 @@
+{
+  "name": "logic-ref-unresolved",
+  "logic": {
+    "handlers": {
+      "run": {
+        "steps": [
+          {
+            "callAction": {
+              "type": "ref",
+              "ref": "missingHandler"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    }
+  }
+}

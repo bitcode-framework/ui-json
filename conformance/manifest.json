@@ -24,6 +24,18 @@
     {
       "suite": "profiles",
       "fixtures": ["profiles/sample.json"]
+    },
+    {
+      "suite": "render-plan",
+      "fixtures": ["render-plan/sample.json"]
+    },
+    {
+      "suite": "ssr",
+      "fixtures": ["ssr/sample.json"]
+    },
+    {
+      "suite": "text-expressions",
+      "fixtures": ["text-expressions/sample.json"]
     }
   ]
 }

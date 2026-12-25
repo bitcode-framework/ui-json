@@ -1,0 +1,7 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "type": "ui/text"
+  }
+}

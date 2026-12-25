@@ -1,0 +1,128 @@
+{
+  "name": "command-actions",
+  "description": "Typed component command actions with target, command, A6 input forms, itemKey and callbacks.",
+  "state": {
+    "selectedRowId": "r1",
+    "rows": [
+      {
+        "id": "r1",
+        "name": "One"
+      },
+      {
+        "id": "r2",
+        "name": "Two"
+      }
+    ]
+  },
+  "root": {
+    "type": "ui/form",
+    "id": "commandForm",
+    "children": [
+      {
+        "type": "ui/input-text",
+        "id": "customerInput",
+        "props": {
+          "name": "customer",
+          "labelKey": "commands.customer"
+        }
+      },
+      {
+        "type": "acme/chart",
+        "id": "salesChart",
+        "props": {
+          "series": [],
+          "height": 240
+        }
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "commands.focusCustomer"
+        },
+        "events": {
+          "press": {
+            "type": "command",
+            "target": "customerInput",
+            "command": "focus",
+            "onSuccess": [
+              {
+                "type": "toast",
+                "level": "info",
+                "messageKey": "commands.focused"
+              }
+            ],
+            "onError": [
+              {
+                "type": "setError",
+                "path": "customer",
+                "error": "commands.failed"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "commands.focusPoint"
+        },
+        "events": {
+          "press": {
+            "type": "command",
+            "target": "salesChart",
+            "command": "focusPoint",
+            "input": {
+              "$expr": "values.index"
+            }
+          }
+        }
+      },
+      {
+        "$for": {
+          "items": "values.rows",
+          "as": "row",
+          "key": "$self.id"
+        },
+        "children": [
+          {
+            "type": "ui/input-text",
+            "id": "rowInput",
+            "props": {
+              "name": "row",
+              "labelKey": "commands.row"
+            }
+          },
+          {
+            "type": "ui/button",
+            "props": {
+              "textKey": "commands.resetRow"
+            },
+            "events": {
+              "press": {
+                "type": "command",
+                "target": "rowInput",
+                "command": "reset"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "commands.resetSelected"
+        },
+        "events": {
+          "press": {
+            "type": "command",
+            "target": "rowInput",
+            "command": "reset",
+            "itemKey": {
+              "$expr": "values.selectedRowId"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

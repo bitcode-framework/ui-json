@@ -1,0 +1,131 @@
+{
+  "name": "i18n-a11y",
+  "description": "Key-based i18n with explicit params and accessible names/heading semantics.",
+  "state": {
+    "count": 0,
+    "open": false
+  },
+  "root": {
+    "type": "ui/form",
+    "children": [
+      {
+        "type": "ui/heading",
+        "props": {
+          "textKey": "a11y.title",
+          "params": {
+            "count": {
+              "$expr": "values.count"
+            }
+          }
+        },
+        "a11y": {
+          "headingLevel": 1
+        }
+      },
+      {
+        "type": "ui/text",
+        "props": {
+          "textKey": "a11y.summary",
+          "params": {
+            "count": {
+              "$expr": "values.count"
+            }
+          }
+        }
+      },
+      {
+        "type": "ui/alert",
+        "props": {
+          "messageKey": "a11y.alert",
+          "messageParams": {
+            "name": {
+              "$expr": "values.name"
+            }
+          },
+          "level": "warning"
+        }
+      },
+      {
+        "type": "ui/input-text",
+        "props": {
+          "name": "name",
+          "labelKey": "a11y.name.label",
+          "descriptionKey": "a11y.name.help",
+          "placeholderKey": "a11y.name.placeholder",
+          "required": true,
+          "disabled": false,
+          "readOnly": false
+        },
+        "a11y": {
+          "labelKey": "a11y.name.label",
+          "descriptionKey": "a11y.name.help",
+          "labelParams": {
+            "count": {
+              "$expr": "values.count"
+            }
+          },
+          "descriptionParams": {
+            "count": {
+              "$expr": "values.count"
+            }
+          },
+          "role": "textbox"
+        }
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "a11y.save",
+          "variant": "primary",
+          "size": "md",
+          "loading": false
+        },
+        "a11y": {
+          "labelKey": "a11y.save.label",
+          "descriptionKey": "a11y.save.desc"
+        },
+        "events": {
+          "press": {
+            "type": "command",
+            "target": "nameInput",
+            "command": "focus"
+          }
+        }
+      },
+      {
+        "type": "ui/input-text",
+        "id": "nameInput",
+        "props": {
+          "name": "name2",
+          "labelKey": "a11y.name2.label"
+        }
+      },
+      {
+        "type": "ui/dialog",
+        "props": {
+          "open": {
+            "$bind": "values.open"
+          },
+          "titleKey": "a11y.dialog.title",
+          "titleParams": {
+            "count": {
+              "$expr": "values.count"
+            }
+          }
+        },
+        "events": {
+          "close": {
+            "type": "local",
+            "effects": [
+              {
+                "type": "setValue",
+                "path": "values.open",
+                "value": false
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "meta-reserved-write",
+  "root": {
+    "type": "ui/button",
+    "props": {
+      "textKey": "probe.button"
+    },
+    "events": {
+      "press": {
+        "type": "local",
+        "effects": [
+          {
+            "type": "setMeta",
+            "path": "meta.mode",
+            "meta": {
+              "x": 1
+            }
+          }
+        ]
+      }
+    }
+  }
+}

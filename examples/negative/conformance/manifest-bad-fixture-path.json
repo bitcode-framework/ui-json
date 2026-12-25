@@ -1,0 +1,12 @@
+{
+  "specVersion": "v1",
+  "name": "probe",
+  "suites": [
+    {
+      "suite": "expressions",
+      "fixtures": [
+        "../escape.json"
+      ]
+    }
+  ]
+}

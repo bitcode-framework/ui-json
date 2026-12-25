@@ -1,0 +1,76 @@
+{
+  "name": "uses-external-logic",
+  "description": "uses aliases (local + pinned cross-module) called from expressions and ref actions.",
+  "uses": {
+    "pricing": {
+      "path": "logic@logic/pricing",
+      "version": "1.0.0",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "localCalc": {
+      "path": "logic/helpers"
+    }
+  },
+  "logic": {
+    "computed": {
+      "lineTotal": {
+        "params": [
+          "line"
+        ],
+        "expr": "pricing.total(args.line) + localCalc.double(1)"
+      }
+    },
+    "handlers": {
+      "quote": {
+        "params": [
+          "line"
+        ],
+        "steps": [
+          {
+            "callAction": {
+              "type": "ref",
+              "ref": "pricing.quote",
+              "input": {
+                "$expr": "args.line"
+              }
+            },
+            "result": "quoted"
+          },
+          {
+            "return": {
+              "$expr": "args.quoted"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "root": {
+    "type": "ui/form",
+    "children": [
+      {
+        "type": "ui/text",
+        "props": {
+          "text": {
+            "$expr": "pricing.total(values.line)"
+          }
+        }
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "textKey": "uses.quote"
+        },
+        "events": {
+          "press": {
+            "type": "ref",
+            "ref": "quote",
+            "input": {
+              "$expr": "values.line"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

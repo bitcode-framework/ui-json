@@ -1,0 +1,17 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x",
+      "text": {
+        "$expr": {
+          "kind": "literal",
+          "value": {
+            "nested": true
+          }
+        }
+      }
+    }
+  }
+}

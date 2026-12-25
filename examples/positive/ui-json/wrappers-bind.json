@@ -1,0 +1,94 @@
+{
+  "name": "wrappers-bind",
+  "description": "$expr text/AST, $bind to values and bindable args, and $literal with reserved keys.",
+  "inputs": {
+    "qty": {
+      "type": "number",
+      "default": 1,
+      "bindable": true
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "state": {
+    "name": ""
+  },
+  "root": {
+    "type": "ui/form",
+    "children": [
+      {
+        "type": "ui/input-text",
+        "props": {
+          "name": "name",
+          "labelKey": "wrappers.name",
+          "value": {
+            "$bind": "values.name"
+          },
+          "description": {
+            "$literal": {
+              "$expr": "not an expression",
+              "kind": "path",
+              "nested": {
+                "$bind": "values.name"
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "ui/input-number",
+        "props": {
+          "name": "qty",
+          "labelKey": "wrappers.qty",
+          "value": {
+            "$bind": "args.qty"
+          },
+          "error": {
+            "$expr": {
+              "kind": "path",
+              "path": "meta.errors.qty",
+              "optional": true
+            }
+          }
+        }
+      },
+      {
+        "type": "ui/button",
+        "props": {
+          "text": "literal text is data",
+          "textKey": "wrappers.submit"
+        },
+        "events": {
+          "press": {
+            "type": "operation",
+            "name": "sales.save",
+            "input": {
+              "$literal": {
+                "kind": "literal",
+                "$expr": "kept as data",
+                "list": [
+                  1,
+                  true,
+                  null
+                ]
+              }
+            },
+            "onSuccess": [
+              {
+                "type": "setMeta",
+                "path": "meta.ui",
+                "meta": {
+                  "$literal": {
+                    "note": "saved",
+                    "$bind": "ignored"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

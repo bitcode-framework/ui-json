@@ -1,0 +1,9 @@
+{
+  "name": "event-unknown",
+  "description": "Semantic: event trigger not declared by target component manifest.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_EVENT_UNKNOWN"
+  ]
+}

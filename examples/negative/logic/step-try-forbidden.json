@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "handlers": {
+    "run": {
+      "steps": [
+        {
+          "try": [],
+          "catch": []
+        }
+      ]
+    }
+  }
+}

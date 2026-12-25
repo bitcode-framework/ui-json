@@ -1,0 +1,14 @@
+{
+  "name": "style-token-unknown",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    },
+    "style": {
+      "padding": {
+        "$token": "space.99"
+      }
+    }
+  }
+}

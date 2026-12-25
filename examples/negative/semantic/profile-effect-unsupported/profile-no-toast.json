@@ -1,0 +1,26 @@
+{
+  "profile": "web",
+  "capabilities": {
+    "rawHtml": true,
+    "layerH": true,
+    "actions": [
+      "operation",
+      "model",
+      "url",
+      "local",
+      "handler",
+      "ref",
+      "command"
+    ],
+    "effects": [
+      "setValue",
+      "setMeta",
+      "setError",
+      "resetForm",
+      "refreshDataSource",
+      "invalidateKey",
+      "navigate",
+      "emit"
+    ]
+  }
+}

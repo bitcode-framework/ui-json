@@ -1,0 +1,16 @@
+{
+  "type": "acme/chart",
+  "version": "1.0.0",
+  "tier": "native",
+  "profiles": [
+    "web"
+  ],
+  "props": {
+    "series": {
+      "type": "array"
+    }
+  },
+  "implementation": {
+    "electron": "./c.ts"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "chart",
+  "version": "1.0.0",
+  "tier": "composite",
+  "source": "chart.json",
+  "profiles": [
+    "web"
+  ]
+}

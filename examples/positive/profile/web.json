@@ -1,26 +1,65 @@
 {
   "profile": "web",
-  "description": "Interactive web SPA/DOM profile with the full action surface and opt-in rawHtml.",
+  "description": "Web SPA host with rawHtml enabled and full Layer H + commands.",
   "capabilities": {
-    "blocks": [
-      "page.form",
-      "field.currency",
-      "order.lines",
-      "ui.heading",
-      "ui.text",
-      "ui.emptyState"
-    ],
-    "components": [
-      "components@field/text",
-      "components@field/number",
-      "components@field/currency",
-      "components@button/submit",
-      "components@button/quote",
-      "components@button/save",
-      "components@button/print"
-    ],
     "rawHtml": true,
     "layerH": true,
-    "actions": ["local", "handler", "url", "model", "operation", "ref"]
+    "actions": [
+      "operation",
+      "model",
+      "url",
+      "local",
+      "handler",
+      "ref",
+      "command"
+    ],
+    "effects": [
+      "setValue",
+      "setMeta",
+      "setError",
+      "resetForm",
+      "refreshDataSource",
+      "invalidateKey",
+      "toast",
+      "navigate",
+      "emit"
+    ],
+    "components": [
+      "ui/text",
+      "ui/heading",
+      "ui/button",
+      "ui/form",
+      "ui/input-text",
+      "ui/input-number",
+      "ui/input-boolean",
+      "ui/textarea",
+      "ui/select",
+      "ui/alert",
+      "ui/badge",
+      "ui/card",
+      "ui/spinner",
+      "ui/dialog",
+      "ui/raw-html",
+      "sales/order-card",
+      "acme/chart"
+    ],
+    "styles": {
+      "reactive": true,
+      "states": [
+        "hover",
+        "focus",
+        "focusVisible",
+        "active",
+        "disabled",
+        "selected",
+        "invalid"
+      ],
+      "breakpoints": [
+        "sm",
+        "md",
+        "lg",
+        "xl"
+      ]
+    }
   }
 }

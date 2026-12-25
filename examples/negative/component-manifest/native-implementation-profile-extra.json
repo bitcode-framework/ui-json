@@ -1,0 +1,18 @@
+{
+  "type": "acme/chart",
+  "version": "2.1.0",
+  "tier": "native",
+  "profiles": [
+    "web"
+  ],
+  "props": {
+    "series": {
+      "type": "array",
+      "required": true
+    }
+  },
+  "implementation": {
+    "web": "./adapters/chart-web.ts",
+    "flutter": "./adapters/chart_flutter.dart"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "for-name-shadowed",
+  "description": "Semantic: $for as name shadows a declared input name.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_FOR_NAME_SHADOWED"
+  ]
+}

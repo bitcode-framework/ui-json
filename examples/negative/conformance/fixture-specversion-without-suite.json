@@ -1,0 +1,18 @@
+{
+  "specVersion": "v1",
+  "name": "probe",
+  "cases": [
+    {
+      "id": "v1",
+      "expr": {
+        "kind": "literal",
+        "value": 1
+      },
+      "scope": {},
+      "expect": {
+        "kind": "value",
+        "value": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "event-unknown",
+  "root": {
+    "type": "ui/button",
+    "props": {
+      "textKey": "probe.button"
+    },
+    "events": {
+      "click": {
+        "type": "local",
+        "effects": [
+          {
+            "type": "setValue",
+            "path": "values.x",
+            "value": 1
+          }
+        ]
+      }
+    }
+  }
+}

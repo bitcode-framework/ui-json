@@ -1,0 +1,8 @@
+{
+  "name": "probe",
+  "routes": [
+    {
+      "to": "app/home"
+    }
+  ]
+}

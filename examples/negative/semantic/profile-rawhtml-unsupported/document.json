@@ -1,0 +1,9 @@
+{
+  "name": "profile-rawhtml-unsupported",
+  "root": {
+    "type": "ui/raw-html",
+    "props": {
+      "html": "<p>ok</p>"
+    }
+  }
+}

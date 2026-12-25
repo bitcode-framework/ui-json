@@ -1,0 +1,7 @@
+{
+  "profile": "web",
+  "capabilities": {
+    "rawHtml": true,
+    "layerH": true
+  }
+}

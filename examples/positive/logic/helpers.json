@@ -1,0 +1,33 @@
+{
+  "version": "1.0.0",
+  "description": "Small shared helpers.",
+  "computed": {
+    "double": {
+      "params": [
+        "v"
+      ],
+      "expr": "args.v * 2"
+    }
+  },
+  "handlers": {
+    "formatLabel": {
+      "params": [
+        "v"
+      ],
+      "steps": [
+        {
+          "return": {
+            "text": {
+              "$expr": "args.v"
+            },
+            "literal": {
+              "$literal": {
+                "kind": "note"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

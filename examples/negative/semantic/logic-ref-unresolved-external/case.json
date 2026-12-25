@@ -1,0 +1,12 @@
+{
+  "name": "logic-ref-unresolved-external",
+  "description": "Semantic: uses alias computed call does not resolve to an export.",
+  "document": "document.json",
+  "profile": "web",
+  "modules": {
+    "logic/order-rules": "order-rules.json"
+  },
+  "expect": [
+    "LOGIC_REF_UNRESOLVED"
+  ]
+}

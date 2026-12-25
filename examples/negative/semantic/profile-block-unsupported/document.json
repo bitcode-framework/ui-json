@@ -1,9 +1,0 @@
-{
-  "name": "profile-block-unsupported-doc",
-  "blocks": [
-    {
-      "blockId": "chart.bar",
-      "props": { "titleKey": "ui.chart" }
-    }
-  ]
-}

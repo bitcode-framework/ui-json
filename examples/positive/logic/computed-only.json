@@ -1,0 +1,28 @@
+{
+  "version": "0.1.0",
+  "description": "Computed exports only.",
+  "computed": {
+    "tax": {
+      "params": [
+        "amount"
+      ],
+      "expr": "math.round(args.amount * 0.11)"
+    },
+    "taxed": {
+      "params": [
+        "amount"
+      ],
+      "steps": [
+        {
+          "let": "base",
+          "value": 100
+        },
+        {
+          "return": {
+            "$expr": "args.base + args.amount"
+          }
+        }
+      ]
+    }
+  }
+}

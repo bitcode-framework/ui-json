@@ -1,0 +1,56 @@
+{
+  "profile": "react-native",
+  "description": "React Native primitives host; rawHtml disabled.",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": true,
+    "actions": [
+      "operation",
+      "model",
+      "url",
+      "local",
+      "handler",
+      "ref",
+      "command"
+    ],
+    "effects": [
+      "setValue",
+      "setMeta",
+      "setError",
+      "resetForm",
+      "refreshDataSource",
+      "invalidateKey",
+      "toast",
+      "navigate",
+      "emit"
+    ],
+    "components": [
+      "ui/text",
+      "ui/button",
+      "ui/form",
+      "ui/input-text",
+      "ui/alert",
+      "ui/card",
+      "ui/spinner",
+      "ui/dialog"
+    ],
+    "styles": {
+      "reactive": true,
+      "states": [
+        "hover",
+        "focus",
+        "focusVisible",
+        "active",
+        "disabled",
+        "selected",
+        "invalid"
+      ],
+      "breakpoints": [
+        "sm",
+        "md",
+        "lg",
+        "xl"
+      ]
+    }
+  }
+}

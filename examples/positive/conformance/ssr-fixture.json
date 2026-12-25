@@ -1,0 +1,70 @@
+{
+  "specVersion": "v1",
+  "name": "ssr-sample",
+  "suite": "ssr",
+  "cases": [
+    {
+      "id": "ssr-minimal",
+      "document": {
+        "name": "mini",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "mini.text"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "components": [
+            "ui/text"
+          ],
+          "styles": {
+            "reactive": true
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<div data-bc=\"ui/text\">mini.text</div>",
+        "plan": {
+          "profile": "web-ssr",
+          "root": {
+            "kind": "element",
+            "key": "ui/text:0",
+            "type": "ui/text",
+            "props": {
+              "textKey": "mini.text"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "inert": true
+          }
+        }
+      }
+    }
+  ]
+}

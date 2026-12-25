@@ -1,0 +1,39 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "slot",
+    "key": "slot:main",
+    "name": "main",
+    "children": [
+      {
+        "kind": "element",
+        "key": "ui/heading:0",
+        "type": "ui/heading",
+        "props": {
+          "textKey": "page.heading"
+        },
+        "flags": {
+          "disabled": false,
+          "readOnly": false,
+          "required": false
+        },
+        "a11y": {
+          "headingLevel": 1
+        }
+      },
+      {
+        "kind": "element",
+        "key": "ui/text:1",
+        "type": "ui/text",
+        "props": {
+          "textKey": "page.body"
+        },
+        "flags": {
+          "disabled": false,
+          "readOnly": false,
+          "required": false
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "logic-ref-unresolved",
+  "description": "Semantic: ref action targets an undeclared handler.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "LOGIC_REF_UNRESOLVED"
+  ]
+}

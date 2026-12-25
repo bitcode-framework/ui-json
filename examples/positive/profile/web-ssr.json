@@ -1,22 +1,61 @@
 {
   "profile": "web-ssr",
-  "description": "Server-rendered public web profile: initial render only, no Layer H, no rawHtml.",
+  "description": "SSR HTML host: descriptors inert, no Layer H execution, rawHtml rejected.",
   "capabilities": {
-    "blocks": [
-      "page.form",
-      "field.currency",
-      "order.lines",
-      "ui.heading",
-      "ui.text",
-      "ui.emptyState"
-    ],
-    "components": [
-      "components@field/text",
-      "components@field/number",
-      "components@field/currency"
-    ],
     "rawHtml": false,
     "layerH": false,
-    "actions": []
+    "actions": [
+      "operation",
+      "model",
+      "url",
+      "local",
+      "command"
+    ],
+    "effects": [
+      "setValue",
+      "setMeta",
+      "setError",
+      "resetForm",
+      "refreshDataSource",
+      "invalidateKey",
+      "toast",
+      "navigate",
+      "emit"
+    ],
+    "components": [
+      "ui/text",
+      "ui/heading",
+      "ui/button",
+      "ui/form",
+      "ui/input-text",
+      "ui/input-number",
+      "ui/input-boolean",
+      "ui/textarea",
+      "ui/select",
+      "ui/alert",
+      "ui/badge",
+      "ui/card",
+      "ui/spinner",
+      "ui/dialog",
+      "sales/order-card"
+    ],
+    "styles": {
+      "reactive": true,
+      "states": [
+        "hover",
+        "focus",
+        "focusVisible",
+        "active",
+        "disabled",
+        "selected",
+        "invalid"
+      ],
+      "breakpoints": [
+        "sm",
+        "md",
+        "lg",
+        "xl"
+      ]
+    }
   }
 }

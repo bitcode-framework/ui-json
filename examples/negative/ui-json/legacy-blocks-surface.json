@@ -1,0 +1,11 @@
+{
+  "name": "probe",
+  "blocks": [
+    {
+      "blockId": "ui.text",
+      "props": {
+        "textKey": "x"
+      }
+    }
+  ]
+}

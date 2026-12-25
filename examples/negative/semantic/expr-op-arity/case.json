@@ -1,4 +1,8 @@
 {
+  "name": "expr-op-arity",
+  "description": "Semantic: binary operator eq with one argument.",
+  "document": "document.json",
+  "profile": "web",
   "expect": [
     "EXPR_OP_ARITY"
   ]

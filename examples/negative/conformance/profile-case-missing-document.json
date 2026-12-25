@@ -1,0 +1,14 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "manifest": {
+        "profile": "web"
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    }
+  ]
+}

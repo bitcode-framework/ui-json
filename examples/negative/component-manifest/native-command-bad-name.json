@@ -1,0 +1,19 @@
+{
+  "type": "acme/chart",
+  "version": "1.0.0",
+  "tier": "native",
+  "profiles": [
+    "web"
+  ],
+  "props": {
+    "series": {
+      "type": "array"
+    }
+  },
+  "commands": {
+    "focus-point": {}
+  },
+  "implementation": {
+    "web": "./c.ts"
+  }
+}

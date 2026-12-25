@@ -1,0 +1,9 @@
+{
+  "type": "acme/divider",
+  "version": "1.0.0",
+  "tier": "composite",
+  "source": "divider.json",
+  "profiles": [
+    "web"
+  ]
+}

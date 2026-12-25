@@ -1,0 +1,25 @@
+{
+  "name": "logic-ref-unresolved-external",
+  "uses": {
+    "rules": {
+      "path": "logic@logic/order-rules"
+    }
+  },
+  "logic": {
+    "computed": {
+      "total": {
+        "expr": {
+          "kind": "call",
+          "fn": "rules.doesNotExist",
+          "args": []
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "probe.text"
+    }
+  }
+}

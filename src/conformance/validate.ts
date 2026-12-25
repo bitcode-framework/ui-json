@@ -7,6 +7,11 @@ export const SUITE_NAMES = [
   'actions',
   'ssr',
   'text-expressions',
+  'router',
+  'styles',
+  'data-sources',
+  'components',
+  'codec',
 ] as const;
 
 export type ConformanceSuiteName = (typeof SUITE_NAMES)[number];
@@ -25,7 +30,14 @@ const CATEGORIES: ReadonlySet<string> = new Set([
   'permission',
 ]);
 
-const PROFILE_IDS: ReadonlySet<string> = new Set(['web', 'web-ssr', 'flutter', 'react-native']);
+const PROFILE_IDS: ReadonlySet<string> = new Set([
+  'web',
+  'web-ssr',
+  'flutter',
+  'react-native',
+  'email',
+  'print',
+]);
 
 const FIXTURE_PATH_RE = /^[a-z0-9][a-z0-9/_.-]*\.json$/;
 const CASE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -60,6 +72,13 @@ const EXPECT_KINDS: ReadonlySet<string> = new Set([
   'plan',
   'canonical',
   'ssr',
+  'actions',
+  'route',
+  'style',
+  'trace',
+  'resolved',
+  'decoded',
+  'encoded',
 ]);
 
 const SUITE_EXPECT_KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -68,8 +87,14 @@ const SUITE_EXPECT_KINDS: Readonly<Record<string, ReadonlySet<string>>> = {
   document: new Set(['valid', 'diagnostic']),
   'render-plan': new Set(['plan', 'diagnostic']),
   profiles: new Set(['valid', 'diagnostic']),
+  actions: new Set(['actions', 'diagnostic']),
   ssr: new Set(['ssr', 'diagnostic']),
   'text-expressions': new Set(['canonical', 'error']),
+  router: new Set(['route', 'ssr', 'diagnostic']),
+  styles: new Set(['style', 'diagnostic']),
+  'data-sources': new Set(['trace', 'diagnostic']),
+  components: new Set(['valid', 'diagnostic', 'resolved']),
+  codec: new Set(['decoded', 'encoded', 'diagnostic']),
 };
 
 const DENIED_REASONS: ReadonlySet<string> = new Set([
@@ -350,11 +375,29 @@ function validateCaseForSuite(
     case 'profiles':
       validateProfileCase(caseValue, label, errors);
       break;
+    case 'actions':
+      validateActionCase(caseValue, label, errors);
+      break;
     case 'ssr':
       validateSsrCase(caseValue, label, errors);
       break;
     case 'text-expressions':
       validateTextExpressionCase(caseValue, label, errors);
+      break;
+    case 'router':
+      validateRouterCase(caseValue, label, errors);
+      break;
+    case 'styles':
+      validateStyleCase(caseValue, label, errors);
+      break;
+    case 'data-sources':
+      validateDataSourceCase(caseValue, label, errors);
+      break;
+    case 'components':
+      validateComponentCase(caseValue, label, errors);
+      break;
+    case 'codec':
+      validateCodecCase(caseValue, label, errors);
       break;
     default:
       validateReservedSuiteCase(caseValue, label, errors);
@@ -461,14 +504,37 @@ function validateDocumentCase(
   label: string,
   errors: string[],
 ): void {
-  checkClosed(caseValue, ['id', 'description', 'notes', 'document', 'manifest', 'expect'], label, errors);
+  checkClosed(
+    caseValue,
+    ['id', 'description', 'notes', 'document', 'manifest', 'manifests', 'profile', 'expect'],
+    label,
+    errors,
+  );
   if (!isPlainRecord(caseValue.document) || Object.keys(caseValue.document).length === 0) {
     errors.push(`${label}: document must be a non-empty object`);
   }
   if (hasOwn(caseValue, 'manifest') && (!isPlainRecord(caseValue.manifest) || Object.keys(caseValue.manifest).length === 0)) {
     errors.push(`${label}: manifest must be a non-empty object`);
   }
+  if (hasOwn(caseValue, 'manifests')) {
+    if (!isPlainRecord(caseValue.manifests) || Object.keys(caseValue.manifests).length === 0) {
+      errors.push(`${label}: manifests must be a non-empty object`);
+    }
+  }
+  if (hasOwn(caseValue, 'profile')) validateProfileRef(caseValue.profile, `${label}.profile`, errors);
   validateCommonCaseFields(caseValue, label, errors);
+}
+
+function validateProfileRef(value: unknown, label: string, errors: string[]): void {
+  if (typeof value === 'string') {
+    if (!PROFILE_IDS.has(value)) {
+      errors.push(`${label}: profile must be one of web, web-ssr, flutter, react-native, email, print`);
+    }
+    return;
+  }
+  if (!isPlainRecord(value) || Object.keys(value).length === 0) {
+    errors.push(`${label}: must be a profile id or non-empty capability manifest object`);
+  }
 }
 
 function validateRenderPlanCase(
@@ -486,7 +552,7 @@ function validateRenderPlanCase(
     errors.push(`${label}: document must be a non-empty object`);
   }
   if (typeof caseValue.profile !== 'string' || !PROFILE_IDS.has(caseValue.profile)) {
-    errors.push(`${label}: profile must be one of web, web-ssr, flutter, react-native`);
+    errors.push(`${label}: profile must be one of web, web-ssr, flutter, react-native, email, print`);
   }
   if (hasOwn(caseValue, 'scope')) validateScope(caseValue.scope, `${label}.scope`, errors);
   validateCommonCaseFields(caseValue, label, errors);
@@ -499,15 +565,237 @@ function validateProfileCase(
 ): void {
   checkClosed(
     caseValue,
-    ['id', 'description', 'notes', 'manifest', 'document', 'expect'],
+    ['id', 'description', 'notes', 'manifest', 'document', 'router', 'expect'],
     label,
     errors,
   );
   if (!isPlainRecord(caseValue.manifest) || Object.keys(caseValue.manifest).length === 0) {
     errors.push(`${label}: manifest must be a non-empty object`);
   }
+  const hasDocument = hasOwn(caseValue, 'document');
+  const hasRouter = hasOwn(caseValue, 'router');
+  if (hasDocument === hasRouter) {
+    errors.push(`${label}: exactly one of document or router is required`);
+  }
+  if (hasDocument && (!isPlainRecord(caseValue.document) || Object.keys(caseValue.document).length === 0)) {
+    errors.push(`${label}: document must be a non-empty object`);
+  }
+  if (hasRouter && (!isPlainRecord(caseValue.router) || Object.keys(caseValue.router).length === 0)) {
+    errors.push(`${label}: router must be a non-empty object`);
+  }
+  validateCommonCaseFields(caseValue, label, errors);
+}
+
+function validateActionCase(
+  caseValue: Record<string, unknown>,
+  label: string,
+  errors: string[],
+): void {
+  checkClosed(
+    caseValue,
+    ['id', 'description', 'notes', 'document', 'profile', 'scope', 'trigger', 'action', 'expect'],
+    label,
+    errors,
+  );
   if (!isPlainRecord(caseValue.document) || Object.keys(caseValue.document).length === 0) {
     errors.push(`${label}: document must be a non-empty object`);
+  }
+  if (hasOwn(caseValue, 'profile')) validateProfileRef(caseValue.profile, `${label}.profile`, errors);
+  if (!hasOwn(caseValue, 'scope')) {
+    errors.push(`${label}: missing scope`);
+  } else {
+    validateScope(caseValue.scope, `${label}.scope`, errors);
+  }
+  if (hasOwn(caseValue, 'trigger') && (typeof caseValue.trigger !== 'string' || caseValue.trigger.length === 0)) {
+    errors.push(`${label}: trigger must be a non-empty string`);
+  }
+  if (hasOwn(caseValue, 'action') && (!isPlainRecord(caseValue.action) || Object.keys(caseValue.action).length === 0)) {
+    errors.push(`${label}: action must be a non-empty object`);
+  }
+  validateCommonCaseFields(caseValue, label, errors);
+}
+
+function validateRouterCase(
+  caseValue: Record<string, unknown>,
+  label: string,
+  errors: string[],
+): void {
+  checkClosed(
+    caseValue,
+    ['id', 'description', 'notes', 'router', 'profile', 'manifest', 'scope', 'location', 'expect'],
+    label,
+    errors,
+  );
+  if (!isPlainRecord(caseValue.router) || Object.keys(caseValue.router).length === 0) {
+    errors.push(`${label}: router must be a non-empty object`);
+  }
+  if (hasOwn(caseValue, 'profile')) validateProfileRef(caseValue.profile, `${label}.profile`, errors);
+  if (hasOwn(caseValue, 'manifest') && (!isPlainRecord(caseValue.manifest) || Object.keys(caseValue.manifest).length === 0)) {
+    errors.push(`${label}: manifest must be a non-empty object`);
+  }
+  if (hasOwn(caseValue, 'scope')) validateScope(caseValue.scope, `${label}.scope`, errors);
+  const location = caseValue.location;
+  if (!isPlainRecord(location)) {
+    errors.push(`${label}: location must be an object`);
+  } else {
+    checkClosed(location, ['path', 'query'], `${label}.location`, errors);
+    if (typeof location.path !== 'string' || location.path.length === 0) {
+      errors.push(`${label}.location: path must be a non-empty string`);
+    }
+    if (hasOwn(location, 'query') && !isPlainRecord(location.query)) {
+      errors.push(`${label}.location: query must be an object`);
+    }
+  }
+  validateCommonCaseFields(caseValue, label, errors);
+}
+
+function validateStyleCase(
+  caseValue: Record<string, unknown>,
+  label: string,
+  errors: string[],
+): void {
+  checkClosed(
+    caseValue,
+    ['id', 'description', 'notes', 'document', 'profile', 'scope', 'expect'],
+    label,
+    errors,
+  );
+  if (!isPlainRecord(caseValue.document) || Object.keys(caseValue.document).length === 0) {
+    errors.push(`${label}: document must be a non-empty object`);
+  }
+  if (hasOwn(caseValue, 'profile')) validateProfileRef(caseValue.profile, `${label}.profile`, errors);
+  if (hasOwn(caseValue, 'scope')) validateScope(caseValue.scope, `${label}.scope`, errors);
+  validateCommonCaseFields(caseValue, label, errors);
+}
+
+const DATA_SOURCE_STEPS = new Set(['mount', 'resolve', 'reject', 'refresh', 'setScope', 'unmount']);
+
+function validateDataSourceCase(
+  caseValue: Record<string, unknown>,
+  label: string,
+  errors: string[],
+): void {
+  checkClosed(
+    caseValue,
+    ['id', 'description', 'notes', 'document', 'manifest', 'scope', 'steps', 'expect'],
+    label,
+    errors,
+  );
+  if (!isPlainRecord(caseValue.document) || Object.keys(caseValue.document).length === 0) {
+    errors.push(`${label}: document must be a non-empty object`);
+  }
+  if (hasOwn(caseValue, 'manifest')) validateProfileRef(caseValue.manifest, `${label}.manifest`, errors);
+  if (!hasOwn(caseValue, 'scope')) {
+    errors.push(`${label}: missing scope`);
+  } else {
+    validateScope(caseValue.scope, `${label}.scope`, errors);
+  }
+  if (!Array.isArray(caseValue.steps) || caseValue.steps.length === 0) {
+    errors.push(`${label}: steps must be a non-empty array`);
+  } else {
+    caseValue.steps.forEach((step, index) => {
+      const stepLabel = `${label}.steps[${index}]`;
+      if (!isPlainRecord(step)) {
+        errors.push(`${stepLabel}: must be an object`);
+        return;
+      }
+      const type = step.type;
+      if (typeof type !== 'string' || !DATA_SOURCE_STEPS.has(type)) {
+        errors.push(`${stepLabel}: type must be one of mount, resolve, reject, refresh, setScope, unmount`);
+        return;
+      }
+      if (type === 'mount' || type === 'unmount') {
+        checkClosed(step, ['type'], stepLabel, errors);
+        return;
+      }
+      if (type === 'setScope') {
+        checkClosed(step, ['type', 'scope'], stepLabel, errors);
+        if (!hasOwn(step, 'scope')) errors.push(`${stepLabel}: missing scope`);
+        else validateScope(step.scope, `${stepLabel}.scope`, errors);
+        return;
+      }
+      if (type === 'resolve') {
+        checkClosed(step, ['type', 'key', 'payload'], stepLabel, errors);
+        if (typeof step.key !== 'string' || step.key.length === 0) {
+          errors.push(`${stepLabel}: key must be a non-empty string`);
+        }
+        if (!hasOwn(step, 'payload')) errors.push(`${stepLabel}: missing payload`);
+        else if (!isJsonValue(step.payload)) errors.push(`${stepLabel}: payload must be a JSON value`);
+        return;
+      }
+      if (type === 'reject') {
+        checkClosed(step, ['type', 'key', 'error'], stepLabel, errors);
+        if (typeof step.key !== 'string' || step.key.length === 0) {
+          errors.push(`${stepLabel}: key must be a non-empty string`);
+        }
+        if (!hasOwn(step, 'error')) errors.push(`${stepLabel}: missing error`);
+        else if (!isJsonValue(step.error)) errors.push(`${stepLabel}: error must be a JSON value`);
+        return;
+      }
+      checkClosed(step, ['type', 'key'], stepLabel, errors);
+      if (typeof step.key !== 'string' || step.key.length === 0) {
+        errors.push(`${stepLabel}: key must be a non-empty string`);
+      }
+    });
+  }
+  validateCommonCaseFields(caseValue, label, errors);
+}
+
+function validateComponentCase(
+  caseValue: Record<string, unknown>,
+  label: string,
+  errors: string[],
+): void {
+  checkClosed(
+    caseValue,
+    ['id', 'description', 'notes', 'manifest', 'document', 'registry', 'expect'],
+    label,
+    errors,
+  );
+  if (!isPlainRecord(caseValue.manifest) || Object.keys(caseValue.manifest).length === 0) {
+    errors.push(`${label}: manifest must be a non-empty object`);
+  }
+  if (hasOwn(caseValue, 'document') && (!isPlainRecord(caseValue.document) || Object.keys(caseValue.document).length === 0)) {
+    errors.push(`${label}: document must be a non-empty object`);
+  }
+  if (hasOwn(caseValue, 'registry')) {
+    if (!isPlainRecord(caseValue.registry) || Object.keys(caseValue.registry).length === 0) {
+      errors.push(`${label}: registry must be a non-empty object`);
+    } else {
+      for (const [type, versions] of Object.entries(caseValue.registry)) {
+        if (!isPlainRecord(versions) || Object.keys(versions).length === 0) {
+          errors.push(`${label}: registry['${type}'] must be a non-empty object`);
+        }
+      }
+    }
+  }
+  validateCommonCaseFields(caseValue, label, errors);
+}
+
+function validateCodecCase(
+  caseValue: Record<string, unknown>,
+  label: string,
+  errors: string[],
+): void {
+  checkClosed(
+    caseValue,
+    ['id', 'description', 'notes', 'syntax', 'input', 'value', 'expect'],
+    label,
+    errors,
+  );
+  if (caseValue.syntax !== 'jsonc' && caseValue.syntax !== 'yaml' && caseValue.syntax !== 'xml') {
+    errors.push(`${label}: syntax must be jsonc, yaml or xml`);
+  }
+  const hasInput = hasOwn(caseValue, 'input');
+  const hasValue = hasOwn(caseValue, 'value');
+  if (hasInput === hasValue) {
+    errors.push(`${label}: exactly one of input or value is required`);
+  }
+  if (hasInput && typeof caseValue.input !== 'string') {
+    errors.push(`${label}: input must be a string`);
+  }
+  if (hasValue && !isJsonValue(caseValue.value)) {
+    errors.push(`${label}: value must be a JSON value`);
   }
   validateCommonCaseFields(caseValue, label, errors);
 }
@@ -562,8 +850,14 @@ function validateReservedSuiteCase(
     validateDocumentCase,
     validateRenderPlanCase,
     validateProfileCase,
+    validateActionCase,
     validateSsrCase,
     validateTextExpressionCase,
+    validateRouterCase,
+    validateStyleCase,
+    validateDataSourceCase,
+    validateComponentCase,
+    validateCodecCase,
   ];
   for (const form of forms) {
     const probe: string[] = [];
@@ -627,6 +921,47 @@ function validatePermissionSnapshot(value: unknown, label: string, errors: strin
   }
 }
 
+function validateCodeList(value: unknown, label: string, errors: string[]): void {
+  if (!Array.isArray(value)) {
+    errors.push(`${label}: diagnostics must be an array`);
+    return;
+  }
+  for (const code of value) {
+    if (typeof code !== 'string' || !CODE_RE.test(code)) {
+      errors.push(`${label}: diagnostic codes must match ^[A-Z][A-Z0-9_]+$`);
+    }
+  }
+}
+
+function validateStatusCode(value: unknown, label: string, errors: string[]): void {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 200 || value > 599) {
+    errors.push(`${label}: status must be an integer between 200 and 599`);
+  }
+}
+
+function validateNonEmptyStringField(
+  record: Record<string, unknown>,
+  key: string,
+  label: string,
+  errors: string[],
+): void {
+  if (typeof record[key] !== 'string' || (record[key] as string).length === 0) {
+    errors.push(`${label}.${key}: must be a non-empty string`);
+  }
+}
+
+function validateStringArrayField(
+  record: Record<string, unknown>,
+  key: string,
+  label: string,
+  errors: string[],
+): void {
+  const value = record[key];
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string' && item.length > 0)) {
+    errors.push(`${label}.${key}: must be an array of non-empty strings`);
+  }
+}
+
 function validateExpect(expect: unknown, label: string, errors: string[]): void {
   if (!isPlainRecord(expect)) {
     errors.push(`${label}: must be an object`);
@@ -666,9 +1001,12 @@ function validateExpect(expect: unknown, label: string, errors: string[]): void 
       if (hasOwn(expect, 'pathPattern')) validateRegex(expect.pathPattern, label, errors);
       return;
     case 'plan':
-      checkClosed(expect, ['kind', 'plan'], label, errors);
+      checkClosed(expect, ['kind', 'plan', 'diagnostics'], label, errors);
       if (!hasOwn(expect, 'plan')) errors.push(`${label}: missing plan`);
       else if (!isJsonValue(expect.plan)) errors.push(`${label}: plan must be a JSON value`);
+      if (hasOwn(expect, 'diagnostics')) {
+        validateCodeList(expect.diagnostics, `${label}.diagnostics`, errors);
+      }
       return;
     case 'canonical':
       checkClosed(expect, ['kind', 'ast'], label, errors);
@@ -678,13 +1016,199 @@ function validateExpect(expect: unknown, label: string, errors: string[]): void 
       }
       return;
     case 'ssr':
-      checkClosed(expect, ['kind', 'html', 'plan'], label, errors);
+      checkClosed(
+        expect,
+        ['kind', 'html', 'plan', 'head', 'status', 'snapshot', 'diagnostics'],
+        label,
+        errors,
+      );
       if (typeof expect.html !== 'string' || expect.html.length === 0) {
         errors.push(`${label}: html must be a non-empty string`);
       }
       if (hasOwn(expect, 'plan') && !isJsonValue(expect.plan)) {
         errors.push(`${label}: plan must be a JSON value`);
       }
+      if (hasOwn(expect, 'head') && !isPlainRecord(expect.head)) {
+        errors.push(`${label}: head must be an object`);
+      }
+      if (hasOwn(expect, 'status')) validateStatusCode(expect.status, label, errors);
+      if (hasOwn(expect, 'snapshot') && !isJsonValue(expect.snapshot)) {
+        errors.push(`${label}: snapshot must be a JSON value`);
+      }
+      if (hasOwn(expect, 'diagnostics')) {
+        validateCodeList(expect.diagnostics, `${label}.diagnostics`, errors);
+      }
+      return;
+    case 'actions':
+      checkClosed(expect, ['kind', 'events'], label, errors);
+      if (!Array.isArray(expect.events) || expect.events.length === 0) {
+        errors.push(`${label}: events must be a non-empty array`);
+      } else if (!expect.events.every((entry) => isPlainRecord(entry))) {
+        errors.push(`${label}: events entries must be objects`);
+      }
+      return;
+    case 'route': {
+      checkClosed(
+        expect,
+        [
+          'kind',
+          'name',
+          'path',
+          'params',
+          'query',
+          'meta',
+          'matched',
+          'outlet',
+          'head',
+          'status',
+          'redirect',
+          'guards',
+          'keepAlive',
+          'transition',
+        ],
+        label,
+        errors,
+      );
+      if (typeof expect.name !== 'string' && expect.name !== null) {
+        errors.push(`${label}.name: must be a string or null`);
+      }
+      validateNonEmptyStringField(expect, 'path', label, errors);
+      if (!isPlainRecord(expect.params)) errors.push(`${label}.params: must be an object`);
+      if (!isPlainRecord(expect.query)) errors.push(`${label}.query: must be an object`);
+      validateStringArrayField(expect, 'matched', label, errors);
+      if (hasOwn(expect, 'meta') && !isPlainRecord(expect.meta)) {
+        errors.push(`${label}.meta: must be an object`);
+      }
+      if (
+        hasOwn(expect, 'outlet') &&
+        expect.outlet !== null &&
+        typeof expect.outlet !== 'string' &&
+        !isPlainRecord(expect.outlet)
+      ) {
+        errors.push(`${label}.outlet: must be a string, object or null`);
+      }
+      if (hasOwn(expect, 'head') && !isPlainRecord(expect.head)) {
+        errors.push(`${label}.head: must be an object`);
+      }
+      if (hasOwn(expect, 'status')) validateStatusCode(expect.status, label, errors);
+      if (hasOwn(expect, 'redirect')) {
+        const redirect = expect.redirect;
+        if (!isPlainRecord(redirect)) {
+          errors.push(`${label}.redirect: must be an object`);
+        } else {
+          checkClosed(redirect, ['name', 'path', 'replace'], `${label}.redirect`, errors);
+          if (typeof redirect.path !== 'string' || redirect.path.length === 0) {
+            errors.push(`${label}.redirect.path: must be a non-empty string`);
+          }
+          if (hasOwn(redirect, 'name') && typeof redirect.name !== 'string') {
+            errors.push(`${label}.redirect.name: must be a string`);
+          }
+          if (hasOwn(redirect, 'replace') && typeof redirect.replace !== 'boolean') {
+            errors.push(`${label}.redirect.replace: must be a boolean`);
+          }
+        }
+      }
+      if (hasOwn(expect, 'guards')) {
+        const guards = expect.guards;
+        if (
+          !Array.isArray(guards) ||
+          !guards.every(
+            (item) =>
+              item === 'allow' ||
+              item === 'deny' ||
+              item === 'error' ||
+              item === 'timeout' ||
+              item === 'cancel',
+          )
+        ) {
+          errors.push(`${label}.guards: entries must be allow, deny, error, timeout or cancel`);
+        }
+      }
+      if (hasOwn(expect, 'keepAlive')) validateStringArrayField(expect, 'keepAlive', label, errors);
+      if (
+        hasOwn(expect, 'transition') &&
+        expect.transition !== null &&
+        typeof expect.transition !== 'string' &&
+        !isPlainRecord(expect.transition)
+      ) {
+        errors.push(`${label}.transition: must be null, a string or an object`);
+      }
+      return;
+    }
+    case 'style':
+      checkClosed(expect, ['kind', 'style', 'path'], label, errors);
+      if (!isPlainRecord(expect.style)) errors.push(`${label}: style must be an object`);
+      if (hasOwn(expect, 'path') && (typeof expect.path !== 'string' || expect.path.length === 0)) {
+        errors.push(`${label}.path: must be a non-empty string`);
+      }
+      return;
+    case 'trace':
+      checkClosed(expect, ['kind', 'trace'], label, errors);
+      if (!Array.isArray(expect.trace) || expect.trace.length === 0) {
+        errors.push(`${label}: trace must be a non-empty array`);
+        return;
+      }
+      expect.trace.forEach((entry, index) => {
+        const entryLabel = `${label}.trace[${index}]`;
+        if (!isPlainRecord(entry)) {
+          errors.push(`${entryLabel}: must be an object`);
+          return;
+        }
+        checkClosed(
+          entry,
+          ['key', 'status', 'requestId', 'data', 'stale', 'events'],
+          entryLabel,
+          errors,
+        );
+        if (typeof entry.key !== 'string' || entry.key.length === 0) {
+          errors.push(`${entryLabel}.key: must be a non-empty string`);
+        }
+        if (
+          entry.status !== 'idle' &&
+          entry.status !== 'loading' &&
+          entry.status !== 'success' &&
+          entry.status !== 'error'
+        ) {
+          errors.push(`${entryLabel}.status: must be idle, loading, success or error`);
+        }
+        if (
+          hasOwn(entry, 'requestId') &&
+          !(entry.requestId === null || (typeof entry.requestId === 'number' && Number.isInteger(entry.requestId)))
+        ) {
+          errors.push(`${entryLabel}.requestId: must be an integer or null`);
+        }
+        if (hasOwn(entry, 'data') && !isJsonValue(entry.data)) {
+          errors.push(`${entryLabel}.data: must be a JSON value`);
+        }
+        if (hasOwn(entry, 'stale') && typeof entry.stale !== 'boolean') {
+          errors.push(`${entryLabel}.stale: must be a boolean`);
+        }
+        if (hasOwn(entry, 'events')) validateStringArrayField(entry, 'events', entryLabel, errors);
+      });
+      return;
+    case 'resolved': {
+      checkClosed(expect, ['kind', 'resolved', 'diagnostics'], label, errors);
+      const resolved = expect.resolved;
+      if (!isPlainRecord(resolved)) {
+        errors.push(`${label}.resolved: must be an object`);
+      } else {
+        checkClosed(resolved, ['type', 'version'], `${label}.resolved`, errors);
+        validateNonEmptyStringField(resolved, 'type', `${label}.resolved`, errors);
+        validateNonEmptyStringField(resolved, 'version', `${label}.resolved`, errors);
+      }
+      if (hasOwn(expect, 'diagnostics')) {
+        validateCodeList(expect.diagnostics, `${label}.diagnostics`, errors);
+      }
+      return;
+    }
+    case 'decoded':
+      checkClosed(expect, ['kind', 'value'], label, errors);
+      if (!hasOwn(expect, 'value')) errors.push(`${label}: missing value`);
+      else if (!isJsonValue(expect.value)) errors.push(`${label}: value must be a JSON value`);
+      return;
+    case 'encoded':
+      checkClosed(expect, ['kind', 'text'], label, errors);
+      if (typeof expect.text !== 'string') errors.push(`${label}: text must be a string`);
       return;
   }
 }

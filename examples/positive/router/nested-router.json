@@ -1,0 +1,129 @@
+{
+  "name": "nested-erp-router",
+  "routes": [
+    {
+      "path": "/sales",
+      "name": "sales",
+      "layout": {
+        "type": "app/shell",
+        "slots": {
+          "sidebar": {
+            "component": "app/sidebar",
+            "inputs": {
+              "section": "sales"
+            }
+          },
+          "default": {
+            "$outlet": "default"
+          },
+          "detail": {
+            "$outlet": "detail"
+          }
+        }
+      },
+      "children": [
+        {
+          "path": "",
+          "name": "salesIndex",
+          "to": "sales/list"
+        },
+        {
+          "path": "orders/:id",
+          "name": "orderDetail",
+          "to": "sales/order-detail",
+          "outlet": "detail",
+          "guard": {
+            "key": "canViewOrder",
+            "expr": "permissions.facts.canViewOrder",
+            "input": {
+              "id": {
+                "$expr": "args.route.params.id"
+              }
+            },
+            "timeoutMs": 3000
+          },
+          "keepAlive": {
+            "max": 5,
+            "evict": "lru",
+            "scope": "route"
+          },
+          "transition": {
+            "name": "slide-left",
+            "duration": 200,
+            "easing": "ease-out",
+            "reducedMotion": "disable"
+          },
+          "requirements": {
+            "dataSources": [
+              {
+                "key": "order",
+                "source": "sales.order.get",
+                "params": {
+                  "id": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "preload": "both"
+              }
+            ]
+          },
+          "head": {
+            "title": {
+              "key": "orders.detail.title"
+            },
+            "description": {
+              "key": "orders.detail.description"
+            },
+            "canonical": "https://example.test/sales/orders",
+            "robots": "noindex,follow",
+            "openGraph": {
+              "title": {
+                "key": "orders.detail.title"
+              },
+              "type": "article",
+              "image": "https://example.test/og.png",
+              "url": "https://example.test/sales/orders",
+              "siteName": "BitCode",
+              "locale": "en-US"
+            },
+            "twitter": {
+              "card": "summary",
+              "title": {
+                "key": "orders.detail.title"
+              },
+              "image": "https://example.test/og.png",
+              "site": "@bitcode"
+            },
+            "jsonLd": {
+              "@context": "https://schema.org",
+              "@type": "WebPage",
+              "name": "Order detail"
+            },
+            "lang": "en",
+            "dir": "ltr"
+          },
+          "meta": {
+            "section": "sales",
+            "requiresAuth": true,
+            "cacheTtl": 60
+          },
+          "errorBoundary": "app/error"
+        }
+      ],
+      "meta": {
+        "section": "sales"
+      }
+    }
+  ],
+  "notFound": "app/not-found",
+  "forbidden": "app/forbidden",
+  "errorBoundary": "app/error",
+  "head": {
+    "title": {
+      "key": "app.title"
+    },
+    "description": {
+      "key": "app.description"
+    }
+  }
+}

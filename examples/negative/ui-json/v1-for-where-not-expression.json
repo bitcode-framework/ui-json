@@ -1,0 +1,15 @@
+{
+  "name": "probe",
+  "root": {
+    "$for": {
+      "items": "values.x",
+      "where": []
+    },
+    "children": {
+      "type": "ui/text",
+      "props": {
+        "textKey": "x"
+      }
+    }
+  }
+}

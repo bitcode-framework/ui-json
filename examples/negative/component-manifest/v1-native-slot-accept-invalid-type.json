@@ -1,0 +1,25 @@
+{
+  "type": "acme/input-mask",
+  "version": "1.0.0",
+  "tier": "native",
+  "profiles": [
+    "web"
+  ],
+  "props": {
+    "value": {
+      "type": "string"
+    }
+  },
+  "implementation": {
+    "web": "./x.ts"
+  },
+  "slots": {
+    "prefix": {
+      "accept": {
+        "mask": {
+          "type": "blob"
+        }
+      }
+    }
+  }
+}

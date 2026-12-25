@@ -1,0 +1,14 @@
+{
+  "name": "rawhtml-source-invalid",
+  "state": {
+    "asset": "hero"
+  },
+  "root": {
+    "type": "ui/raw-html",
+    "props": {
+      "asset": {
+        "$expr": "values.asset"
+      }
+    }
+  }
+}

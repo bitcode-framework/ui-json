@@ -1,0 +1,11 @@
+{
+  "profile": "email",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": false,
+    "actions": [
+      "local"
+    ],
+    "effects": []
+  }
+}

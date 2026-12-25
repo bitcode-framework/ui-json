@@ -1,0 +1,57 @@
+{
+  "type": "sales/order-card",
+  "version": "2.1.0",
+  "tier": "composite",
+  "source": "order-card.json",
+  "profiles": [
+    "web",
+    "web-ssr",
+    "flutter",
+    "react-native",
+    "email",
+    "print"
+  ],
+  "events": {
+    "open": {
+      "payload": {
+        "id": "string"
+      }
+    }
+  },
+  "commands": {
+    "focusCustomer": {
+      "forward": {
+        "target": "customerInput",
+        "command": "focus"
+      }
+    }
+  },
+  "dependencies": {
+    "ui/card": "^1.2.0",
+    "ui/input-text": "~1.0.0"
+  },
+  "i18n": {
+    "namespace": "sales.orderCard",
+    "keys": [
+      "sales.orderCard.title",
+      "sales.orderCard.empty"
+    ]
+  },
+  "dataSources": {
+    "orders": {
+      "source": "sales.order.list",
+      "kind": "list",
+      "required": true,
+      "description": "Order rows exposed by the card"
+    },
+    "selected": {
+      "source": "sales.order.get",
+      "kind": "record"
+    }
+  },
+  "deprecated": {
+    "messageKey": "sales.orderCard.deprecated",
+    "since": "2.1.0",
+    "replacement": "sales/order-panel"
+  }
+}

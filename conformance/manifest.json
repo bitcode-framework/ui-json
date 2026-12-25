@@ -22,12 +22,24 @@
       ]
     },
     {
-      "suite": "profiles",
-      "fixtures": ["profiles/sample.json"]
+      "suite": "logic",
+      "fixtures": ["logic/sample.json"]
+    },
+    {
+      "suite": "document",
+      "fixtures": ["document/sample.json"]
     },
     {
       "suite": "render-plan",
       "fixtures": ["render-plan/sample.json"]
+    },
+    {
+      "suite": "profiles",
+      "fixtures": ["profiles/sample.json"]
+    },
+    {
+      "suite": "actions",
+      "fixtures": ["actions/sample.json"]
     },
     {
       "suite": "ssr",
@@ -36,6 +48,26 @@
     {
       "suite": "text-expressions",
       "fixtures": ["text-expressions/sample.json"]
+    },
+    {
+      "suite": "router",
+      "fixtures": ["router/sample.json"]
+    },
+    {
+      "suite": "styles",
+      "fixtures": ["styles/sample.json"]
+    },
+    {
+      "suite": "data-sources",
+      "fixtures": ["data-sources/sample.json"]
+    },
+    {
+      "suite": "components",
+      "fixtures": ["components/sample.json"]
+    },
+    {
+      "suite": "codec",
+      "fixtures": ["codec/sample.json"]
     }
   ]
 }

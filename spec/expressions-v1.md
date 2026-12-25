@@ -341,38 +341,115 @@ remains `0`.
 
 - Builtins are grouped by namespace: `math.*`, `string.*`, `array.*`, `date.*`, `format.*`,
   `validate.*`, plus the additive A5 `types.*` namespace (the canonical manifest is the
-  `@bitcode/ui-schema` builtin manifest; its names and argument shapes are part of this contract).
-  Adding a builtin is additive only if every required runtime implements it and conformance covers
-  it. Additive A5 builtins (parser/builtin implementation lands in WP-UJ-02c; they do not change
-  the 214 frozen cases): `types.isNull(any) -> boolean` (true only for `null`),
-  `types.toNumber(any) -> number | null` (number as-is; valid numeric string -> number; otherwise
-  `null`), `array.append(array, item) -> array`, `array.removeAt(array, index) -> array`
-  (out-of-range index returns the array unchanged), `array.concat(array, array) -> array`.
+  `@bitcode/ui-schema` builtin manifest; its names and argument shapes are part of this contract),
+  plus the v1 completeness namespaces `i18n.t` and `object.get` (§6.1/§6.2). Adding a builtin is
+  additive only if every required runtime implements it and conformance covers it; the 70-name
+  legacy registry plus `types.*`, `i18n.t` and `object.get` forms the complete v1 expression
+  builtin surface. Additive A5 builtins (they do not change the 214 frozen cases):
+  `types.isNull(any) -> boolean` (true only for `null`), `types.toNumber(any) -> number | null`
+  (number as-is; valid numeric string -> number; otherwise `null`), `array.append(array, item) ->
+  array`, `array.removeAt(array, index) -> array` (out-of-range index returns the array unchanged),
+  `array.concat(array, array) -> array`.
 - `date.now` is the **only** non-deterministic builtin: it reads the injected clock (§8), never
   the platform clock.
 - `date.*` functions take explicit timezone arguments; `format.*` take explicit locale arguments.
   There is no ambient locale/timezone.
 - Higher-order `array.find/filter/map/reduce/sort` accept a lambda AST passed as a value (the
   `args.fn` convention in the baseline contract): the lambda is an expression AST node (not a
-  closure) evaluated per element with `$self`/`$index`/`args` bound. v1 does not introduce a
-  separate lambda literal; the call's argument list carries the AST as a value-or-expression
-  object.
-- Lambda binding rules (clarification, non-breaking): the AST is supplied as a scope value (for
-  example `args.fn`) and is validated as an expression AST; an invalid AST or non-AST value raises
-  `EXPR_CALL_ARG_TYPE`. Validation happens **eagerly at the call boundary** — each higher-order
-  builtin validates its lambda argument once before iterating, so `array.map/filter/find/reduce`
-  over an empty array and `array.sort` over zero or one element still reject an invalid lambda
-  with `EXPR_CALL_ARG_TYPE` (the error carries the call node `nodePath`, as for non-empty
-  arrays); a valid lambda over an empty array returns `[]`, `null`, or the initial accumulator as
-  applicable. The lambda frame inherits `values`/`meta`/`data`/`services`/`permissions`
-  and a shallow copy of `args`, with `$self` bound to the current element (or comparator argument
-  `a`), `$index` to the element index (usable only as a bracket index), `$parent` to the outer
-  `$self`, and `$root` preserved from the outer binding. Higher-order builtins add
-  `args.array` (`map`/`filter`/`find`), `args.acc` (`reduce`) and `args.other` (`sort` comparator
-  argument `b`). Predicates must return a boolean strictly and comparators a finite number
-  (`EXPR_CALL_ARG_TYPE` otherwise); `array.sort` without a lambda orders all-number arrays
+  closure) evaluated per element with `$self`/`$index`/`args` bound. No separate lambda literal
+  AST node kind exists; canonical text lambdas are the body AST with parameters rewritten per
+  [expression-text-v1.md](expression-text-v1.md) §8, and higher-order call lambda-position
+  arguments carry that body AST as the lambda value.
+- Lambda binding rules: the AST is supplied as a lambda value (for example `args.fn` or an inline
+  lambda-position argument AST) and is validated as an expression AST; an invalid AST or non-AST
+  value raises `EXPR_CALL_ARG_TYPE`. Validation happens **eagerly at the call boundary** — each
+  higher-order builtin validates its lambda argument once before iterating, so
+  `array.map/filter/find/reduce` over an empty array and `array.sort` over zero or one element
+  still reject an invalid lambda with `EXPR_CALL_ARG_TYPE` (the error carries the call node
+  `nodePath`, as for non-empty arrays); a valid lambda over an empty array returns `[]`, `null`,
+  or the initial accumulator as applicable. The lambda frame inherits `values`/`meta`/`data`/
+  `services`/`permissions` and a shallow copy of `args`, with `$self` bound to the current element
+  (or comparator argument `a`), `$index` to the element index (usable only as a bracket index),
+  `$parent` to the outer `$self`, and `$root` preserved from the outer binding. Higher-order
+  builtins add `args.array` (`map`/`filter`/`find`), `args.acc` (`reduce`) and `args.other` (`sort`
+  comparator argument `b`). Predicates must return a boolean strictly and comparators a finite
+  number (`EXPR_CALL_ARG_TYPE` otherwise); `array.sort` without a lambda orders all-number arrays
   numerically ascending and other arrays by UTF-16 code units, and all sorts are stable. Lambda
   evaluation shares the outer step budget and propagates errors unchanged.
+- Nested lambdas: lambda text/semantic value may appear nested inside the body of another lambda
+  at higher-order call lambda positions (for example
+  `array.map(groups, g => array.map(g.vals, v => v * g.factor))`). Canonical AST remains the
+  existing five node kinds: each lambda body uses `$self` for its own parameter, `args.*` for
+  builtin-specific parameters, and `$parent` for the immediately enclosing lambda parameter.
+  Nesting is bounded to a maximum of **2 lambda levels** (one enclosing capture via `$parent`),
+  enforced statically as `EXPR_TEXT_LAMBDA_DEPTH`; deeper nesting is rejected because v1 has no
+  closures and each lambda frame exposes exactly one `$parent` slot. Returning a lambda as a
+  first-class value (for example a bare `x => y => x + y` in a value/return position) is a
+  permanent non-goal (`EXPR_TEXT_SYNTAX`); lambdas are only valid at lambda argument positions.
+  Lambda nesting depth counts toward the AST depth limit (64), and nested lambda evaluation shares
+  the 10,000-step budget and propagates errors unchanged; arity/parameter validation happens
+  eagerly at each call boundary as above. Nested lambdas never add new node kinds and never alter
+  the 214 frozen conformance cases.
+- `i18n.t(key, params?, locale?) -> string` is the v1 completeness translation builtin (§6.1).
+  `object.get(value, path, default?) -> any` is the v1 JSONPath-lite value helper (§6.2). Both are
+  pure for a fixed scope/catalog/locale and never read ambient host globals.
+### 6.1 `i18n.t(key, params?, locale?)`
+
+- Arguments: `key` (string expression; must match the i18n key grammar
+  `^[a-z][a-zA-Z0-9_]*(\.[a-z][a-zA-Z0-9_]*)*$`; a non-string key is `EXPR_I18N_ARG_TYPE`, a
+  malformed key string is `EXPR_I18N_MESSAGE_INVALID`); `params` (optional object mapping
+  placeholder/category names to values; non-object is `EXPR_I18N_ARG_TYPE`); `locale` (optional
+  string BCP 47 tag; non-string is `EXPR_I18N_ARG_TYPE`). Wrong argument count is
+  `EXPR_CALL_ARG_TYPE`.
+- Locale resolution: explicit `locale` argument, else `meta.locale` from the evaluation scope when
+  it is a string, else the host injected default locale (`en`). Fallback chain is
+  exact normalized locale (for example `pt-BR`) → base language (`pt`) → `en` → the key itself.
+- Catalog: the host provides a read-only message catalog map `locale -> key -> message` through the
+  expression host (`i18nCatalog`); `i18n.t` never reads files, network, globals or platform
+  `Intl` state. Missing key across the fallback chain emits the existing single warning
+  `UI_I18N_KEY_MISSING` (reported through the host diagnostic sink) and returns the key string.
+  Missing/empty catalog is treated as missing keys (never throws).
+- Message format (closed ICU subset): plain text, `{name}` simple interpolation,
+  `{name, plural, =0{...} one{...} other{...}}` and `{name, select, value{...} other{...}}`.
+  Whitespace inside the message is significant; single quotes escape syntax (`'{'`/`'}'`, `''` is
+  a literal quote). Nested braces are allowed up to depth 4; other ICU argument types/formats
+  (number/date/time/selectordinal/custom) or malformed braces/categories are
+  `EXPR_I18N_MESSAGE_INVALID`. Plural categories are the closed set `zero`, `one`, `two`, `few`,
+  `many`, `other` plus exact `=N` integer selectors; required `other` branch; selection uses the
+  host-injected plural rules for the resolved locale, with `#` in a plural branch replaced by the
+  formatted number. Select matches exact string keys (else `other`).
+- Params validation: simple interpolation accepts string, number, boolean, null (stringified:
+  `null` -> empty string per ICU? canonical: `null` -> `""`; boolean -> `"true"`/`"false"`;
+  numbers -> canonical decimal without locale separators); objects/arrays as simple values or
+  plural numbers as non-finite are `EXPR_I18N_ARG_TYPE`. Plural param must be a finite number;
+  select param must be a string (`EXPR_I18N_ARG_TYPE`). A referenced placeholder/category variable
+  missing from `params` is `EXPR_I18N_ARG_MISSING`. Extra params are ignored. Missing `params` for
+  a message with placeholders is `EXPR_I18N_ARG_MISSING`; missing params for a placeholder-free
+  message is allowed.
+- SSR/hydration parity: output is a pure deterministic function of key, params, injected catalog
+  and resolved locale. SSR uses the request locale; client hydration uses the snapshot locale and
+  catalog; for the same locale/catalog/params the returned string MUST be byte-identical on both,
+  and `i18n.t` never mutates scope/catalog state. If hydration locale differs from the SSR snapshot
+  locale, the hydration mismatch rules of `spec/runtime-v1.md` §9 apply (`HYDRATION_MISMATCH`).
+
+### 6.2 `object.get(value, path, default?)`
+
+- Arguments: `value` (any JSON value; evaluated normally with scope permission gating applying to
+  its path expressions), `path` (non-empty string), `default` (optional any JSON value; omitted
+  means `null`). Wrong argument count is `EXPR_CALL_ARG_TYPE`.
+- JSONPath-lite path grammar (closed, no new expression syntax and no wildcards): optional leading
+  `$` then dot-property segments `[A-Za-z_$][A-Za-z0-9_$-]*` separated by `.`, and/or bracket
+  numeric index `[digits]` (`0 <= n <= 2^53-1`, leading zeros allowed, normalized) or bracket
+  quoted key `["key"]`/`['key']`; e.g. `a.b[0].c`, `$.items[2]["display-name"]`. Empty path,
+  wildcards (`*`), recursive descent (`..`), filters/slices/unions and malformed brackets are
+  `EXPR_OBJECT_PATH_INVALID`. Prototype-pollution segments (`__proto__`, `constructor`,
+  `prototype`) are forbidden in any segment (`EXPR_OBJECT_PATH_INVALID`).
+- Resolution: own-property access only (`Object.hasOwn`); traversing objects/arrays; missing
+  property, out-of-range index, `null`/primitive intermediate, or root not object/array returns the
+  `default` argument (when provided) or `null`. Never throws for missing data; never mutates
+  `value`. Result is deterministic and locale-neutral. This helper is value access only, not a
+  replacement for scope path expressions (which retain permission gating and missing-path errors).
+
 - Date/format pattern tokens (clarification, non-breaking): `date.format` and `format.date` accept
   the tokens `yyyy` (zero-padded year), `yy` (absolute year modulo 100, two digits, zero-padded),
   `MM`/`M`, `dd`/`d`, `HH`/`H`, `mm`/`m`, `ss`/`s`, `SSS` (milliseconds), and localized
@@ -411,7 +488,10 @@ remains `0`.
 - `date.now` and date defaults MUST use a host-injected clock value. SSR MUST inject a fixed
   request clock; tests and conformance inject explicit clock/locale values.
 - Locale for `format.*`/`date.*` is always an explicit argument in v1; the host MAY expose the
-  current locale as `meta.locale` data for documents to pass explicitly.
+  current locale as `meta.locale` data for documents to pass explicitly. `i18n.t` resolves its
+  locale from its explicit argument, then `meta.locale`, then the host injected default locale;
+  its message catalog and plural rules are injected host state (read-only) and are never read
+  from ambient platform globals.
 - Timezone is always explicit per `date.*` contract; no ambient timezone.
 - No randomness exists in v1.
 
@@ -443,7 +523,7 @@ errors (non-object, missing/unknown `kind`) omit `nodePath`, operator membership
 `op.args`); a root malformed path carries only `path`. `path` is the canonical dot/bracket path for
 missing/unauthorized errors and the raw path string for `EXPR_PATH_MALFORMED`.
 
-Canonical `EXPR_*` vocabulary (14 codes):
+Canonical `EXPR_*` vocabulary (v1 final; legacy 14 plus v1 completeness codes):
 
 | Code | Trigger |
 |---|---|
@@ -461,13 +541,18 @@ Canonical `EXPR_*` vocabulary (14 codes):
 | `EXPR_DEPTH_EXCEEDED` | AST nesting depth > 64. |
 | `EXPR_STEP_BUDGET_EXCEEDED` | Evaluation steps > 10,000. |
 | `EXPR_CYCLE` | Cyclic computed/export reference. |
+| `EXPR_I18N_MESSAGE_INVALID` | `i18n.t` key/message shape or ICU subset syntax invalid. |
+| `EXPR_I18N_ARG_MISSING` | `i18n.t` message placeholder/category variable missing from `params`. |
+| `EXPR_I18N_ARG_TYPE` | `i18n.t` argument or param value has wrong type. |
+| `EXPR_OBJECT_PATH_INVALID` | `object.get` path empty/malformed/forbidden segment or wildcard. |
 
-Text-grammar codes (parser shipped in WP-UJ-02c; listed in [diagnostics-v1.md](diagnostics-v1.md)):
+Text-grammar codes (parser implementation delivered with WP-UJ-02c; recorded in [diagnostics-v1.md](diagnostics-v1.md)):
 
 | Code | Trigger |
 |---|---|
-| `EXPR_TEXT_SYNTAX` | Expression text fails the grammar of [expression-text-v1.md](expression-text-v1.md). |
+| `EXPR_TEXT_SYNTAX` | Expression text fails the grammar of [expression-text-v1.md](expression-text-v1.md) (including invalid lambda params and lambda in a non-argument position). |
 | `EXPR_TEXT_TOO_LONG` | Expression text exceeds 4096 characters (or depth exceeds 64, see the text spec). |
+| `EXPR_TEXT_LAMBDA_DEPTH` | Nested lambda nesting depth exceeds 2 levels. |
 
 ### 9.1 Legacy fixture compatibility (migration note)
 

@@ -1,10 +1,12 @@
 {
   "specVersion": "v1",
-  "name": "text-expression-sample",
+  "name": "textExpressionSample",
+  "description": "Expression text grammar fixtures (canonical AST + syntax error). Reference runner reports SKIP until WP-UJ-02c.",
   "suite": "text-expressions",
   "cases": [
     {
-      "id": "text-add",
+      "id": "text-add-01",
+      "description": "binary addition canonicalizes to op add",
       "text": "1 + 2",
       "expect": {
         "kind": "canonical",
@@ -12,20 +14,15 @@
           "kind": "op",
           "op": "add",
           "args": [
-            {
-              "kind": "literal",
-              "value": 1
-            },
-            {
-              "kind": "literal",
-              "value": 2
-            }
+            { "kind": "literal", "value": 1 },
+            { "kind": "literal", "value": 2 }
           ]
         }
       }
     },
     {
-      "id": "text-null-check",
+      "id": "text-null-check-01",
+      "description": "x == null sugar compiles to types.isNull(x)",
       "text": "values.x == null",
       "expect": {
         "kind": "canonical",
@@ -33,16 +30,14 @@
           "kind": "call",
           "fn": "types.isNull",
           "args": [
-            {
-              "kind": "path",
-              "path": "values.x"
-            }
+            { "kind": "path", "path": "values.x" }
           ]
         }
       }
     },
     {
-      "id": "text-syntax-error",
+      "id": "text-syntax-error-01",
+      "description": "incomplete expression raises EXPR_TEXT_SYNTAX",
       "text": "1 +",
       "expect": {
         "kind": "error",

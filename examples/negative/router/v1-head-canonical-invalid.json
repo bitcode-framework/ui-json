@@ -1,0 +1,12 @@
+{
+  "name": "probe-router",
+  "routes": [
+    {
+      "path": "/x",
+      "to": "ui/text",
+      "head": {
+        "canonical": "ftp://example.test/x"
+      }
+    }
+  ]
+}

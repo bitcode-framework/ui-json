@@ -1,0 +1,15 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "syntax": "jsonc",
+      "input": "{}",
+      "value": {},
+      "expect": {
+        "kind": "decoded",
+        "value": {}
+      }
+    }
+  ]
+}

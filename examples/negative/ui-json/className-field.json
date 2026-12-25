@@ -5,6 +5,6 @@
     "props": {
       "textKey": "x"
     },
-    "className": "text-lg"
+    "className": 123
   }
 }

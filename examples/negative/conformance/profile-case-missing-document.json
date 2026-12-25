@@ -1,5 +1,7 @@
 {
+  "specVersion": "v1",
   "name": "probe",
+  "suite": "profiles",
   "cases": [
     {
       "id": "x",

@@ -1,0 +1,198 @@
+{
+  "specVersion": "v1",
+  "name": "componentsSample",
+  "description": "Component fixtures: manifest i18n/dataSources/deprecated markers, scoped slot accept, semantic version resolution and drift diagnostics. Reference runner reports explicit SKIP until manifest resolution is implemented.",
+  "suite": "components",
+  "cases": [
+    {
+      "id": "components-manifest-valid",
+      "description": "manifest with i18n keys, dataSources descriptors and deprecated object is valid",
+      "manifest": {
+        "type": "ui/card",
+        "version": "1.2.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "implementation": {
+          "web": "./card-web.ts"
+        },
+        "i18n": {
+          "namespace": "ui.card",
+          "keys": [
+            "ui.card.title"
+          ]
+        },
+        "dataSources": {
+          "records": {
+            "source": "props.items",
+            "kind": "list",
+            "required": false
+          }
+        },
+        "deprecated": {
+          "messageKey": "ui.card.deprecated",
+          "since": "1.2.0",
+          "replacement": "ui/panel"
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "components-version-resolved",
+      "description": "highest version satisfying the node dependency range is selected",
+      "manifest": {
+        "type": "app/doc",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "doc.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "ui/card": "^1.2.0"
+        }
+      },
+      "registry": {
+        "ui/card": {
+          "1.2.0": {
+            "type": "ui/card",
+            "version": "1.2.0",
+            "tier": "composite",
+            "source": "card.json",
+            "profiles": [
+              "web"
+            ]
+          },
+          "1.4.1": {
+            "type": "ui/card",
+            "version": "1.4.1",
+            "tier": "composite",
+            "source": "card.json",
+            "profiles": [
+              "web"
+            ]
+          },
+          "2.0.0": {
+            "type": "ui/card",
+            "version": "2.0.0",
+            "tier": "composite",
+            "source": "card.json",
+            "profiles": [
+              "web"
+            ]
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "ui/card",
+          "version": "1.4.1"
+        }
+      }
+    },
+    {
+      "id": "components-deprecated-diagnostic",
+      "description": "selecting a deprecated manifest version emits UI_VERSION_DEPRECATED",
+      "manifest": {
+        "type": "app/legacy",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "card.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "ui/card": "1.2.0"
+        }
+      },
+      "registry": {
+        "ui/card": {
+          "1.2.0": {
+            "type": "ui/card",
+            "version": "1.2.0",
+            "tier": "composite",
+            "source": "card.json",
+            "profiles": [
+              "web"
+            ],
+            "deprecated": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_VERSION_DEPRECATED"
+      }
+    },
+    {
+      "id": "components-slot-arg-unknown",
+      "description": "caller slot content referencing an undeclared args name emits UI_SLOT_ARG_UNKNOWN",
+      "manifest": {
+        "type": "ui/card",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "implementation": {
+          "web": "./card-web.ts"
+        }
+      },
+      "document": {
+        "name": "slot-page",
+        "root": {
+          "type": "ui/card",
+          "slots": {
+            "header": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.missing"
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SLOT_ARG_UNKNOWN"
+      }
+    }
+  ]
+}

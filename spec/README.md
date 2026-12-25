@@ -1,14 +1,17 @@
 # ui-json specification — edition v1
 
-Status: **normative v1 specification (locked contract + Amendment 1 + Amendment 2 + Amendment 3) +
-TypeScript reference core for expressions (WP-UJ-02)**. WP-UJ-02b revises the pre-release v1 spec in
-place to `ADR-026` Lampiran A (firm) (monorepo `docs/adr/026-ui-json-v1-locked-contract.md`), adds the Style
-AST, expression text grammar, component manifest + typed commands, router, data/meta/events/args,
-profiles/hydration and codec contracts, rewrites schemas/examples/tests, and introduces the TS
-toolchain (`typescript` pinned devDependency + `tsconfig.json`). Amendment 3: no feature is deferred
-to `v1.x`; remaining v1 completeness scope is in WP-UJ-02d (still edition v1). Document validation,
-the logic interpreter, the RenderPlan compiler, the expression text parser and the Go module are
-not implemented yet (see [roadmap](#roadmap)).
+Status: **normative v1 specification (locked contract + Amendment 1 + Amendment 2 + Amendment 3),
+complete for edition v1 with zero feature deferral (WP-UJ-02d), + TypeScript reference core for
+expressions (WP-UJ-02/02b)**. The v1 spec covers Style AST + `className` utility sugar, expression
+text grammar + nested lambdas, component manifest + typed commands + scoped slots + version pin,
+router (nested routes/`$outlet`/layout slots/async guards/keep-alive/transitions/route data/head +
+standalone document head), data/meta/forms/validation, runtime (race-safe dataSources, concurrency/
+pending/cancellation, `onStart`/`onSettled`, effects `focus`/`scrollTo`/`measure`, host overlay
+manager, hydration/SSR errors), six output profiles (`web`, `web-ssr`, `flutter`, `react-native`,
+`email`, `print`), codecs (JSONC, YAML 1.2 + opt-in tags, typed UI-XML v1), version/deprecation
+policy and tooling/package contracts (Q66/Q75/TS dist). Every v1 capability has normative spec +
+schema + examples + fixtures; runtime implementations without a shipped engine yet report explicit
+`SKIP` in the reference conformance runner (see [roadmap](#roadmap)).
 
 ## Normative language
 
@@ -22,20 +25,20 @@ of the parts listed in [conformance-v1.md](conformance-v1.md) for the features i
 |---|---|
 | **Document** | A `ui-json` definition file (`.json`/YAML authoring) rooted at `spec/language-v1.md`'s document object. Its identity is its file path (path-identified), never its `name`. |
 | **Node** | `ComponentNode \| ControlNode` (`$if`, `$for`, `$slot`). Every node-list position accepts one node or a non-empty array. |
-| **Component type** | `<namespace>/<name>` logical identity resolved via a **Component Manifest**; no paths, no implicit/reflection components. |
-| **Composite / native component** | Composite = document + manifest (`inputs`/`slots` contract from the document); native = manifest with props/events/slots/commands + per-profile `implementation`. |
+| **Component type** | `<namespace>/<name>` logical identity resolved via a **Component Manifest**; no paths, no implicit/reflection components. Node `version` pins an exact semver; manifest dependencies are ranges resolved to the highest satisfying version. |
+| **Composite / native component** | Composite = document + manifest (`inputs`/`slots` contract from the document, including typed slot `accept` args); native = manifest with props/events/slots/commands + per-profile `implementation`. |
 | **Typed command** | Manifest `commands` declaration (native params/result; composite `forward`), invoked only by the `command` action (action enum 7). |
-| **Expression AST** | Canonical JSON expression tree (5 node kinds) in [expressions-v1.md](expressions-v1.md); text grammar in [expression-text-v1.md](expression-text-v1.md) canonicalizes to it. |
+| **Expression AST** | Canonical JSON expression tree (5 node kinds) in [expressions-v1.md](expressions-v1.md); text grammar in [expression-text-v1.md](expression-text-v1.md) canonicalizes to it. Nested lambdas use the same node kinds (max depth 2). |
 | **Scope** | Explicit evaluation scope (`values`, `meta`, `data`, `services`, `permissions`, `args`) and sigils (`$self`, `$parent`, `$root`, `$index`). |
-| **Logic** | Inline `logic` block or external logic module (`uses`). Layers: **Layer P** (computed/pure) and **Layer H** (handlers). |
-| **Profile** | Output target with declared capabilities: `web`, `web-ssr`, `flutter`, `react-native`. |
+| **Logic** | Inline `logic` block or external logic module (`uses`). Layers: **Layer P** (computed/pure) and **Layer H** (handlers). Bounded `for`/`forEach`, `switch`/`match`; `while`/`eval` are permanent non-goals. |
+| **Profile** | Output target with declared capabilities (closed set of six): `web`, `web-ssr`, `flutter`, `react-native`, `email`, `print`. |
 | **Capability manifest** | The profile declaration validated by `schema/v1/profile.schema.json`. |
-| **Style AST** | Typed style object in [style-v1.md](style-v1.md) (`style` on ComponentNode: base + states + breakpoints; no CSS strings/Tailwind). |
+| **Style AST** | Typed style object in [style-v1.md](style-v1.md) (`style` + `className` utility sugar on ComponentNode: base + states + containerBreakpoints + breakpoints + container + transition + animation; no raw CSS). |
 | **CompiledDocument** | Static, scope-free cacheable artifact ([render-plan-v1.md](render-plan-v1.md) §2). |
 | **RenderPlan** | Per-render-pass artifact `CompiledDocument + scope + profile`, validated by `schema/v1/render-plan.schema.json`; consumed by renderers. |
-| **DataSource** | Document `dataSources` key referencing a host source; status at `meta.data.<key>` ([data-v1.md](data-v1.md)). |
-| **RouterDocument** | Separate router artifact ([router-v1.md](router-v1.md)), not a ui-json document. |
-| **Action / effect** | Declarative IO/command descriptor (7 types) and effect (9 types) ([runtime-v1.md](runtime-v1.md)). |
+| **DataSource** | Document `dataSources` key referencing a host source; status at `meta.data.<key>` with request generation/abort/dedup ([data-v1.md](data-v1.md)). |
+| **RouterDocument / DocumentHead** | Separate router artifact ([router-v1.md](router-v1.md)) with nested routes, `$outlet`, named layout slots, guards, keep-alive, transitions, requirements and head/standalone `DocumentHead`; not a ui-json document. |
+| **Action / effect** | Declarative IO/command descriptor (7 types) and effect (12 types) ([runtime-v1.md](runtime-v1.md)), with `onStart`/`onSuccess`/`onError`/`onSettled` hooks. |
 | **Wrapper** | Conformance manifest/fixture file that may carry `specVersion: "v1"`. |
 
 ## Spec map
@@ -43,31 +46,31 @@ of the parts listed in [conformance-v1.md](conformance-v1.md) for the features i
 | File | Normative subject |
 |---|---|
 | [language-v1.md](language-v1.md) | Document model, node/control node shapes, `props` unified + `$expr`/`$bind`/`$literal`, `state`, `dataSources`, `uses`, `logic`, `root`, slots, i18n, a11y, limits, removed surface. |
-| [style-v1.md](style-v1.md) | Style AST shape, closed property catalog, tokens, states, breakpoints, box model, precedence/merging, RenderPlan canonical style, diagnostics. |
-| [data-v1.md](data-v1.md) | `dataSources`, `meta` baseline, event payload/`emit` boundary, `args` reserved names, `ref`/handler/`callAction` input rules, typed component `command` action. |
-| [logic-v1.md](logic-v1.md) | Inline/external exports, `computed`/`handlers`, op-keyed steps, naming, `uses`, limits, logic diagnostics. |
-| [runtime-v1.md](runtime-v1.md) | Event dispatch, actions (7), effects (9), lifecycle, `ActionResult`, scope, bindings, host services, runtime diagnostics. |
-| [expressions-v1.md](expressions-v1.md) | Canonical expression AST, 25 operators, path grammar/authorization, 70 builtins + A5 additive builtins, budgets, error vocabulary, validation order, legacy compatibility. |
-| [expression-text-v1.md](expression-text-v1.md) | Authoring text grammar (EBNF, precedence, literals, paths/sigils, sugar, lambda text, canonicalization, text errors/limits). |
-| [render-plan-v1.md](render-plan-v1.md) | `CompiledDocument` vs `RenderPlan`, node kinds (5), key derivation, ordering, effective flags/bindings, deferred descriptors, parity, limits. |
-| [profiles-v1.md](profiles-v1.md) | Interactive profiles (`web`, `web-ssr`, `flutter`, `react-native`); v1 profile family closed set is six with `email`/`print` normative in WP-UJ-02d (same edition); capability manifest, fail-loud checks, `web-ssr` + hydration snapshot + parity, baseline manifests. |
-| [components-v1.md](components-v1.md) | Manifest as static ABI (+ strict manifest gates `generate`/`check`/semver guard), composite/native shapes, typed commands/forward, registry/resolution, props/slots/events/a11y, `$bind` forwarding, baseline `ui/*` catalog + `ui/raw-html` sanitizer. |
-| [router-v1.md](router-v1.md) | `RouterDocument` shape, path grammar/first-match, params/query, route scope/guards, redirects, layout/title, navigate, SSR HTTP mapping, diagnostics. |
-| [codec-v1.md](codec-v1.md) | Canonical JSON, YAML 1.2 data-mode rules/round-trip, typed UI-XML direction, codec package placement, formatter, tooling diagnostics. |
-| [diagnostics-v1.md](diagnostics-v1.md) | Diagnostic shape, final code registry, ownership/severity, stable paths, removed codes. |
-| [conformance-v1.md](conformance-v1.md) | Manifest/fixture wrappers, suites/case forms, expect kinds, runner contract, frozen expression fixtures. |
+| [style-v1.md](style-v1.md) | Style AST shape, closed property catalog, tokens, states, breakpoints, container queries, transitions/animations, print breaks, `className` utility sugar, box model, precedence/merging, RenderPlan canonical style, six-profile mappings, diagnostics, permanent non-goals. |
+| [data-v1.md](data-v1.md) | `dataSources` (race/abort/dedup/status/hooks/kind), `meta` baseline (`pending`/`dirty`), event payload/`emit` boundary, `args` reserved names, `ref`/handler/`callAction` input rules, typed component `command` action, composite inputs/init order/form lifecycle/declarative validation rules. |
+| [logic-v1.md](logic-v1.md) | Inline/external exports, `computed`/`handlers`, op-keyed steps, bounded `for`/`forEach`, `switch`/`match`, naming, `uses`, limits, logic diagnostics, permanent non-goals. |
+| [runtime-v1.md](runtime-v1.md) | Event dispatch, actions (7), effects (12: incl. `focus`/`scrollTo`/`measure`), lifecycle hooks (`onStart`/`onSettled`), concurrency/pending/cancellation, `ActionResult`, scope, bindings, host services + overlay manager, hydration/SSR error handling, runtime diagnostics. |
+| [expressions-v1.md](expressions-v1.md) | Canonical expression AST, 25 operators, path grammar/authorization, 70 legacy builtins + A5 additive builtins + `i18n.t`/`object.get`, nested lambdas (depth 2), budgets, error vocabulary, validation order, legacy compatibility. |
+| [expression-text-v1.md](expression-text-v1.md) | Authoring text grammar (EBNF, precedence, literals, paths/sigils, sugar, nested lambda text/canonicalization, builtins incl. `i18n.t`/`object.get`, text errors/limits). |
+| [render-plan-v1.md](render-plan-v1.md) | `CompiledDocument` vs `RenderPlan`, node kinds (5), key derivation, ordering, effective flags/bindings, `className`/style resolution, deferred descriptors/hooks, router/validation/raw-html compilation, parity, limits. |
+| [profiles-v1.md](profiles-v1.md) | Six profiles (`web`, `web-ssr`, `flutter`, `react-native`, `email`, `print`); capability manifest, fail-loud checks, `web-ssr` + hydration snapshot + parity, complete email/print contracts, Compose/SwiftUI permanent out-of-product, baseline manifests. |
+| [components-v1.md](components-v1.md) | Manifest as static ABI (+ strict manifest gates `generate`/`check`/semver guard), composite/native shapes, typed commands/forward, scoped slots + `accept`/args, manifest `i18n`/`dataSources`/`deprecated`/`version`/`dependencies`, registry/version resolution, props/slots/events/a11y, `$bind` forwarding, baseline `ui/*` catalog + normative `ui/raw-html` sanitizer. |
+| [router-v1.md](router-v1.md) | `RouterDocument` + standalone `DocumentHead`, nested routes/relative+index paths, `$outlet` + named layout slots, async guards, keep-alive, transitions, requirements/preload, head/SEO/JSON-LD, meta inheritance, error boundaries, SSR HTTP mapping, diagnostics. |
+| [codec-v1.md](codec-v1.md) | Canonical JSON, JSONC comments, YAML 1.2 data-mode + `!expr`/`!logic` tags/restrictions/round-trip, typed UI-XML v1 uniform grammar, version/deprecation/migration policy, Q66/Q75/TS dist final, codec package placement, formatter, tooling diagnostics. |
+| [diagnostics-v1.md](diagnostics-v1.md) | Diagnostic shape, final code registry (full v1 completeness codes), ownership/severity, stable paths, removed codes. |
+| [conformance-v1.md](conformance-v1.md) | Manifest/fixture wrappers, 13 suites/case forms, expect kinds, runner contract (SKIP rules), frozen expression fixtures. |
 
 ## Schema map (`schema/v1/`)
 
 | Schema | `$id` | Validates |
 |---|---|---|
-| `ui-json.schema.json` | `…/schema/v1/ui-json.schema.json` | A ui-json document (incl. inline logic, values/wrappers, style, actions/effects, commands). |
-| `logic.schema.json` | `…/schema/v1/logic.schema.json` | An external logic module. |
-| `component-manifest.schema.json` | `…/schema/v1/component-manifest.schema.json` | A composite or native component manifest (incl. typed `commands`). |
-| `router.schema.json` | `…/schema/v1/router.schema.json` | A `RouterDocument`. |
-| `render-plan.schema.json` | `…/schema/v1/render-plan.schema.json` | A `RenderPlan` artifact. |
-| `profile.schema.json` | `…/schema/v1/profile.schema.json` | A profile capability manifest (4 interactive profiles; `email`/`print` v1 families in WP-UJ-02d, same edition). |
-| `conformance.schema.json` | `…/schema/v1/conformance.schema.json` | A conformance manifest or fixture wrapper. |
+| `ui-json.schema.json` | `…/schema/v1/ui-json.schema.json` | A ui-json document (incl. inline logic, values/wrappers, `className`/style, actions/effects/hooks, commands, scoped slots, validation rules). |
+| `logic.schema.json` | `…/schema/v1/logic.schema.json` | An external logic module (bounded loops, `switch`/`match`). |
+| `component-manifest.schema.json` | `…/schema/v1/component-manifest.schema.json` | A composite or native component manifest (incl. typed `commands`, `i18n`, `dataSources`, `deprecated`, `version`, `dependencies`). |
+| `router.schema.json` | `…/schema/v1/router.schema.json` | A `RouterDocument` or standalone `DocumentHead` (`oneOf`). |
+| `render-plan.schema.json` | `…/schema/v1/render-plan.schema.json` | A `RenderPlan` artifact (six profiles, canonical style, router/hook/raw-html fields). |
+| `profile.schema.json` | `…/schema/v1/profile.schema.json` | A profile capability manifest (all six v1 profiles). |
+| `conformance.schema.json` | `…/schema/v1/conformance.schema.json` | A conformance manifest or fixture wrapper (13 suites, all case forms/expect kinds). |
 
 `$id` base is `https://bitcode-framework.github.io/ui-json/schema/v1/`. Schemas are self-contained:
 every `$ref` is local (`#/$defs/...`), shared definitions are byte-identical across files and
@@ -112,7 +115,10 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 - Package major and schema directory major track the edition (`schema/v1/`).
 - Logic module `version` is the artifact's own semver; `uses` pins it for cross-module references
   ([logic-v1.md](logic-v1.md)). Component manifest `version` follows semver contract rules
-  ([components-v1.md](components-v1.md) §2); per-node version pinning is v1 scope (WP-UJ-02d).
+  ([components-v1.md](components-v1.md) §2); per-node `version` pinning and manifest
+  `dependencies` resolution are final v1 ([components-v1.md](components-v1.md) §4). Document
+  edition is package/schema owned; tooling metadata uses the separate envelope
+  ([codec-v1.md](codec-v1.md) §5).
 - Conformance case ids are stable forever; a case is deprecated, never renamed. The 13 expression
   fixtures (214 cases) are frozen byte-identically.
 
@@ -122,9 +128,9 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 |---|---|---|
 | WP-UJ-01 | Specification + JSON Schema + conformance contract + examples/tests/CI | Done |
 | WP-UJ-02 | TypeScript reference core: expression evaluator/validator + 122 migrated conformance cases + runner | Done |
-| WP-UJ-02b | In-place v1 spec revision to locked contract (+Amendment 1/2), Style AST, new specs/schemas/examples/tests, TS toolchain | Done (this WP) |
-| WP-UJ-02d | v1 completeness after WP-UJ-02b (Amendment 3: remaining v1 features stay in edition v1, no `v1.x` deferral) | Planned |
-| WP-UJ-02c | Expression text parser/canonicalizer + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) | Planned |
+| WP-UJ-02b | In-place v1 spec revision to locked contract (+Amendment 1/2), Style AST, new specs/schemas/examples/tests, TS toolchain | Done |
+| WP-UJ-02d | v1 completeness (Amendment 3, zero deferral): every remaining v1 feature finalized in spec/schema/examples/conformance/tests; six profiles; Q66/Q75/TS dist pinned | Done (this WP) |
+| WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Planned |
 | WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Planned |
 | WP-UJ-04 | Logic layer runtime (Layer P + Layer H) and logic/action conformance | Planned |
 | WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
@@ -132,8 +138,13 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 
 `src/expressions/` is the expression reference core (pure TypeScript, zero runtime dependencies,
 no host/Node access) and `src/conformance/` is the pure conformance runner module; `scripts/` and
-`test/` remain non-production checks. Only expressions are implemented in WP-UJ-02/02b; text
-parsing, document validation, logic, RenderPlan, codec and Go runtimes land in later WPs.
+`test/` remain non-production checks. The v1 contract (spec, schema, examples, conformance cases)
+is complete for every edition-v1 feature; runtime implementations not yet shipped (expression text
+parser WP-UJ-02c, document validation/compiler WP-UJ-03, logic/action runtime WP-UJ-04, Go module
+WP-UJ-05, playground/codecs/manifest generator WP-UJ-06) report explicit `SKIP` in the reference
+runner and land in those later WPs. Permanent non-goals are recorded per spec (no raw method bag,
+hidden overlay registry, `$fragment`, raw CSS/SCSS, CEL cost model, unbounded loops, Compose/
+SwiftUI targets, AOT document codegen).
 
 ## License
 

@@ -1,0 +1,18 @@
+{
+  "version": "1.0.0",
+  "computed": {
+    "bad": {
+      "steps": [
+        {
+          "match": [
+            {
+              "then": {
+                "return": "x"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

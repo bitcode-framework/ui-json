@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/profile.schema.json",
   "title": "ui-json output profile capability manifest v1",
-  "description": "Capability declaration for one v1 output profile family. The v1 family closed set has six members (web, web-ssr, flutter, react-native, email, print); this WP-UJ-02b schema covers the four interactive profiles (web, web-ssr, flutter, react-native), while email and print capability manifests are v1 completeness normative in WP-UJ-02d in the same edition v1 (no deferral outside v1). Capability mismatches are fail-loud (PROFILE_*); there is no platform x framework profile.",
+  "description": "Capability declaration for one v1 output profile family. The v1 family closed set has six members (web, web-ssr, flutter, react-native, email, print); all six are complete v1 normative contracts (no deferral). Capability mismatches are fail-loud (PROFILE_*); there is no platform x framework profile.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -81,6 +81,126 @@
       "if": {
         "type": "object",
         "required": [
+          "profile"
+        ],
+        "properties": {
+          "profile": {
+            "const": "email"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "rawHtml": {
+                "type": "boolean"
+              },
+              "layerH": {
+                "const": false
+              },
+              "actions": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "effects": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "styles": {
+                "type": "object",
+                "properties": {
+                  "reactive": {
+                    "const": false
+                  },
+                  "states": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "breakpoints": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "containerQueries": {
+                    "const": false
+                  },
+                  "transitions": {
+                    "const": false
+                  },
+                  "animations": {
+                    "const": false
+                  },
+                  "printBreaks": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "profile"
+        ],
+        "properties": {
+          "profile": {
+            "const": "print"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "rawHtml": {
+                "const": false
+              },
+              "layerH": {
+                "const": false
+              },
+              "styles": {
+                "type": "object",
+                "properties": {
+                  "reactive": {
+                    "const": false
+                  },
+                  "states": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "breakpoints": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "containerQueries": {
+                    "const": false
+                  },
+                  "transitions": {
+                    "const": false
+                  },
+                  "animations": {
+                    "const": false
+                  },
+                  "printBreaks": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
           "capabilities"
         ],
         "properties": {
@@ -140,6 +260,18 @@
           "items": {
             "$ref": "#/$defs/styleBreakpointName"
           }
+        },
+        "containerQueries": {
+          "type": "boolean"
+        },
+        "transitions": {
+          "type": "boolean"
+        },
+        "animations": {
+          "type": "boolean"
+        },
+        "printBreaks": {
+          "type": "boolean"
         }
       }
     },
@@ -217,7 +349,10 @@
         "invalidateKey",
         "toast",
         "navigate",
-        "emit"
+        "emit",
+        "focus",
+        "scrollTo",
+        "measure"
       ]
     },
     "actionTypeName": {
@@ -236,7 +371,9 @@
         "web",
         "web-ssr",
         "flutter",
-        "react-native"
+        "react-native",
+        "email",
+        "print"
       ]
     }
   }

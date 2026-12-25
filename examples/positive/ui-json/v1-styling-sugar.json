@@ -1,0 +1,68 @@
+{
+  "name": "v1-styling-sugar",
+  "description": "v1 styling: className utility sugar, transitions, animations, container queries and base-only print breaks.",
+  "state": {
+    "elevated": true
+  },
+  "root": {
+    "type": "ui/card",
+    "className": "p-4 bg-primary hover:bg-accent md:gap-4 cq-sm:p-2",
+    "style": {
+      "padding": {
+        "$token": "space.4"
+      },
+      "breakBefore": "page",
+      "breakInside": "avoid",
+      "states": {
+        "hover": {
+          "opacity": 0.9
+        }
+      },
+      "breakpoints": {
+        "md": {
+          "padding": {
+            "$token": "space.6"
+          }
+        }
+      },
+      "container": {
+        "name": "card",
+        "type": "inline-size"
+      },
+      "containerBreakpoints": {
+        "sm": {
+          "gap": {
+            "$token": "space.2"
+          }
+        }
+      },
+      "transition": {
+        "properties": [
+          "padding",
+          "opacity"
+        ],
+        "duration": 150,
+        "easing": "ease-out",
+        "delay": 0,
+        "reducedMotion": "disable"
+      },
+      "animation": {
+        "name": "fadeIn",
+        "duration": 200,
+        "easing": "ease",
+        "iterations": 1,
+        "direction": "normal",
+        "reducedMotion": "disable"
+      }
+    },
+    "children": [
+      {
+        "type": "ui/text",
+        "className": "text-sm font-semibold text-foreground",
+        "props": {
+          "textKey": "styling.v1.title"
+        }
+      }
+    ]
+  }
+}

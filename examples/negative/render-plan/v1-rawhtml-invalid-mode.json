@@ -1,0 +1,11 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "ui/text:0",
+    "type": "ui/text",
+    "rawHtml": {
+      "mode": "template"
+    }
+  }
+}

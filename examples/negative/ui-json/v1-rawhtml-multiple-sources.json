@@ -1,0 +1,10 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/raw-html",
+    "props": {
+      "html": "<p>a</p>",
+      "asset": "hero"
+    }
+  }
+}

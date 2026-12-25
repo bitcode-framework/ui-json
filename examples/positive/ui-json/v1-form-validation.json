@@ -1,0 +1,123 @@
+{
+  "name": "v1-form-validation",
+  "description": "v1 declarative client validation: form mode/rules with wildcard paths, field rules and a custom pure validator.",
+  "state": {
+    "customer": "",
+    "lines": [
+      {
+        "qty": 1
+      }
+    ],
+    "note": ""
+  },
+  "logic": {
+    "computed": {
+      "positiveQty": {
+        "params": [
+          "input"
+        ],
+        "expr": "args.input > 0"
+      }
+    }
+  },
+  "root": {
+    "type": "ui/form",
+    "id": "orderForm",
+    "props": {
+      "titleKey": "lines.edit.title",
+      "validation": {
+        "mode": "onChange",
+        "rules": {
+          "customer": [
+            {
+              "type": "required",
+              "messageKey": "validation.customer.required"
+            },
+            {
+              "type": "minLength",
+              "value": 2
+            }
+          ],
+          "lines[*].qty": [
+            {
+              "type": "required"
+            },
+            {
+              "type": "min",
+              "value": 1,
+              "messageKey": "validation.qty.min"
+            }
+          ],
+          "note": [
+            {
+              "type": "custom",
+              "validator": "positiveQty",
+              "when": "values.note.length > 0"
+            }
+          ]
+        }
+      }
+    },
+    "children": [
+      {
+        "type": "ui/input-text",
+        "props": {
+          "name": "customer",
+          "labelKey": "lines.customer",
+          "value": {
+            "$bind": "values.customer"
+          },
+          "rules": [
+            {
+              "type": "required"
+            },
+            {
+              "type": "matches",
+              "pattern": "[A-Za-z][A-Za-z0-9 ]*"
+            }
+          ]
+        }
+      },
+      {
+        "$for": {
+          "items": "values.lines",
+          "as": "line",
+          "index": "i",
+          "key": "$index"
+        },
+        "children": {
+          "type": "ui/input-number",
+          "props": {
+            "name": "lines[0].qty",
+            "labelKey": "lines.qty",
+            "value": {
+              "$bind": "values.lines[0].qty"
+            },
+            "rules": [
+              {
+                "type": "integer"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "ui/textarea",
+        "props": {
+          "name": "note",
+          "labelKey": "lines.note",
+          "value": {
+            "$bind": "values.note"
+          },
+          "rules": [
+            {
+              "type": "maxLength",
+              "value": 200,
+              "message": "Note is too long"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

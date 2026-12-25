@@ -1,0 +1,7 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/raw-html",
+    "props": {}
+  }
+}

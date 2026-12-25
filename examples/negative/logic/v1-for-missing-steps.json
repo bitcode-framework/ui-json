@@ -1,0 +1,14 @@
+{
+  "version": "1.0.0",
+  "computed": {
+    "bad": {
+      "steps": [
+        {
+          "for": "i",
+          "from": 0,
+          "to": 3
+        }
+      ]
+    }
+  }
+}

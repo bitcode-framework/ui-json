@@ -41,10 +41,21 @@ test('conformance manifest is schema-valid, v1, and every listed fixture exists 
       }
     }
   }
-  assert.deepEqual(
-    [...suiteNames].sort(),
-    ['expressions', 'profiles', 'render-plan', 'ssr', 'text-expressions'],
-  );
+  assert.deepEqual([...suiteNames].sort(), [
+    'actions',
+    'codec',
+    'components',
+    'data-sources',
+    'document',
+    'expressions',
+    'logic',
+    'profiles',
+    'render-plan',
+    'router',
+    'ssr',
+    'styles',
+    'text-expressions',
+  ]);
 });
 
 test('fixtures cover expression, profile, render-plan, SSR and text-expression expectations', () => {
@@ -151,42 +162,155 @@ test('fixture declares suite when specVersion is present', () => {
   assert.equal(validate({ ...base, name: 'Bad Name' }), false, 'fixture names are lowercase slugs');
 });
 
-test('expect is a strict per-kind discriminated object across all eight kinds', () => {
-  const withExpect = (expect) => ({
+test('expect is a strict per-kind discriminated object across all fifteen kinds', () => {
+  const exprFixture = (expect) => ({
     name: 'expectProbe',
     cases: [{ id: 'x1', expr: { kind: 'literal', value: 1 }, scope: {}, expect }],
   });
+  const suiteFixture = (suite, caseValue) => ({
+    specVersion: 'v1',
+    name: 'expectProbe',
+    suite,
+    cases: [caseValue],
+  });
+  const docCase = (expect) => ({
+    id: 'd1',
+    document: { name: 'mini', root: { type: 'ui/text', props: { textKey: 'x' } } },
+    expect,
+  });
   const plan = { profile: 'web', root: { kind: 'fragment', key: 'fragment:0', children: [{ kind: 'error', key: 'k', diagnostics: [{ code: 'EXPR_PATH_MISSING', message: 'x', severity: 'error', source: 'expression' }] }] } };
-  const validExpects = [
-    { kind: 'value', value: 1 },
-    { kind: 'error', code: 'EXPR_OP_ARITY', pathPattern: '^op' },
-    { kind: 'denied', reason: 'unauthorized-field' },
-    { kind: 'denied', reason: 'unauthorized-service' },
-    { kind: 'valid' },
-    { kind: 'diagnostic', code: 'PROFILE_RAWHTML_UNSUPPORTED', pathPattern: 'root' },
-    { kind: 'plan', plan },
-    { kind: 'canonical', ast: { kind: 'literal', value: 1 } },
-    { kind: 'ssr', html: '<div></div>' },
-    { kind: 'ssr', html: '<div></div>', plan },
+  const renderPlanCase = (expect) => ({
+    id: 'p1',
+    document: { name: 'mini', root: { type: 'ui/text', props: { textKey: 'x' } } },
+    profile: 'web',
+    scope: {},
+    expect,
+  });
+  const textCase = (expect) => ({ id: 't1', text: '1', expect });
+  const ssrCase = (expect) => ({
+    id: 's1',
+    document: { name: 'mini', root: { type: 'ui/text', props: { textKey: 'x' } } },
+    manifest: { profile: 'web-ssr', capabilities: { rawHtml: false, layerH: false, actions: [] } },
+    scope: {},
+    expect,
+  });
+  const validCases = [
+    [exprFixture({ kind: 'value', value: 1 }), true],
+    [exprFixture({ kind: 'error', code: 'EXPR_OP_ARITY', pathPattern: '^op' }), true],
+    [exprFixture({ kind: 'denied', reason: 'unauthorized-field' }), true],
+    [exprFixture({ kind: 'denied', reason: 'unauthorized-service' }), true],
+    [suiteFixture('document', docCase({ kind: 'valid' })), true],
+    [suiteFixture('document', docCase({ kind: 'diagnostic', code: 'PROFILE_RAWHTML_UNSUPPORTED', pathPattern: 'root' })), true],
+    [suiteFixture('render-plan', renderPlanCase({ kind: 'plan', plan })), true],
+    [suiteFixture('render-plan', renderPlanCase({ kind: 'plan', plan, diagnostics: ['UI_I18N_KEY_MISSING'] })), true],
+    [suiteFixture('text-expressions', textCase({ kind: 'canonical', ast: { kind: 'literal', value: 1 } })), true],
+    [suiteFixture('ssr', ssrCase({ kind: 'ssr', html: '<div></div>' })), true],
+    [suiteFixture('ssr', ssrCase({ kind: 'ssr', html: '<div></div>', plan, head: { title: 'x' }, status: 200, snapshot: { values: {} }, diagnostics: ['SSR_RENDER_ERROR'] })), true],
+    [suiteFixture('actions', {
+      id: 'a1',
+      document: { name: 'mini', root: { type: 'ui/button', props: { textKey: 'x' } } },
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'actions', events: [{ type: 'local', ok: true }] },
+    }), true],
+    [suiteFixture('router', {
+      id: 'r1',
+      router: { name: 'r', routes: [{ path: '/', to: 'app/home' }] },
+      location: { path: '/' },
+      expect: {
+        kind: 'route',
+        name: 'home',
+        path: '/',
+        params: {},
+        query: {},
+        matched: ['home'],
+        outlet: null,
+        head: { title: 'x' },
+        status: 200,
+        redirect: { path: '/next', replace: true },
+        guards: ['allow'],
+        keepAlive: [],
+        transition: 'fade',
+      },
+    }), true],
+    [suiteFixture('styles', {
+      id: 'y1',
+      document: { name: 'mini', root: { type: 'ui/text', props: { textKey: 'x' } } },
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'style', style: { base: { padding: 4 } }, path: 'root' },
+    }), true],
+    [suiteFixture('data-sources', {
+      id: 'ds1',
+      document: {
+        name: 'mini',
+        root: { type: 'ui/text', props: { textKey: 'x' } },
+        dataSources: { rows: { source: 'values.rows', kind: 'list' } },
+      },
+      scope: {},
+      steps: [{ type: 'mount' }],
+      expect: {
+        kind: 'trace',
+        trace: [{ key: 'rows', status: 'loading', requestId: 1, stale: false, events: ['onStart'] }],
+      },
+    }), true],
+    [suiteFixture('components', {
+      id: 'c1',
+      manifest: { name: 'ui/card', version: '1.0.0' },
+      expect: { kind: 'resolved', resolved: { type: 'ui/card', version: '1.4.1' }, diagnostics: ['UI_VERSION_DEPRECATED'] },
+    }), true],
+    [suiteFixture('codec', {
+      id: 'k1',
+      syntax: 'jsonc',
+      input: '{}',
+      expect: { kind: 'decoded', value: {} },
+    }), true],
+    [suiteFixture('codec', {
+      id: 'k2',
+      syntax: 'xml',
+      value: { name: 'a' },
+      expect: { kind: 'encoded', text: '<ui-document name="a"/>' },
+    }), true],
   ];
-  for (const expect of validExpects) {
-    assert.equal(validate(withExpect(expect)), true, `${JSON.stringify(expect)}: ${ajv.errorsText(validate.errors)}`);
+  for (const [fixture, expected] of validCases) {
+    assert.equal(validate(fixture), expected, `${JSON.stringify(fixture.cases[0].expect)}: ${ajv.errorsText(validate.errors)}`);
   }
-  const invalidExpects = [
-    { kind: 'value', value: 1, code: 'EXPR_OP_ARITY' },
-    { kind: 'error', code: 'EXPR_OP_ARITY', value: 1 },
-    { kind: 'denied', reason: 'unauthorized-field', code: 'X' },
-    { kind: 'denied', reason: 'not-a-reason' },
-    { kind: 'valid', extra: true },
-    { kind: 'valid', value: 1 },
-    { kind: 'diagnostic', code: 'X', value: 1 },
-    { kind: 'plan', plan, code: 'X' },
-    { kind: 'canonical', ast: { kind: 'literal' } },
-    { kind: 'ssr', html: '' },
-    { kind: 'ssr' },
+  const invalidCases = [
+    exprFixture({ kind: 'value', value: 1, code: 'EXPR_OP_ARITY' }),
+    exprFixture({ kind: 'error', code: 'EXPR_OP_ARITY', value: 1 }),
+    exprFixture({ kind: 'denied', reason: 'unauthorized-field', code: 'X' }),
+    exprFixture({ kind: 'denied', reason: 'not-a-reason' }),
+    exprFixture({ kind: 'valid' }),
+    exprFixture({ kind: 'plan', plan }),
+    suiteFixture('document', docCase({ kind: 'valid', extra: true })),
+    suiteFixture('document', docCase({ kind: 'valid', value: 1 })),
+    suiteFixture('document', docCase({ kind: 'diagnostic', code: 'X', value: 1 })),
+    suiteFixture('render-plan', renderPlanCase({ kind: 'plan', plan, code: 'X' })),
+    suiteFixture('text-expressions', textCase({ kind: 'canonical', ast: { kind: 'literal' } })),
+    suiteFixture('ssr', ssrCase({ kind: 'ssr', html: '' })),
+    suiteFixture('ssr', ssrCase({ kind: 'ssr' })),
+    suiteFixture('styles', {
+      id: 'y2',
+      document: { name: 'mini', root: { type: 'ui/text', props: { textKey: 'x' } } },
+      expect: { kind: 'style', style: { base: { padding: 4 } }, extra: true },
+    }),
+    suiteFixture('data-sources', {
+      id: 'ds2',
+      document: { name: 'mini', root: { type: 'ui/text', props: { textKey: 'x' } } },
+      scope: {},
+      steps: [{ type: 'mount' }],
+      expect: { kind: 'trace', trace: [{ key: 'rows', status: 'bogus' }] },
+    }),
+    suiteFixture('codec', {
+      id: 'k3',
+      syntax: 'yaml',
+      input: 'a: 1\n',
+      value: { a: 1 },
+      expect: { kind: 'decoded', value: { a: 1 } },
+    }),
   ];
-  for (const expect of invalidExpects) {
-    assert.equal(validate(withExpect(expect)), false, `${JSON.stringify(expect)} should be rejected`);
+  for (const fixture of invalidCases) {
+    assert.equal(validate(fixture), false, `${JSON.stringify(fixture.cases[0].expect)} should be rejected`);
   }
 });
 
@@ -223,9 +347,15 @@ test('document, render-plan and ssr case shapes carry optional manifest and prof
     ],
   };
   assert.equal(validate(planFixture), true, ajv.errorsText(validate.errors));
+  const emailPlan = structuredClone(planFixture);
+  emailPlan.cases[0].profile = 'email';
+  assert.equal(validate(emailPlan), true, 'email is a v1 profile id');
+  const printPlan = structuredClone(planFixture);
+  printPlan.cases[0].profile = 'print';
+  assert.equal(validate(printPlan), true, 'print is a v1 profile id');
   const badPlan = structuredClone(planFixture);
   badPlan.cases[0].profile = 'web:react';
-  assert.equal(validate(badPlan), false, 'profile must be one of the four profile ids');
+  assert.equal(validate(badPlan), false, 'profile must be one of the six profile ids');
   const ssrFixture = {
     specVersion: 'v1',
     name: 'ssrCase',

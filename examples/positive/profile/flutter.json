@@ -57,7 +57,11 @@
         "md",
         "lg",
         "xl"
-      ]
+      ],
+      "containerQueries": false,
+      "transitions": true,
+      "animations": true,
+      "printBreaks": false
     }
   }
 }

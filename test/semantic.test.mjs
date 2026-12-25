@@ -183,3 +183,24 @@ test('semantic checker covers profile capability gating against web-ssr', () => 
   );
   assert.ok(rawCodes.has('PROFILE_RAWHTML_UNSUPPORTED'));
 });
+
+test('semantic checker flags ui/raw-html non-static asset/src and allows a static source', () => {
+  const web = readJson(path.join(positiveProfiles, 'web.json'));
+  const wrapped = {
+    name: 'rawhtml-non-static',
+    state: { asset: 'hero' },
+    root: { type: 'ui/raw-html', props: { asset: { $expr: 'values.asset' } } },
+  };
+  assert.equal(validateUiJson(wrapped), true, ajv.errorsText(validateUiJson.errors));
+  assert.deepEqual(
+    [...new Set(analyzeDocument(wrapped, { manifest: web }).map((f) => f.code))],
+    ['UI_RAWHTML_SOURCE_INVALID'],
+  );
+
+  const staticAsset = {
+    name: 'rawhtml-static',
+    root: { type: 'ui/raw-html', props: { asset: 'hero' } },
+  };
+  assert.equal(validateUiJson(staticAsset), true, ajv.errorsText(validateUiJson.errors));
+  assert.deepEqual(analyzeDocument(staticAsset, { manifest: web }), []);
+});

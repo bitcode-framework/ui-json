@@ -1,36 +1,85 @@
 {
   "specVersion": "v1",
-  "name": "logic-sample",
+  "name": "logicSample",
+  "description": "Logic fixtures: bounded loops, switch/match and collection steps. Reference runner reports explicit SKIP until logic execution is implemented.",
   "suite": "logic",
   "cases": [
     {
-      "id": "classify-a",
-      "target": "fixtures/logic/order-rules.json",
+      "id": "logic-foreach-sum",
+      "description": "bounded forEach accumulates a local via let steps",
+      "target": "logic/order-rules.json",
       "modules": {
         "logic/order-rules": {
           "version": "1.0.0",
           "computed": {
-            "classify": {
-              "params": [
-                "score"
-              ],
-              "expr": "args.score >= 90 ? 1 : 0"
+            "total": {
+              "params": ["rows"],
+              "steps": [
+                { "let": "sum", "expr": "0" },
+                {
+                  "forEach": "row",
+                  "in": "args.rows",
+                  "index": "i",
+                  "steps": [
+                    { "let": "sum", "expr": "args.sum + args.row.amount" }
+                  ]
+                },
+                { "return": "args.sum" }
+              ]
             }
           }
         }
       },
-      "export": "classify",
-      "args": [
-        95
-      ],
-      "scope": {
-        "values": {},
-        "meta": {}
+      "export": "total",
+      "args": [[{ "amount": 2 }, { "amount": 3 }]],
+      "scope": { "values": {}, "meta": {} },
+      "expect": { "kind": "value", "value": 5 }
+    },
+    {
+      "id": "logic-switch-match",
+      "description": "switch and match steps route to deterministic branches",
+      "target": "logic/status.json",
+      "modules": {
+        "logic/status": {
+          "version": "1.0.0",
+          "computed": {
+            "label": {
+              "params": ["code"],
+              "steps": [
+                {
+                  "switch": "args.code",
+                  "cases": [
+                    { "when": 1, "then": { "return": "one" } },
+                    { "when": 2, "then": { "return": "two" } }
+                  ],
+                  "default": { "return": "other" }
+                }
+              ]
+            }
+          }
+        }
       },
-      "expect": {
-        "kind": "value",
-        "value": "A"
-      }
+      "export": "label",
+      "args": [2],
+      "scope": { "values": {}, "meta": {} },
+      "expect": { "kind": "value", "value": "two" }
+    },
+    {
+      "id": "logic-while-forbidden",
+      "description": "unbounded while remains a permanent non-goal",
+      "target": "logic/while.json",
+      "modules": {
+        "logic/while": {
+          "version": "1.0.0",
+          "computed": {
+            "bad": {
+              "steps": [{ "while": "true", "steps": [{ "return": null }] }]
+            }
+          }
+        }
+      },
+      "export": "bad",
+      "expect": { "kind": "error", "code": "LOGIC_STEP_FORBIDDEN" }
     }
   ]
 }

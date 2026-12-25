@@ -1,0 +1,14 @@
+{
+  "name": "probe-router",
+  "routes": [
+    {
+      "path": "/sales",
+      "children": [
+        {
+          "path": "/orders",
+          "to": "ui/text"
+        }
+      ]
+    }
+  ]
+}

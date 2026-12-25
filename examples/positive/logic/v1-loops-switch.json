@@ -1,0 +1,134 @@
+{
+  "version": "1.0.0",
+  "label": "v1 bounded control flow",
+  "description": "Bounded for/forEach loops, switch/match steps and computed helpers (no while/unbounded loops).",
+  "computed": {
+    "total": {
+      "params": [
+        "rows"
+      ],
+      "steps": [
+        {
+          "let": "sum",
+          "value": 0
+        },
+        {
+          "forEach": "row",
+          "in": "args.rows",
+          "index": "i",
+          "steps": [
+            {
+              "let": "sum",
+              "expr": "args.sum + args.row.amount"
+            }
+          ],
+          "empty": {
+            "return": 0
+          }
+        },
+        {
+          "return": "args.sum"
+        }
+      ]
+    },
+    "rangeSum": {
+      "params": [
+        "n"
+      ],
+      "steps": [
+        {
+          "let": "sum",
+          "value": 0
+        },
+        {
+          "for": "i",
+          "from": 0,
+          "to": "args.n",
+          "step": 1,
+          "steps": [
+            {
+              "let": "sum",
+              "expr": "args.sum + args.i"
+            }
+          ]
+        },
+        {
+          "return": "args.sum"
+        }
+      ]
+    },
+    "labelFor": {
+      "params": [
+        "code"
+      ],
+      "steps": [
+        {
+          "switch": "args.code",
+          "cases": [
+            {
+              "when": 1,
+              "then": {
+                "return": "one"
+              }
+            },
+            {
+              "when": 2,
+              "then": {
+                "return": "two"
+              }
+            }
+          ],
+          "default": {
+            "return": "other"
+          }
+        }
+      ]
+    },
+    "grade": {
+      "params": [
+        "score"
+      ],
+      "steps": [
+        {
+          "match": [
+            {
+              "when": "args.score >= 90",
+              "then": {
+                "return": "A"
+              }
+            },
+            {
+              "when": "args.score >= 70",
+              "then": {
+                "return": "B"
+              }
+            }
+          ],
+          "default": {
+            "return": "C"
+          }
+        }
+      ]
+    }
+  },
+  "handlers": {
+    "summarize": {
+      "params": [
+        "rows"
+      ],
+      "steps": [
+        {
+          "let": "total",
+          "expr": "total(args.rows)"
+        },
+        {
+          "return": {
+            "total": {
+              "$expr": "args.total"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

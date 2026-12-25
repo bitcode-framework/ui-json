@@ -1,10 +1,12 @@
 {
   "specVersion": "v1",
-  "name": "render-plan-sample",
+  "name": "renderPlanSample",
+  "description": "Minimal RenderPlan fixture: resolved element plan and a diagnostic expectation. Reference runner reports SKIP until WP-UJ-03.",
   "suite": "render-plan",
   "cases": [
     {
-      "id": "plan-minimal",
+      "id": "plan-minimal-01",
+      "description": "single ui/text element resolves to a deterministic plan",
       "document": {
         "name": "mini",
         "root": {
@@ -37,13 +39,14 @@
       }
     },
     {
-      "id": "plan-diagnostic",
+      "id": "plan-diagnostic-01",
+      "description": "unknown prop fails validation instead of producing a plan",
       "document": {
-        "name": "bad",
+        "name": "bad-prop",
         "root": {
           "type": "ui/text",
           "props": {
-            "textKey": "x"
+            "bogus": "x"
           }
         }
       },
@@ -52,7 +55,7 @@
       "expect": {
         "kind": "diagnostic",
         "code": "UI_PROP_UNKNOWN",
-        "pathPattern": "props"
+        "pathPattern": "root\\.props"
       }
     }
   ]

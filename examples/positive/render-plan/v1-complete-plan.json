@@ -1,0 +1,137 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "fragment",
+    "key": "fragment:0",
+    "children": [
+      {
+        "kind": "element",
+        "key": "ui/form:0",
+        "type": "ui/form",
+        "id": "orderForm",
+        "version": "1.0.0",
+        "props": {
+          "titleKey": "lines.edit.title"
+        },
+        "flags": {
+          "disabled": false,
+          "readOnly": false,
+          "required": false
+        },
+        "dependencies": [
+          "ui/card@1.2.0"
+        ],
+        "validationRules": [
+          {
+            "path": "qty",
+            "type": "required"
+          },
+          {
+            "path": "qty",
+            "type": "min",
+            "value": 1,
+            "messageKey": "validation.qty.min",
+            "mode": "onSubmit"
+          }
+        ],
+        "style": {
+          "base": {
+            "padding": {
+              "$token": "space.4"
+            },
+            "breakBefore": "page"
+          },
+          "states": {
+            "hover": {
+              "opacity": 0.9
+            }
+          },
+          "container": {
+            "name": "card",
+            "type": "inline-size"
+          },
+          "containerBreakpoints": {
+            "sm": {
+              "padding": 4
+            }
+          },
+          "breakpoints": {
+            "md": {
+              "padding": 6
+            }
+          },
+          "transition": {
+            "properties": [
+              "padding"
+            ],
+            "duration": 150,
+            "easing": "ease"
+          },
+          "animation": {
+            "name": "fadeIn",
+            "duration": 200
+          }
+        },
+        "children": [
+          {
+            "kind": "slot",
+            "key": "slot:header",
+            "name": "header",
+            "args": {
+              "title": "Order"
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/heading:0",
+                "type": "ui/heading",
+                "props": {
+                  "text": "Order"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                }
+              }
+            ],
+            "fallback": [
+              {
+                "kind": "element",
+                "key": "ui/text:0",
+                "type": "ui/text",
+                "props": {
+                  "textKey": "lines.edit.title"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                }
+              }
+            ]
+          },
+          {
+            "kind": "element",
+            "key": "ui/raw-html:0",
+            "type": "ui/raw-html",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "rawHtml": {
+              "mode": "html",
+              "html": "<p>Trusted</p>",
+              "allowedTags": [
+                "p"
+              ],
+              "allowedAttributes": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

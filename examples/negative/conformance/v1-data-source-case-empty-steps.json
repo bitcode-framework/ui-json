@@ -1,0 +1,23 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "document": {
+        "name": "d",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "x"
+          }
+        }
+      },
+      "scope": {},
+      "steps": [],
+      "expect": {
+        "kind": "trace",
+        "trace": []
+      }
+    }
+  ]
+}

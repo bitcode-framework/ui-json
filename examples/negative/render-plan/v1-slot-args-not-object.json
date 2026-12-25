@@ -1,0 +1,9 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "slot",
+    "key": "slot:0",
+    "name": "header",
+    "args": "nope"
+  }
+}

@@ -186,6 +186,151 @@
               "$ref": "#/$defs/argName"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "forEach",
+            "in",
+            "steps"
+          ],
+          "properties": {
+            "forEach": {
+              "$ref": "#/$defs/argName"
+            },
+            "in": {
+              "$ref": "#/$defs/expressionTyped"
+            },
+            "index": {
+              "$ref": "#/$defs/argName"
+            },
+            "steps": {
+              "$ref": "#/$defs/stepOrList"
+            },
+            "empty": {
+              "$ref": "#/$defs/stepOrList"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "for",
+            "from",
+            "to",
+            "steps"
+          ],
+          "properties": {
+            "for": {
+              "$ref": "#/$defs/argName"
+            },
+            "from": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/$defs/expressionTyped"
+                }
+              ]
+            },
+            "to": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/$defs/expressionTyped"
+                }
+              ]
+            },
+            "step": {
+              "oneOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "$ref": "#/$defs/expressionTyped"
+                }
+              ]
+            },
+            "steps": {
+              "$ref": "#/$defs/stepOrList"
+            },
+            "empty": {
+              "$ref": "#/$defs/stepOrList"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "switch",
+            "cases"
+          ],
+          "properties": {
+            "switch": {
+              "$ref": "#/$defs/expressionTyped"
+            },
+            "cases": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "when",
+                  "then"
+                ],
+                "properties": {
+                  "when": {
+                    "$ref": "#/$defs/valueOrExpr"
+                  },
+                  "then": {
+                    "$ref": "#/$defs/stepOrList"
+                  }
+                }
+              }
+            },
+            "default": {
+              "$ref": "#/$defs/stepOrList"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "match"
+          ],
+          "properties": {
+            "match": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "when",
+                  "then"
+                ],
+                "properties": {
+                  "when": {
+                    "$ref": "#/$defs/expressionOrBoolean"
+                  },
+                  "then": {
+                    "$ref": "#/$defs/stepOrList"
+                  }
+                }
+              }
+            },
+            "default": {
+              "$ref": "#/$defs/stepOrList"
+            }
+          }
         }
       ]
     },
@@ -207,6 +352,12 @@
           "$ref": "#/$defs/effectList"
         },
         "onError": {
+          "$ref": "#/$defs/effectList"
+        },
+        "onStart": {
+          "$ref": "#/$defs/effectList"
+        },
+        "onSettled": {
           "$ref": "#/$defs/effectList"
         }
       }
@@ -440,6 +591,97 @@
             },
             "payload": {
               "$ref": "#/$defs/valueOrExpr"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "target"
+          ],
+          "properties": {
+            "type": {
+              "const": "focus"
+            },
+            "target": {
+              "$ref": "#/$defs/nodeId"
+            },
+            "itemKey": {
+              "$ref": "#/$defs/valueOrExpr"
+            },
+            "select": {
+              "type": "boolean"
+            },
+            "preventScroll": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "target"
+          ],
+          "properties": {
+            "type": {
+              "const": "scrollTo"
+            },
+            "target": {
+              "$ref": "#/$defs/nodeId"
+            },
+            "itemKey": {
+              "$ref": "#/$defs/valueOrExpr"
+            },
+            "block": {
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "nearest"
+              ]
+            },
+            "inline": {
+              "enum": [
+                "start",
+                "center",
+                "end",
+                "nearest"
+              ]
+            },
+            "behavior": {
+              "enum": [
+                "auto",
+                "smooth"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "target"
+          ],
+          "properties": {
+            "type": {
+              "const": "measure"
+            },
+            "target": {
+              "$ref": "#/$defs/nodeId"
+            },
+            "itemKey": {
+              "$ref": "#/$defs/valueOrExpr"
+            },
+            "onResult": {
+              "$ref": "#/$defs/effectList"
+            },
+            "onError": {
+              "$ref": "#/$defs/effectList"
             }
           }
         }
@@ -725,6 +967,12 @@
         },
         "onError": {
           "$ref": "#/$defs/effectList"
+        },
+        "onStart": {
+          "$ref": "#/$defs/effectList"
+        },
+        "onSettled": {
+          "$ref": "#/$defs/effectList"
         }
       }
     },
@@ -748,7 +996,8 @@
         },
         "timeoutMs": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 600000
         },
         "idempotent": {
           "type": "boolean"
@@ -757,6 +1006,12 @@
           "$ref": "#/$defs/effectList"
         },
         "onError": {
+          "$ref": "#/$defs/effectList"
+        },
+        "onStart": {
+          "$ref": "#/$defs/effectList"
+        },
+        "onSettled": {
           "$ref": "#/$defs/effectList"
         }
       }

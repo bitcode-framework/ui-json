@@ -6,16 +6,21 @@ canonicalizes it deterministically into the canonical expression AST defined in
 kinds stay exactly five (`literal`, `path`, `op`, `call`, `if`) and the 214 frozen expression
 conformance cases are unchanged.
 
-> Implementation status: this document locks the grammar and canonicalization. The text parser is
-> WP-UJ-02c; WP-UJ-02b ships the normative spec + conformance fixture format only.
+> Implementation status: this document locks the grammar and canonicalization. The text parser
+> implementation is delivered by WP-UJ-02c; this package ships the normative spec, schema and
+> conformance fixture contract now (the `text-expressions` suite reports explicit `SKIP` until the
+> parser module is present).
 
 ## 1. Positions that accept text
 
 Expression text (a JSON string) is accepted wherever the position is **expression-typed**:
 
-- `$if`, `elif[].when`, conditional action `if`/`when`, logic `if`/`elif[].when`
-- `$for` `$for` (shorthand) and `items`/`key`
-- logic computed `expr`, route `guard`, DataSource `when`
+- `$if`, `elif[].when`, conditional action `if`/`when`, logic `if`/`elif[].when`, logic
+  `match[].when`
+- `$for` `$for` (shorthand), `items`, `key` and `where`
+- logic computed `expr`, logic `forEach.in`, `for` `from`/`to`/`step`, `switch` subject, route
+  `guard` (sync or guard `expr`), route `inputs`/redirect params/route `requirements`
+  `params`/`when`, DataSource `when`
 - the value of `{ "$expr": "<text>" }` wrappers in value-or-expression positions
 - computed call arguments are expression nodes by construction
 - style `{ "$expr": "<text>" }` wrappers
@@ -75,7 +80,7 @@ args         = [ expression ( "," expression )* ] ;
 
 | Level | Operators | Associativity |
 |---|---|---|
-| 1 | `x => expr` (lambda) | right (body is full expression; nested lambda is v1 scope, WP-UJ-02d) |
+| 1 | `x => expr` (lambda) | right (body is full expression; nested lambdas allowed up to depth 2, §8) |
 | 2 | `cond ? a : b` | right |
 | 3 | `??` | left |
 | 4 | `\|\|` | left |
@@ -127,14 +132,15 @@ segments `.name`, `["key"]`, or `[expression]`.
 (`isEmpty(x)`, `sum(xs)`, `not(x)`). All 25 operators are available; call form maps to
 `{ "kind": "op", "op": "<name>", "args": [...] }` and rejects wrong arity with `EXPR_OP_ARITY`
 (call-form arity errors are reported as `EXPR_OP_ARITY` at canonicalization; builtin namespace
-functions use `EXPR_CALL_ARITY`).
+functions use `EXPR_CALL_ARG_TYPE` for argument count/type errors).
 
 ## 6. Calls and builtins
 
 Calls are `name(args...)` or `namespace.name(args...)`:
 
 - Builtin namespaces: `math`, `string`, `array`, `date`, `format`, `validate`, plus additive A5
-  `types`. The 70 v1 builtins (canonical manifest `src/expressions/builtins/manifest.ts`):
+  `types`, plus v1 completeness `i18n` (`i18n.t`) and `object` (`object.get`). The 70 legacy v1
+  builtins (canonical manifest `src/expressions/builtins/manifest.ts`):
   - `math.*` (11): `abs`, `ceil`, `floor`, `round`, `min`, `max`, `pow`, `sqrt`, `mod`, `clamp`,
     `sign`
   - `string.*` (15): `concat`, `upper`, `lower`, `trim`, `split`, `contains`, `startsWith`,
@@ -155,13 +161,16 @@ Calls are `name(args...)` or `namespace.name(args...)`:
   - `array.append(array, item) -> array`
   - `array.removeAt(array, index) -> array` (out-of-range returns the array unchanged)
   - `array.concat(array, array) -> array`
+- v1 completeness builtins (text + AST, semantics in `expressions-v1.md` §6.1/§6.2):
+  - `i18n.t(key, params?, locale?) -> string` (catalog/fallback/ICU subset)
+  - `object.get(value, path, default?) -> any` (JSONPath-lite own-property lookup, no wildcards)
 - Calls to inline computed exports use `<name>(...)`; external modules use `<alias>.<export>(...)`.
   Positional arguments map to `params`. Arity mismatch is `LOGIC_ARITY_MISMATCH`; recursion is
   `EXPR_CYCLE`.
 - No method calls on values, no `new`, no dynamic function names. A dotted name resolves, in order,
   as: `uses` alias + export, then builtin namespace + function, then computed namespace? Inline
   computed names have no dot; a dotted name that is neither a `uses` alias nor a builtin namespace
-  is `EXPR_CALL_UNKNOWN` (or `LOGIC_REF_UNRESOLVED` for an unresolved alias).
+  is `EXPR_CALL_UNKNOWN_FN` (or `LOGIC_REF_UNRESOLVED` for an unresolved alias).
 
 ## 7. Sugar (A5) canonicalization
 
@@ -204,11 +213,28 @@ to the existing convention using `args.fn` as the lambda value, the bound variab
 | `array.sort(array, fn?)` | 2nd (optional) | `(a, b) => number`; `a` = `$self`, `b` = `args.other` |
 
 - `$index` remains available inside the lambda body (current index).
-- **Nested lambdas are v1 scope (WP-UJ-02d)**; WP-UJ-02b accepts single-level lambdas only (`x => y => x + y` is `EXPR_TEXT_SYNTAX` in this revision).
+- Nested lambdas are v1 normative: a lambda may appear in the lambda argument position of a
+  higher-order builtin inside another lambda's body, for example
+  `array.map(groups, g => array.map(g.vals, v => v * g.factor))`. Canonicalization keeps the five
+  AST node kinds and the existing lambda convention: the inner lambda's own parameter becomes
+  `$self`, builtin-specific parameters keep their existing `args.*` slots, and references to the
+  immediately enclosing lambda's parameter become `$parent` (for example `g.factor` becomes
+  `$parent.factor`). Maximum lambda nesting depth is **2** (one enclosing lambda capture); a
+  deeper nesting emits `EXPR_TEXT_LAMBDA_DEPTH`. Returning a lambda as a first-class value (a
+  lambda body that is itself an unapplied lambda or a lambda outside lambda argument position, for
+  example standalone `x => y => x + y`) is not part of v1 and emits `EXPR_TEXT_SYNTAX`
+  (`EXPR_TEXT_LAMBDA_NOT_FIRST_CLASS` is not a separate code; the reason is included in the
+  diagnostic message). Captured lambda parameters are lexical: the inner body may reference
+  `$parent` (the outer lambda's `$self`) and any scope roots, but not the outer lambda's other
+  bound names; an unresolved bare identifier remains `EXPR_PATH_MALFORMED`.
 - Lambda parameters must be unique identifiers and must not be reserved `args` names
   (`event`, `value`, `result`, `route`, `fn`, `acc`, `other`); a violation is `EXPR_TEXT_SYNTAX`.
+  Lambda arity is validated eagerly against the higher-order builtin at canonicalization
+  (`EXPR_CALL_ARG_TYPE` for arity/type mismatch); evaluation shares the outer AST depth (64) and step
+  budgets (10,000).
 - A lambda expression is canonicalized to a canonical AST value following the existing lambda
-  representation in `expressions-v1.md` (`args.fn`, `$self`); no new node kind and no new operator.
+  representation in `expressions-v1.md` (`args.fn` scope value or inline lambda-position AST,
+  `$self`/`$parent`); no new node kind and no new operator.
 
 ## 9. Canonicalization
 
@@ -221,7 +247,7 @@ Text → canonical AST is a pure deterministic function:
 4. `a?.b.c` becomes a single `path` node with `"optional": true`.
 5. Dotted/bare call names resolve as builtin namespace functions, inline computed, or `uses`
    aliases per §6; unknown names stay `call` nodes so semantic validation reports
-   `EXPR_CALL_UNKNOWN`/`LOGIC_REF_UNRESOLVED` with the source path.
+   `EXPR_CALL_UNKNOWN_FN`/`LOGIC_REF_UNRESOLVED` with the source path.
 6. Emit canonical AST with fields in canonical order: `kind` first, then kind-specific fields;
    `op`/`call` `args` in source order; `if` fields `test`,`then`,`else`.
 7. Formatting back to text is not required to be byte-identical to source; `canonical AST` is the
@@ -236,11 +262,13 @@ frozen 214 conformance cases).
 
 | Code | Trigger |
 |---|---|
-| `EXPR_TEXT_SYNTAX` | any grammar/lexing violation: unknown token, comment, array/object literal, forbidden keyword/construct, bad escape, unbalanced parentheses, nested lambda, invalid lambda params, missing `:` in ternary, trailing tokens |
+| `EXPR_TEXT_SYNTAX` | any grammar/lexing violation: unknown token, comment, array/object literal, forbidden keyword/construct, bad escape, unbalanced parentheses, invalid lambda params, lambda in non-argument position, missing `:` in ternary, trailing tokens |
 | `EXPR_TEXT_TOO_LONG` | text > 4096 characters, or canonicalized AST depth > 64 |
+| `EXPR_TEXT_LAMBDA_DEPTH` | nested lambda nesting depth > 2 levels |
 | `EXPR_PATH_MALFORMED` | malformed path root/segment/bracket inside text |
 | `EXPR_OP_ARITY` | operator call form with wrong arity |
-| `EXPR_CALL_UNKNOWN` / `EXPR_CALL_ARITY` / `EXPR_CALL_ARG_TYPE` | builtin resolution/arity/type errors from canonical AST validation |
+| `EXPR_CALL_UNKNOWN_FN` / `EXPR_CALL_FN_PLATFORM` / `EXPR_CALL_ARG_TYPE` | builtin resolution/platform/arity/type errors from canonical AST validation |
+| `EXPR_I18N_MESSAGE_INVALID` / `EXPR_I18N_ARG_MISSING` / `EXPR_I18N_ARG_TYPE` / `EXPR_OBJECT_PATH_INVALID` | builtin evaluation errors from `expressions-v1.md` §6.1/§6.2 |
 | `LOGIC_ARITY_MISMATCH`, `LOGIC_REF_UNRESOLVED`, `EXPR_CYCLE` | computed/`uses` call errors surfaced statically |
 
 Evaluation-time errors remain those of `expressions-v1.md` (`EXPR_*`). There is no evaluation of
@@ -255,9 +283,10 @@ text in RenderPlan/runtime.
   on the canonical AST path before optional access resolves.
 - Resource limits (§2, §10) are enforced at parse/canonicalize time.
 
-## 12. Conformance fixtures (format prepared for WP-UJ-02c)
+## 12. Conformance fixtures
 
 Suite `text-expressions` fixtures use `{ "id", "text", "expect" }` cases where `expect` is
 `{ "kind": "canonical", "ast": <canonical AST> }` or `{ "kind": "error", "code": "EXPR_TEXT_*" }`.
-The reference runner reports this suite as explicit `SKIP` until the parser lands in WP-UJ-02c; no
-fixture in `conformance/expressions/*.json` is changed.
+The reference runner reports this suite as explicit `SKIP` while the text parser module is absent
+(delivered by WP-UJ-02c); contract fixtures for nested lambdas, sugar and errors are present and
+final, and no fixture in `conformance/expressions/*.json` is changed.

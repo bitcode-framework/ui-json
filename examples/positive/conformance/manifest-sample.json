@@ -1,7 +1,7 @@
 {
   "specVersion": "v1",
   "name": "examplesConformance",
-  "description": "Example conformance manifest referencing schema-valid sample fixtures.",
+  "description": "Example conformance manifest referencing schema-valid sample fixtures for all 13 v1 suites.",
   "suites": [
     {
       "suite": "expressions",
@@ -34,6 +34,12 @@
       ]
     },
     {
+      "suite": "actions",
+      "fixtures": [
+        "actions-fixture.json"
+      ]
+    },
+    {
       "suite": "ssr",
       "fixtures": [
         "ssr-fixture.json"
@@ -43,6 +49,36 @@
       "suite": "text-expressions",
       "fixtures": [
         "text-expression-fixture.json"
+      ]
+    },
+    {
+      "suite": "router",
+      "fixtures": [
+        "router-fixture.json"
+      ]
+    },
+    {
+      "suite": "styles",
+      "fixtures": [
+        "styles-fixture.json"
+      ]
+    },
+    {
+      "suite": "data-sources",
+      "fixtures": [
+        "data-sources-fixture.json"
+      ]
+    },
+    {
+      "suite": "components",
+      "fixtures": [
+        "components-fixture.json"
+      ]
+    },
+    {
+      "suite": "codec",
+      "fixtures": [
+        "codec-fixture.json"
       ]
     }
   ]

@@ -3,7 +3,7 @@
 Language-neutral contract for conformance manifests, fixtures, expected outcomes and runners
 (TypeScript reference, Dart/Flutter, Go SSR subset). Fixtures are JSON; a runner in any language
 reads the same bytes and must produce the same outcome (ADR-025 D3). Aligned with
-`ADR-026` (monorepo `docs/adr/026-ui-json-v1-locked-contract.md`) and Amendment 1/2.
+`ADR-026` (monorepo `docs/adr/026-ui-json-v1-locked-contract.md`) and Amendments 1/2/3.
 
 Machine-readable wrapper schema:
 [`../schema/v1/conformance.schema.json`](../schema/v1/conformance.schema.json).
@@ -20,7 +20,8 @@ Canonical files: [`../conformance/`](../conformance/README.md).
   profiles and RenderPlans carry no `$schema`, `schema_version`, `specVersion` or `profile`
   marker (`RenderPlan.profile` is an artifact field, not a document marker).
 - A manifest lists suites (`expressions`, `logic`, `document`, `render-plan`, `profiles`,
-  `actions`, `ssr`, `text-expressions`) with fixture paths relative to the manifest directory
+  `actions`, `ssr`, `text-expressions`, `router`, `styles`, `data-sources`, `components`,
+  `codec`) with fixture paths relative to the manifest directory
   (`^[a-z0-9][a-z0-9/_.-]*\.json$`, unique). Suite names are unique per manifest.
 - A fixture's `suite` (when present) MUST match the manifest suite it is listed under. A fixture
   without `suite` is implicitly `expressions` and only valid under the `expressions` suite
@@ -44,7 +45,7 @@ Canonical files: [`../conformance/`](../conformance/README.md).
 | `specVersion` | conditional | `"v1"` when present; legacy expression fixtures omit it |
 | `name` | yes | `^[a-z][a-zA-Z0-9_-]*$` |
 | `description` | no | string |
-| `suite` | required when `specVersion` present | one of the 8 suite names |
+| `suite` | required when `specVersion` present | one of the 13 suite names |
 | `category` | no | expressions-only: `comparison`, `path`, `null`, `aggregation`, `string-list`, `date`, `function`, `error`, `permission` |
 | `cases` | yes | non-empty array; case `id`s unique within a fixture (`^[A-Za-z0-9][A-Za-z0-9_-]*$`) |
 
@@ -60,9 +61,14 @@ rejected. `expect` is a strict closed object per `kind` (§4).
 | `document` | reserved/skipped | `documentCase` |
 | `render-plan` | reserved/skipped | `renderPlanCase` |
 | `profiles` | reserved/skipped | `profileCase` |
-| `actions` | reserved/skipped | (reserved; no schema case form in v1) |
+| `actions` | reserved/skipped | `actionCase` |
 | `ssr` | reserved/skipped | `ssrCase` |
 | `text-expressions` | reserved/skipped (parser WP-UJ-02c) | `textExpressionCase` |
+| `router` | reserved/skipped | `routerCase` |
+| `styles` | reserved/skipped | `styleCase` |
+| `data-sources` | reserved/skipped | `dataSourceCase` |
+| `components` | reserved/skipped | `componentCase` |
+| `codec` | reserved/skipped (codecs WP-UJ-06) | `codecCase` |
 
 ### 3.1 `expressionCase`
 
@@ -72,7 +78,7 @@ expression node (non-empty object). `scope` is a scope object (`values`, `meta`,
 snapshot (`allowedValueFields`, `allowedDataKeys`, `allowedServices` string arrays, boolean
 `facts`, boolean `superuser`); case-level `permissions` wins when both are present. `expect` is
 `value | error | denied`. Legacy `expr` validation and the `__IGNORE__` sentinel rule (legacy-only,
-`dates.json`) are unchanged.
+`dates.json`) are unchanged. The 13 expression fixtures (214 cases) are frozen byte-identically.
 
 ### 3.2 `logicCase`
 
@@ -80,37 +86,117 @@ snapshot (`allowedValueFields`, `allowedDataKeys`, `allowedServices` string arra
 non-empty map path → object; `export` a safe identifier (forbidden names such as `eval`,
 `Function`, `constructor`, `__proto__`, `prototype`, `window`, `document`, `fetch`, `process`,
 `globalThis`, `require`, `setTimeout`, `setInterval`, `setImmediate`, `reflect` rejected); `args`
-an array of JSON values; `scope` a scope object; `expect` is `value | error | denied`.
+an array of JSON values; `scope` a scope object; `expect` is `value | error | denied`. Covers
+bounded `for`/`forEach`, `switch`/`match`, loop limits and new `LOGIC_*` codes.
 
 ### 3.3 `documentCase`
 
-`{ id, document, manifest?, expect }`. `document` non-empty object. `expect` is
-`valid | diagnostic`.
+`{ id, document, manifests?, profile?, expect }`. `document` non-empty object; `manifests?` map
+type → manifest object; `profile?` profile capability manifest or profile id; `expect` is
+`valid | diagnostic`. Covers `className`, scoped slots/args, `$for where`, validation rules,
+composite inputs/form, raw-html sanitization, node `version` pin and manifest checks.
 
 ### 3.4 `renderPlanCase`
 
-`{ id, document, profile, scope, expect }`. `document` non-empty object; `profile` one of
-`web`, `web-ssr`, `flutter`, `react-native`; `scope` scope object. `expect` is
-`plan | diagnostic`. For `kind: "plan"`, `expect.plan` is the expected RenderPlan JSON value
-(`spec/render-plan-v1.md`).
+`{ id, document, profile, scope, expect }`. `document` non-empty object; `profile` one of the six
+v1 profiles (`web`, `web-ssr`, `flutter`, `react-native`, `email`, `print`); `scope` scope object.
+`expect` is `plan | diagnostic`. For `kind: "plan"`, `expect.plan` is the expected RenderPlan JSON
+value (`spec/render-plan-v1.md`); `expect.diagnostics?` is an optional list of expected diagnostic
+codes for non-fatal warnings.
 
 ### 3.5 `profileCase`
 
-`{ id, manifest, document, expect }`. `manifest` is a capability manifest object
-(`spec/profiles-v1.md`); `document` non-empty object. `expect` is `valid | diagnostic`.
+`{ id, manifest, document?, router?, expect }`. `manifest` is a capability manifest object
+(`spec/profiles-v1.md`); `document` or `router` (exactly one) is a non-empty object. `expect` is
+`valid | diagnostic`. Covers per-profile capability checks, email/print subset rejections and
+profile manifest invariants (e.g. `email` actions empty, `web-ssr` `rawHtml: false`).
 
-### 3.6 `ssrCase`
+### 3.6 `actionCase`
+
+`{ id, document, profile?, scope, trigger?, action?, expect }`. `document` non-empty object;
+`profile?` capability manifest/profile id (default web); `scope` scope object; `trigger` names a
+node event trigger to dispatch or `action` provides a standalone action descriptor; `expect` is
+`actions | diagnostic`. `actions` expect `{ events: [ActionResult | { ok, data?, errors?,
+errorList?, pending? }] }` records the deterministic `ActionResult`/pending trace for the
+dispatch including failed-list stop, timeout/cancel semantics and hook ordering.
+
+### 3.7 `ssrCase`
 
 `{ id, document, manifest, scope, expect }`. `manifest` is a capability manifest object with
 `profile: "web-ssr"`; `expect` is `ssr | diagnostic`. For `kind: "ssr"`, `expect.html` is the
-expected HTML skeleton and optional `expect.plan` is the client plan for parity
-(`spec/profiles-v1.md` §3.3).
+expected HTML skeleton/string, optional `expect.plan` is the client plan for parity
+(`spec/profiles-v1.md` §3.3), optional `expect.head` is the expected head descriptor emission,
+optional `expect.status` is the mapped HTTP status integer (200..599 for routed documents) and
+optional `expect.snapshot` is the expected hydration snapshot subset. Safe SSR error rendering
+expects `html` with accessible fallback and `diagnostics` including `SSR_RENDER_ERROR`.
 
-### 3.7 `textExpressionCase`
+### 3.8 `textExpressionCase`
 
 `{ id, text, expect }`. `text` is a non-empty string up to 4096 characters. `expect` is
-`canonical | error` (canonical AST or error code `EXPR_TEXT_*`). The parser lands in WP-UJ-02c; the
-reference runner reports the suite as explicit `SKIP` until then.
+`canonical | error` (canonical AST or error code `EXPR_TEXT_*`). Covers nested lambdas (depth 2),
+sugar and grammar errors; the reference runner reports the suite as explicit `SKIP` until the
+text parser module is implemented (WP-UJ-02c).
+
+### 3.9 `routerCase`
+
+`{ id, router, profile?, manifest?, scope?, location, expect }`. `router` is a `RouterDocument`
+object (`spec/router-v1.md`); `profile?` is a capability manifest or profile id (default `web`);
+`manifest?` is the component manifest map/object used for document compilation; `scope?` is the
+navigation scope; `location` is `{ path: string, query?: object }`. `expect` is
+`route | ssr | diagnostic`. For `kind: "route"`, fields: `name` (string or `null` for not-found),
+`path` (string), `params` (object), `query` (object), `meta?` (object), `matched` (array of route
+names root→leaf), `outlet?` (resolved outlet route name/layout slot map), `head?` (resolved head
+descriptor), `status?` (integer HTTP mapping 200..599), `redirect?` (resolved redirect target
+`{ name?, path, replace? }`), `guards?` (array of guard outcomes `"allow"|"deny"|"error"|"timeout"|"cancel"`),
+`keepAlive?` (array of route names whose instances remain mounted), `transition?` (resolved
+transition object/token or `null`). Covers nested routes/index/relative paths, `$outlet`/named
+layout slots, async guards and precedence, redirects, keep-alive, transitions, requirements
+preload policy and per-route error boundaries.
+
+### 3.10 `styleCase`
+
+`{ id, document, profile?, scope?, expect }`. `document` non-empty object; `profile?` capability
+manifest or profile id (default `web`); `scope?` scope object. `expect` is `style | diagnostic`.
+For `kind: "style"`, `expect.style` is the expected canonical style layers object for the node
+matched by `expect.path?` (values-relative node path; default root) per `spec/style-v1.md` §8
+(`{ base?, states?, containerBreakpoints?, breakpoints?, container?, transition?, animation? }`).
+Covers `className` utility resolution, transitions/animations, container queries and profile
+style rejection.
+
+### 3.11 `dataSourceCase`
+
+`{ id, document, manifest?, scope, steps, expect }`. `document` non-empty object; `manifest?`
+capability manifest/profile id; `scope` scope object; `steps` is a non-empty array of closed step
+objects: `{ "type": "mount" }`, `{ "type": "resolve", "key": string, "payload": <JSON> }`,
+`{ "type": "reject", "key": string, "error": <JSON error> }`, `{ "type": "refresh", "key":
+string }`, `{ "type": "setScope", "scope": object }`, `{ "type": "unmount" }`. `expect` is
+`trace | diagnostic`. For `kind: "trace"`, `expect.trace` is an array of `{ key, status:
+"idle"|"loading"|"success"|"error", requestId?: integer|null, data?: <JSON>, stale?: boolean,
+events?: string[] }` in deterministic settlement order (hooks/effects listed as `events` labels
+such as `"onStart"`, `"onSuccess"`, `"onError"`, `"onSettled"`). Covers race/stale discard,
+dedup, rapid params change, `when` toggle, refresh-while-loading, kind validation, error/retry and
+SSR preload parity expectations.
+
+### 3.12 `componentCase`
+
+`{ id, manifest, document?, registry?, expect }`. `manifest` required manifest object (or
+registry map when `registry` supplies additional versions); `document?` optional composite
+document for manifest drift/generate checks; `registry?` map component type → map version →
+manifest object for version resolution fixtures. `expect` is `valid | diagnostic | resolved`. For
+`kind: "resolved"`, `expect.resolved` is `{ type, version }` (highest satisfying version) and
+optional `expect.diagnostics` lists non-fatal codes. Covers scoped slots/`accept`/args, manifest
+`i18n` keys, `dataSources` kinds, node `version` pin/semver resolution/upgrade diagnostics,
+manifest `generate`/`check` drift and semver bump guard.
+
+### 3.13 `codecCase`
+
+`{ id, syntax, input?, value?, expect }`. `syntax` is `"jsonc" | "yaml" | "xml"`; exactly one of
+`input` (authoring text decode) or `value` (JSON value encode) is present. `expect` is `decoded |
+encoded | diagnostic`. For `decoded`, `expect.value` is the decoded JSON value; for `encoded`,
+`expect.text` is the exact canonical encoded text (`spec/codec-v1.md`); `diagnostic` carries
+`code`/`pathPattern` (e.g. `CODEC_YAML_UNSUPPORTED_TAG`, `CODEC_XML_XXE`,
+`CODEC_JSONC_TRAILING_COMMA`). Covers JSONC comments, YAML tags/restrictions and typed UI-XML v1
+grammar/round-trip/error mapping.
 
 ## 4. Expect kinds
 
@@ -119,22 +205,35 @@ reference runner reports the suite as explicit `SKIP` until then.
 | `value` | `value` (JSON) | expression/logic evaluation value |
 | `error` | `code`, optional `pathPattern` (regex validated at load) | expected error code (and optional path match on `path` or `nodePath`) |
 | `denied` | `reason`: `unauthorized-field \| unauthorized-service` | expected permission denial |
-| `valid` | — | document/profile is valid under the schema + semantics |
+| `valid` | — | document/profile/manifest is valid under the schema + semantics |
 | `diagnostic` | `code`, optional `pathPattern` | expected diagnostic code (validation failure) |
-| `plan` | `plan` (JSON value) | expected resolved RenderPlan |
+| `plan` | `plan` (JSON value), optional `diagnostics` (code array) | expected resolved RenderPlan |
 | `canonical` | `ast` (canonical expression node) | expected canonical AST from expression text |
-| `ssr` | `html` (non-empty string), optional `plan` (JSON value) | expected SSR output (+ client plan parity) |
+| `ssr` | `html` (non-empty string), optional `plan` (JSON value), optional `head` (JSON), optional `status` (integer 200..599), optional `snapshot` (JSON), optional `diagnostics` (code array) | expected SSR output (+ client plan parity, head, status, snapshot) |
+| `actions` | `events` (non-empty array of `ActionResult`/pending trace objects) | expected action dispatch trace |
+| `route` | `name` (string\|null), `path`, `params`, `query`, optional `meta`, `matched` (string array), `outlet`, `head`, `status`, `redirect`, `guards`, `keepAlive`, `transition` | expected router resolution |
+| `style` | `style` (canonical style layers), optional `path` (string, default root node path) | expected resolved canonical style |
+| `trace` | `trace` (non-empty array of dataSource state entries) | expected DataSource lifecycle/race trace |
+| `resolved` | `resolved` (`{ type, version }`), optional `diagnostics` (code array) | expected component version resolution |
+| `decoded` | `value` (JSON) | expected decoded JSON value from codec input |
+| `encoded` | `text` (string) | expected canonical encoded codec text |
 
 Suite → allowed expect kinds:
 
 | Suite | Allowed `expect.kind` |
 |---|---|
 | `expressions`, `logic` | `value`, `error`, `denied` |
-| `document`, `profiles` | `valid`, `diagnostic` |
+| `document` | `valid`, `diagnostic` |
+| `profiles` | `valid`, `diagnostic` |
 | `render-plan` | `plan`, `diagnostic` |
+| `actions` | `actions`, `diagnostic` |
 | `ssr` | `ssr`, `diagnostic` |
 | `text-expressions` | `canonical`, `error` |
-| `actions` (reserved) | none restricted (must match a case form if used) |
+| `router` | `route`, `ssr`, `diagnostic` |
+| `styles` | `style`, `diagnostic` |
+| `data-sources` | `trace`, `diagnostic` |
+| `components` | `valid`, `diagnostic`, `resolved` |
+| `codec` | `decoded`, `encoded`, `diagnostic` |
 
 `pathPattern` is a JavaScript-compatible regular expression string; an invalid regex is a fatal
 fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
@@ -142,17 +241,18 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 ## 5. Runner contract
 
 - A runner loads the manifest and every listed fixture, validates wrappers, and dispatches each
-  suite through the same case semantics. The TypeScript reference runner
-  (`src/conformance/`) implements `expressions` only; all other suites are reported with
-  status `skipped` and per-case skipped entries (never passed, never silently ignored).
+  suite through the same case semantics. The TypeScript reference runner (`src/conformance/`)
+  implements `expressions` only; all other suites are reported with status `skipped` and per-case
+  skipped entries (never passed, never silently ignored, never fake-passed).
 - Fixed defaults: clock `2026-01-01T00:00:00.000Z`, locale `en`. The clock option must be a full
   ISO-8601 instant (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:?\d{2})$`)
   with valid calendar/clock components and offset in range.
 - `--suite <name>` filters suites; unknown or non-manifest suites are fatal.
 - A fatal wrapper error exits non-zero before executing cases.
-- `expressions` output must remain `PASS expressions: 214/214 cases, 0 failed`. New suites (`ssr`,
-  `text-expressions`, `render-plan`, `profiles`, `logic`, `document`, `actions`) must print
-  explicit `SKIP` lines until implemented, never be omitted or counted as passed.
+- `expressions` output must remain `PASS expressions: 214/214 cases, 0 failed`. New suites
+  (`logic`, `document`, `render-plan`, `profiles`, `actions`, `ssr`, `text-expressions`, `router`,
+  `styles`, `data-sources`, `components`, `codec`) must print explicit `SKIP` lines until
+  implemented, never be omitted or counted as passed.
 - `conformance/expressions/*.json` is frozen: 13 files, 214 cases; 9 legacy files are byte-identical
   to their original sha256 (pinned by `test/fixtures-legacy.test.mjs`; 4 v1 files pinned by the same
   suite). No WP may modify these fixtures.
@@ -168,10 +268,18 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `expressions/core-edge.json` | `expressions` | 45 |
 | `expressions/core-lambda.json` | `expressions` | 31 |
 | `expressions/core-format.json` | `expressions` | 13 |
-| `profiles/sample.json` | `profiles` | capability cases (new wrapper shape) |
+| `logic/sample.json` | `logic` | logic fixture (schema-valid, SKIP) |
+| `document/sample.json` | `document` | document fixture (schema-valid, SKIP) |
+| `profiles/sample.json` | `profiles` | capability cases (new wrapper shape, SKIP) |
 | `render-plan/sample.json` | `render-plan` | plan fixture (schema-valid, SKIP) |
+| `actions/sample.json` | `actions` | action trace fixture (schema-valid, SKIP) |
 | `ssr/sample.json` | `ssr` | SSR fixture (schema-valid, SKIP) |
-| `text-expressions/sample.json` | `text-expressions` | text grammar fixture (schema-valid, SKIP) |
+| `text-expressions/sample.json` | `text-expressions` | text grammar fixture (nested lambda/sugar, schema-valid, SKIP) |
+| `router/sample.json` | `router` | router fixture (nested/guard/head, schema-valid, SKIP) |
+| `styles/sample.json` | `styles` | style fixture (`className`/container/transition, schema-valid, SKIP) |
+| `data-sources/sample.json` | `data-sources` | race/status trace fixture (schema-valid, SKIP) |
+| `components/sample.json` | `components` | manifest/slot/version fixture (schema-valid, SKIP) |
+| `codec/sample.json` | `codec` | JSONC/YAML/XML decode/error fixture (schema-valid, SKIP) |
 
 ## 7. Versioning
 
@@ -179,3 +287,5 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
   frozen expression fixtures and their sha256 are never regenerated.
 - New suites are additive: adding a suite to the manifest does not change `expressions` output,
   and runners explicitly SKIP suites they do not implement.
+- No suite is `v1.x`-deferred: every v1 capability has a suite/case form in this edition; lack of
+  a runtime implementation is reported as explicit `SKIP`, never as missing contract.

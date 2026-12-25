@@ -1,0 +1,93 @@
+{
+  "specVersion": "v1",
+  "name": "actionsSample",
+  "description": "Action fixtures: deterministic ActionResult traces, hooks, timeout/cancel and failed-list stop. Reference runner reports explicit SKIP until action execution is implemented.",
+  "suite": "actions",
+  "cases": [
+    {
+      "id": "action-local-effects",
+      "description": "local action runs effects in order and records the trace",
+      "document": {
+        "name": "action-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          },
+          "events": {
+            "press": [
+              {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "setMeta",
+                    "path": "meta.ui.saved",
+                    "meta": {
+                      "$literal": {
+                        "saved": true
+                      }
+                    }
+                  },
+                  {
+                    "type": "toast",
+                    "level": "success",
+                    "messageKey": "saved.message"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "action-operation-timeout",
+      "description": "operation timeout aborts the action and reports ACTION_TIMEOUT",
+      "document": {
+        "name": "timeout-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "operation",
+        "name": "records.save",
+        "timeoutMs": 1000
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ACTION_TIMEOUT"
+      }
+    }
+  ]
+}

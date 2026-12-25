@@ -843,8 +843,18 @@ export function analyzeDocument(
         if (count > 1) add('UI_ID_DUPLICATE', `${p}.id`);
         if (!nodeIdMap.has(node.id)) nodeIdMap.set(node.id, { type, path: p });
       }
-      if (type === 'ui/raw-html' && profileCaps && profileCaps.rawHtml !== true) {
-        add('PROFILE_RAWHTML_UNSUPPORTED', `${p}.type`);
+      if (type === 'ui/raw-html') {
+        if (profileCaps && profileCaps.rawHtml !== true) {
+          add('PROFILE_RAWHTML_UNSUPPORTED', `${p}.type`);
+        }
+        const rawProps = isPlainObject(node.props) ? node.props : {};
+        const rawSources = ['html', 'asset', 'src'].filter((key) => Object.hasOwn(rawProps, key));
+        if (rawSources.length !== 1) add('UI_RAWHTML_SOURCE_INVALID', `${p}.props`);
+        for (const key of ['asset', 'src']) {
+          if (Object.hasOwn(rawProps, key) && typeof rawProps[key] !== 'string') {
+            add('UI_RAWHTML_SOURCE_INVALID', `${p}.props.${key}`);
+          }
+        }
       }
       const info = infoForType(type);
       if (info && info.events) {
@@ -870,7 +880,20 @@ export function analyzeDocument(
       return;
     }
     if (Object.hasOwn(node, '$slot')) {
-      if (ctx.inFor) add('UI_SLOT_REPEAT_FORBIDDEN', `${p}.$slot`);
+      if (Object.hasOwn(docSlots, node.$slot) && ctx.inFor) {
+        const decl = docSlots[node.$slot];
+        const accept = isPlainObject(decl) && isPlainObject(decl.accept) ? decl.accept : null;
+        const args = isPlainObject(node.args) ? node.args : {};
+        const accepted =
+          accept !== null &&
+          Object.entries(accept).every(
+            ([name, rule]) =>
+              !isPlainObject(rule) || rule.required !== true || Object.hasOwn(args, name),
+          );
+        if (!accepted) add('UI_SLOT_REPEAT_FORBIDDEN', `${p}.$slot`);
+      } else if (ctx.inFor) {
+        add('UI_SLOT_REPEAT_FORBIDDEN', `${p}.$slot`);
+      }
       if (typeof node.$slot === 'string' && !Object.hasOwn(docSlots, node.$slot)) {
         add('UI_SLOT_UNDECLARED', `${p}.$slot`);
       }

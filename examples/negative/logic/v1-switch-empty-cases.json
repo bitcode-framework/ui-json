@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "computed": {
+    "bad": {
+      "steps": [
+        {
+          "switch": "args.code",
+          "cases": []
+        }
+      ]
+    }
+  }
+}

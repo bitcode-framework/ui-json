@@ -1,10 +1,12 @@
 {
   "specVersion": "v1",
-  "name": "ssr-sample",
+  "name": "ssrSample",
+  "description": "Minimal web-ssr fixture with expected HTML skeleton and client plan parity. Reference runner reports SKIP until WP-UJ-03/WP-UJ-05.",
   "suite": "ssr",
   "cases": [
     {
-      "id": "ssr-minimal",
+      "id": "ssr-minimal-01",
+      "description": "ui/text renders a text skeleton in web-ssr",
       "document": {
         "name": "mini",
         "root": {
@@ -19,15 +21,8 @@
         "capabilities": {
           "rawHtml": false,
           "layerH": false,
-          "actions": [
-            "local"
-          ],
-          "components": [
-            "ui/text"
-          ],
-          "styles": {
-            "reactive": true
-          }
+          "actions": ["local"],
+          "components": ["ui/text"]
         }
       },
       "scope": {

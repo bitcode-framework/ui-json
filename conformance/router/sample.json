@@ -1,0 +1,151 @@
+{
+  "specVersion": "v1",
+  "name": "routerSample",
+  "description": "Router fixtures: nested routes/index/relative paths, layout outlets, async guards, redirects, head descriptors and HTTP status mapping. Reference runner reports explicit SKIP until router execution is implemented.",
+  "suite": "router",
+  "cases": [
+    {
+      "id": "router-nested-async-guard",
+      "description": "nested child route resolves with params/query, named layout slot and async guard",
+      "router": {
+        "name": "app-router",
+        "routes": [
+          {
+            "path": "/sales",
+            "name": "sales",
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "guard": {
+                  "key": "canViewOrder",
+                  "expr": "permissions.facts.canViewOrder",
+                  "timeoutMs": 3000
+                }
+              }
+            ]
+          }
+        ],
+        "notFound": "app/not-found",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          }
+        }
+      },
+      "location": {
+        "path": "/sales/orders/42",
+        "query": {
+          "tab": "lines"
+        }
+      },
+      "expect": {
+        "kind": "route",
+        "name": "orderDetail",
+        "path": "/sales/orders/42",
+        "params": {
+          "id": "42"
+        },
+        "query": {
+          "tab": "lines"
+        },
+        "matched": [
+          "sales",
+          "orderDetail"
+        ],
+        "outlet": {
+          "default": "default"
+        },
+        "head": {
+          "title": {
+            "key": "app.title"
+          }
+        },
+        "status": 200,
+        "guards": [
+          "allow"
+        ],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-forbidden",
+      "description": "denied guard maps to HTTP 403",
+      "router": {
+        "name": "guard-router",
+        "routes": [
+          {
+            "path": "/admin",
+            "name": "admin",
+            "to": "app/admin",
+            "guard": "permissions.facts.isAdmin"
+          }
+        ]
+      },
+      "location": {
+        "path": "/admin"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/admin",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "status": 403,
+        "guards": [
+          "deny"
+        ]
+      }
+    },
+    {
+      "id": "router-redirect",
+      "description": "route redirect maps to HTTP 302 with canonical target",
+      "router": {
+        "name": "redirect-router",
+        "routes": [
+          {
+            "path": "/old",
+            "redirect": {
+              "to": "/new",
+              "replace": true
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/old"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/old",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "status": 302,
+        "redirect": {
+          "path": "/new",
+          "replace": true
+        }
+      }
+    }
+  ]
+}

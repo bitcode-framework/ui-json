@@ -1,0 +1,32 @@
+{
+  "title": {
+    "key": "site.home.title"
+  },
+  "description": "BitCode home page",
+  "canonical": "https://example.test/",
+  "robots": "index,follow",
+  "openGraph": {
+    "title": "BitCode",
+    "description": "BitCode home page",
+    "type": "website",
+    "image": "https://example.test/og.png",
+    "url": "https://example.test/",
+    "siteName": "BitCode",
+    "locale": "en-US"
+  },
+  "twitter": {
+    "card": "summary_large_image",
+    "title": "BitCode",
+    "description": "BitCode home page",
+    "image": "https://example.test/og.png",
+    "site": "@bitcode"
+  },
+  "jsonLd": {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "BitCode",
+    "url": "https://example.test/"
+  },
+  "lang": "en",
+  "dir": "ltr"
+}

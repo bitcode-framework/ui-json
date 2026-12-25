@@ -1,0 +1,20 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "ui/text:0",
+    "type": "ui/text",
+    "style": {
+      "base": {
+        "display": "flex"
+      },
+      "transition": {
+        "properties": [
+          "display"
+        ],
+        "duration": 100,
+        "easing": "bounce"
+      }
+    }
+  }
+}

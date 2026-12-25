@@ -180,6 +180,7 @@ test('render-plan schema prunes removed plan kinds and keeps the five node kinds
     'a11y',
     'bindings',
     'children',
+    'dependencies',
     'events',
     'flags',
     'id',
@@ -187,8 +188,11 @@ test('render-plan schema prunes removed plan kinds and keeps the five node kinds
     'key',
     'kind',
     'props',
+    'rawHtml',
     'style',
     'type',
+    'validationRules',
+    'version',
   ]);
 });
 

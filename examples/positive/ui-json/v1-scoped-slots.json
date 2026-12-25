@@ -1,0 +1,81 @@
+{
+  "name": "v1-scoped-slots",
+  "description": "v1 scoped slots with typed accept args, defaulted args, fallback and $slot inside $for with explicit args.",
+  "state": {
+    "rows": [
+      {
+        "id": "r1",
+        "name": "One"
+      }
+    ]
+  },
+  "slots": {
+    "header": {
+      "accept": {
+        "title": {
+          "type": "string",
+          "default": "Orders"
+        }
+      },
+      "fallback": {
+        "type": "ui/heading",
+        "props": {
+          "textKey": "slots.header.fallback"
+        }
+      }
+    },
+    "row": {
+      "accept": {
+        "item": {
+          "type": "object",
+          "required": true
+        },
+        "index": {
+          "type": "number",
+          "default": 0
+        }
+      }
+    }
+  },
+  "root": {
+    "type": "ui/card",
+    "version": "1.2.0",
+    "slots": {
+      "header": {
+        "type": "ui/heading",
+        "props": {
+          "text": {
+            "$expr": "args.title"
+          }
+        }
+      }
+    },
+    "children": [
+      {
+        "$slot": "header",
+        "args": {
+          "title": "Orders"
+        }
+      },
+      {
+        "$for": {
+          "items": "values.rows",
+          "as": "row",
+          "index": "idx",
+          "key": "$self.id"
+        },
+        "children": {
+          "$slot": "row",
+          "args": {
+            "item": {
+              "$expr": "$self"
+            },
+            "index": {
+              "$expr": "$index"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

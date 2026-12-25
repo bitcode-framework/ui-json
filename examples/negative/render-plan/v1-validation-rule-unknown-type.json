@@ -1,0 +1,14 @@
+{
+  "profile": "web",
+  "root": {
+    "kind": "element",
+    "key": "ui/text:0",
+    "type": "ui/text",
+    "validationRules": [
+      {
+        "path": "qty",
+        "type": "bogus"
+      }
+    ]
+  }
+}

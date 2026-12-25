@@ -1,0 +1,27 @@
+{
+  "profile": "email",
+  "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": false,
+    "actions": [],
+    "effects": [],
+    "components": [
+      "ui/text",
+      "ui/heading",
+      "ui/card",
+      "ui/badge",
+      "ui/alert",
+      "sales/order-card"
+    ],
+    "styles": {
+      "reactive": false,
+      "states": [],
+      "breakpoints": [],
+      "containerQueries": false,
+      "transitions": false,
+      "animations": false,
+      "printBreaks": false
+    }
+  }
+}

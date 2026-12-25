@@ -1,0 +1,24 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x"
+    }
+  },
+  "logic": {
+    "computed": {
+      "bad": {
+        "steps": [
+          {
+            "for": "i",
+            "from": 0,
+            "steps": {
+              "return": "args.i"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

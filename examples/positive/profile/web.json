@@ -22,7 +22,10 @@
       "invalidateKey",
       "toast",
       "navigate",
-      "emit"
+      "emit",
+      "focus",
+      "scrollTo",
+      "measure"
     ],
     "components": [
       "ui/text",
@@ -59,7 +62,11 @@
         "md",
         "lg",
         "xl"
-      ]
+      ],
+      "containerQueries": true,
+      "transitions": true,
+      "animations": true,
+      "printBreaks": false
     }
   }
 }

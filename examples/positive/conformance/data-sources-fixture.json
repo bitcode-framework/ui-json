@@ -1,0 +1,242 @@
+{
+  "specVersion": "v1",
+  "name": "dataSourcesSample",
+  "description": "Data-source fixtures: race/stale discard, dedup, when toggle, kind validation and SSR preload parity. Reference runner reports explicit SKIP until data-source execution is implemented.",
+  "suite": "data-sources",
+  "cases": [
+    {
+      "id": "ds-race-stale-discard",
+      "description": "a superseded response is discarded and the latest request wins",
+      "document": {
+        "name": "orders-page",
+        "root": {
+          "type": "ui/list",
+          "props": {
+            "textKey": "orders.title"
+          }
+        },
+        "dataSources": {
+          "orders": {
+            "source": "values.query",
+            "onStart": [
+              {
+                "type": "setMeta",
+                "path": "meta.ui.loading",
+                "meta": {
+                  "$literal": true
+                }
+              }
+            ],
+            "onSettled": [
+              {
+                "type": "setMeta",
+                "path": "meta.ui.loading",
+                "meta": {
+                  "$literal": false
+                }
+              }
+            ]
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "components": [
+            "ui/list"
+          ]
+        }
+      },
+      "scope": {
+        "values": {
+          "query": "open"
+        },
+        "meta": {},
+        "permissions": {
+          "allowedDataKeys": [
+            "orders"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "resolve",
+          "key": "orders",
+          "payload": [
+            {
+              "id": "1"
+            }
+          ]
+        },
+        {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "query": "closed"
+            }
+          }
+        },
+        {
+          "type": "resolve",
+          "key": "orders",
+          "payload": [
+            {
+              "id": "2"
+            }
+          ]
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "orders",
+            "status": "success",
+            "requestId": 2,
+            "data": [
+              {
+                "id": "2"
+              }
+            ],
+            "stale": false
+          },
+          {
+            "key": "orders",
+            "status": "idle",
+            "requestId": null,
+            "events": [
+              "onStart",
+              "onSettled"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ds-when-false-idle",
+      "description": "when evaluates false: source stays idle and cancels in-flight work",
+      "document": {
+        "name": "conditional-page",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "conditional.title"
+          }
+        },
+        "dataSources": {
+          "detail": {
+            "source": "values.selected",
+            "when": "values.enabled"
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "selected": null,
+          "enabled": false
+        },
+        "meta": {},
+        "permissions": {
+          "allowedDataKeys": [
+            "detail"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "refresh",
+          "key": "detail"
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "detail",
+            "status": "idle",
+            "requestId": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "ds-invalid-kind",
+      "description": "resolved payload that does not match the manifest descriptor kind fails with DATA_SOURCE_KIND_INVALID",
+      "document": {
+        "name": "bad-source",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "bad.title"
+          }
+        },
+        "dataSources": {
+          "rows": {
+            "source": "values.rows"
+          }
+        }
+      },
+      "manifest": {
+        "type": "sales/bad-source-widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./bad-source-widget-web.ts"
+        },
+        "dataSources": {
+          "rows": {
+            "source": "values.rows",
+            "kind": "list"
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "rows": []
+        },
+        "meta": {}
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "resolve",
+          "key": "rows",
+          "payload": {
+            "not": "array"
+          }
+        }
+      ],
+      "expect": {
+        "kind": "diagnostic",
+        "code": "DATA_SOURCE_KIND_INVALID"
+      }
+    }
+  ]
+}

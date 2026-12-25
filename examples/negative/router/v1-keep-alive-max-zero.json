@@ -1,0 +1,12 @@
+{
+  "name": "probe-router",
+  "routes": [
+    {
+      "path": "/x",
+      "to": "ui/text",
+      "keepAlive": {
+        "max": 0
+      }
+    }
+  ]
+}

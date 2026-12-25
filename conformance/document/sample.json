@@ -1,0 +1,61 @@
+{
+  "specVersion": "v1",
+  "name": "documentSample",
+  "description": "Document fixtures: className sugar, scoped slots with accept, $for where and validation rules. Reference runner reports explicit SKIP until document compilation is implemented.",
+  "suite": "document",
+  "cases": [
+    {
+      "id": "document-classname-valid",
+      "description": "className utility sugar is accepted on a ComponentNode",
+      "document": {
+        "name": "styled",
+        "root": {
+          "type": "ui/text",
+          "props": { "textKey": "styled.text" },
+          "className": "p-4 bg-primary"
+        }
+      },
+      "expect": { "kind": "valid" }
+    },
+    {
+      "id": "document-slot-arg-unknown",
+      "description": "caller slot content referencing an undeclared args name is a semantic diagnostic",
+      "document": {
+        "name": "slot-doc",
+        "slots": {
+          "row": {
+            "accept": { "item": { "type": "object", "required": true } }
+          }
+        },
+        "root": {
+          "type": "ui/card",
+          "slots": {
+            "row": {
+              "type": "ui/text",
+              "props": { "text": { "$expr": "args.missing" } }
+            }
+          }
+        }
+      },
+      "expect": { "kind": "diagnostic", "code": "UI_SLOT_ARG_UNKNOWN" }
+    },
+    {
+      "id": "document-for-where",
+      "description": "$for accepts a where predicate and emits UI_FOR_WHERE_NOT_BOOLEAN for non-boolean predicates",
+      "document": {
+        "name": "filtered",
+        "state": { "rows": [] },
+        "root": {
+          "$for": {
+            "items": "values.rows",
+            "as": "row",
+            "index": "i",
+            "where": "args.row.active"
+          },
+          "children": { "type": "ui/text", "props": { "textKey": "row.label" } }
+        }
+      },
+      "expect": { "kind": "valid" }
+    }
+  ]
+}

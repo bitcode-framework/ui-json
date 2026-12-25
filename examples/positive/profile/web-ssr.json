@@ -20,7 +20,10 @@
       "invalidateKey",
       "toast",
       "navigate",
-      "emit"
+      "emit",
+      "focus",
+      "scrollTo",
+      "measure"
     ],
     "components": [
       "ui/text",
@@ -40,22 +43,18 @@
       "sales/order-card"
     ],
     "styles": {
-      "reactive": true,
-      "states": [
-        "hover",
-        "focus",
-        "focusVisible",
-        "active",
-        "disabled",
-        "selected",
-        "invalid"
-      ],
+      "reactive": false,
+      "states": [],
       "breakpoints": [
         "sm",
         "md",
         "lg",
         "xl"
-      ]
+      ],
+      "containerQueries": true,
+      "transitions": true,
+      "animations": true,
+      "printBreaks": false
     }
   }
 }

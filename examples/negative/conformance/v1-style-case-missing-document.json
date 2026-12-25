@@ -1,0 +1,12 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "expect": {
+        "kind": "style",
+        "style": {}
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "probe-router",
+  "routes": [
+    {
+      "path": "/x",
+      "to": "ui/text",
+      "transition": {
+        "name": "none",
+        "duration": 200
+      }
+    }
+  ]
+}

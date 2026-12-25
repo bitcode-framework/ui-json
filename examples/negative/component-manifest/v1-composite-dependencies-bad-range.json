@@ -1,0 +1,12 @@
+{
+  "type": "acme/panel",
+  "version": "1.0.0",
+  "tier": "composite",
+  "source": "panel.json",
+  "profiles": [
+    "web"
+  ],
+  "dependencies": {
+    "ui/card": "latest"
+  }
+}

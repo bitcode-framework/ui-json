@@ -69,7 +69,7 @@ test('positive examples validate against their schema', () => {
       count += 1;
     }
   }
-  assert.equal(count, 53, 'expected 53 positive examples across the 7 schemas');
+  assert.equal(count, 71, 'expected 71 positive examples across the 7 schemas');
 });
 
 test('schema-negative examples are rejected', () => {
@@ -89,7 +89,7 @@ test('schema-negative examples are rejected', () => {
       count += 1;
     }
   }
-  assert.equal(count, 166, 'expected 166 schema-negative examples rejected');
+  assert.equal(count, 225, 'expected 225 schema-negative examples rejected');
 });
 
 test('semantic-negative documents are schema-valid (they require semantic rules)', () => {
@@ -780,7 +780,13 @@ test('render-plan schema: node kinds, props/bindings, flags, repeat/slot/error p
   );
   assert.equal(
     validate('render-plan', { profile: 'email', root: { kind: 'repeat', key: 'k', items: [] } }),
+    true,
+    'repeat is static content and allowed in email plans',
+  );
+  assert.equal(
+    validate('render-plan', { profile: 'web:react', root: { kind: 'repeat', key: 'k', items: [] } }),
     false,
+    'unknown profile ids are rejected',
   );
   assert.equal(
     validate('render-plan', {
@@ -1097,4 +1103,635 @@ test('a $for name colliding with a reserved arg is schema-rejected; other shadow
     false,
     'reserved args index name is schema-rejected',
   );
+});
+
+test('v1 style completeness: className sugar, transitions, animations, container queries and print breaks', () => {
+  const styled = (style) => miniDoc({ root: { ...baseTextNode(), style } });
+  assert.equal(
+    validate('ui-json', miniDoc({ root: { ...baseTextNode(), className: 'p-4 bg-primary hover:bg-accent md:gap-4' } })),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(validate('ui-json', miniDoc({ root: { ...baseTextNode(), className: 123 } })), false);
+  assert.equal(
+    validate('ui-json', miniDoc({ root: { $if: true, then: baseTextNode(), className: 'p-4' } })),
+    false,
+    'className is a ComponentNode-only surface',
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      styled({
+        transition: {
+          properties: ['padding', 'opacity'],
+          duration: 150,
+          easing: 'ease-out',
+          delay: 0,
+          reducedMotion: 'disable',
+        },
+      }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(
+    validate('ui-json', styled({ transition: { properties: 'all', duration: 100, easing: 'bounce' } })),
+    false,
+    'transition easing is a closed enum',
+  );
+  assert.equal(
+    validate('ui-json', styled({ animation: { name: 'pulse', duration: 200, iterations: 'infinite' } })),
+    true,
+  );
+  assert.equal(
+    validate('ui-json', styled({ animation: { name: 'fadeIn', duration: 200, iterations: 'infinite' } })),
+    false,
+    'only pulse/spin allow infinite iterations',
+  );
+  assert.equal(validate('ui-json', styled({ animation: { name: 'wobble', duration: 200 } })), false);
+  assert.equal(
+    validate(
+      'ui-json',
+      styled({
+        container: { name: 'card', type: 'inline-size' },
+        containerBreakpoints: { sm: { gap: { $token: 'space.2' } } },
+        breakBefore: 'page',
+        breakAfter: 'avoid',
+        breakInside: 'column',
+      }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(validate('ui-json', styled({ container: { type: 'size' } })), false);
+  assert.equal(validate('ui-json', styled({ breakInside: 'always' })), false);
+});
+
+test('v1 runtime surfaces: focus/scrollTo/measure effects, hooks/timeouts, data source lifecycle, bounded logic and validation rules', () => {
+  const actionDoc = (action) =>
+    miniDoc({
+      root: { type: 'ui/button', id: 'save', props: { textKey: 'save' }, events: { press: action } },
+    });
+  assert.equal(
+    validate(
+      'ui-json',
+      actionDoc({
+        type: 'local',
+        effects: [
+          { type: 'focus', target: 'save', select: true, preventScroll: false },
+          { type: 'scrollTo', target: 'save', block: 'center', inline: 'nearest', behavior: 'smooth' },
+          {
+            type: 'measure',
+            target: 'save',
+            onResult: [{ type: 'setMeta', path: 'meta.ui.box', meta: { $expr: 'args.result' } }],
+            onError: [{ type: 'setError', path: 'measure', error: 'measure.failed' }],
+          },
+        ],
+      }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(
+    validate('ui-json', actionDoc({ type: 'local', effects: [{ type: 'focus' }] })),
+    false,
+    'focus requires a target node id',
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      actionDoc({
+        type: 'operation',
+        name: 'sales.recalculate',
+        timeoutMs: 5000,
+        onStart: [{ type: 'setMeta', path: 'meta.ui.working', meta: { $literal: true } }],
+        onSuccess: [{ type: 'emit', event: 'orders.saved' }],
+        onError: [{ type: 'setError', path: 'save', error: 'save.failed' }],
+        onSettled: [{ type: 'setMeta', path: 'meta.ui.working', meta: { $literal: false } }],
+      }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(
+    validate('ui-json', actionDoc({ type: 'operation', name: 'sales.recalculate', timeoutMs: 0 })),
+    false,
+  );
+  assert.equal(
+    validate('ui-json', actionDoc({ type: 'operation', name: 'sales.recalculate', timeoutMs: 600001 })),
+    false,
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({
+        state: { selectedRowId: 'r1' },
+        dataSources: {
+          orders: {
+            source: 'sales.order.list',
+            params: { customer: { $expr: 'values.selectedRowId' } },
+            when: true,
+            onStart: [{ type: 'setMeta', path: 'meta.ui.loadingOrders', meta: { $literal: true } }],
+            onSuccess: [{ type: 'setMeta', path: 'meta.ui.loadingOrders', meta: { $literal: false } }],
+            onError: [{ type: 'setError', path: 'orders', error: 'orders.failed' }],
+            onSettled: [{ type: 'emit', event: 'orders.settled' }],
+          },
+        },
+      }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({ dataSources: { rows: { source: 'sales.order.list', kind: 'list' } } }),
+    ),
+    false,
+    'document dataSources stay source-only; kind lives in manifest descriptors',
+  );
+  const logicModule = (step) => ({ version: '1.0.0', computed: { run: { steps: [step] } } });
+  assert.equal(
+    validate(
+      'logic',
+      logicModule({
+        forEach: 'row',
+        in: 'args.rows',
+        index: 'i',
+        steps: { let: 'sum', expr: 'args.sum + args.row.amount' },
+        empty: { return: 0 },
+      }),
+    ),
+    true,
+    errors('logic'),
+  );
+  assert.equal(
+    validate('logic', logicModule({ for: 'i', from: 0, to: 'args.n', step: 1, steps: { return: 'args.i' } })),
+    true,
+    errors('logic'),
+  );
+  assert.equal(
+    validate('logic', logicModule({ switch: 'args.code', cases: [{ when: 1, then: { return: 'one' } }], default: { return: 'other' } })),
+    true,
+    errors('logic'),
+  );
+  assert.equal(
+    validate('logic', logicModule({ match: [{ when: 'args.score >= 90', then: { return: 'A' } }], default: { return: 'C' } })),
+    true,
+    errors('logic'),
+  );
+  assert.equal(validate('logic', logicModule({ forEach: 'row', steps: { return: 1 } })), false);
+  assert.equal(validate('logic', logicModule({ for: 'i', from: 0, to: 3 })), false);
+  assert.equal(validate('logic', logicModule({ switch: 'args.code', cases: [] })), false);
+  assert.equal(validate('logic', logicModule({ match: [{ then: { return: 'x' } }] })), false);
+  assert.equal(
+    validate('logic', logicModule({ while: 'values.x', do: [] })),
+    false,
+    'while remains permanently forbidden',
+  );
+  const formDoc = (validation, children = []) =>
+    miniDoc({ root: { type: 'ui/form', id: 'orderForm', props: { validation }, children } });
+  assert.equal(
+    validate(
+      'ui-json',
+      formDoc(
+        {
+          mode: 'onChange',
+          rules: {
+            customer: [
+              { type: 'required', messageKey: 'validation.customer.required' },
+              { type: 'matches', pattern: '[A-Za-z]+' },
+            ],
+            'lines[*].qty': [
+              { type: 'min', value: 1 },
+              { type: 'sameAs', field: 'customer' },
+            ],
+            note: [{ type: 'custom', validator: 'positiveQty', when: 'values.note.length > 0' }],
+          },
+        },
+        [
+          {
+            type: 'ui/input-text',
+            props: { name: 'customer', labelKey: 'lines.customer', rules: [{ type: 'required' }] },
+          },
+        ],
+      ),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(validate('ui-json', formDoc({ mode: 'onLoad' })), false);
+  assert.equal(validate('ui-json', formDoc({ rules: { qty: [{ type: 'bogus' }] } })), false);
+  assert.equal(validate('ui-json', formDoc({ rules: { qty: [{ type: 'minLength' }] } })), false);
+  assert.equal(
+    validate(
+      'ui-json',
+      formDoc({ rules: { qty: [{ type: 'required', messageKey: 'a.b', message: 'Required' }] } }),
+    ),
+    false,
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({
+        root: {
+          type: 'ui/input-text',
+          props: { name: 'q', labelKey: 'q', rules: [{ type: 'required' }] },
+        },
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({
+        root: { type: 'ui/input-text', props: { name: 'q', labelKey: 'q', rules: [{ type: 'bogus' }] } },
+      }),
+    ),
+    false,
+  );
+});
+
+test('v1 scoped slots, $slot args and $for where predicates', () => {
+  const slotDoc = (slots, children) =>
+    miniDoc({
+      slots,
+      root: { type: 'ui/card', children },
+    });
+  const accept = {
+    row: {
+      accept: {
+        item: { type: 'object', required: true, description: 'Row item' },
+        index: { type: 'number', default: 0 },
+      },
+      fallback: baseTextNode(),
+    },
+  };
+  assert.equal(
+    validate('ui-json', slotDoc(accept, [{ $slot: 'row', args: { item: { $expr: 'values.x' } } }])),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(validate('ui-json', slotDoc(accept, [{ $slot: 'row', args: 'nope' }])), false);
+  assert.equal(
+    validate('ui-json', slotDoc({ row: { accept: { item: { type: 'blob' } } } }, [])),
+    false,
+  );
+  assert.equal(
+    validate('ui-json', slotDoc({ row: { accept: { args: { type: 'string' } } } }, [])),
+    false,
+    'reserved arg names cannot be slot arg declarations',
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({ root: { $for: { items: 'values.rows', as: 'row', where: 'args.row.active' }, children: baseTextNode() } }),
+    ),
+    true,
+    errors('ui-json'),
+  );
+  assert.equal(
+    validate(
+      'ui-json',
+      miniDoc({ root: { $for: { items: 'values.rows', where: [] }, children: baseTextNode() } }),
+    ),
+    false,
+  );
+});
+
+test('v1 router completeness: nesting, layout slots, async guards, keep-alive, transitions, requirements, head and meta', () => {
+  const nested = {
+    name: 'nested-erp-router',
+    routes: [
+      {
+        path: '/sales',
+        name: 'sales',
+        layout: {
+          type: 'app/shell',
+          slots: {
+            sidebar: { component: 'app/sidebar', inputs: { section: 'sales' } },
+            default: { $outlet: 'default' },
+          },
+        },
+        children: [
+          { path: '', name: 'salesIndex', to: 'sales/list' },
+          {
+            path: 'orders/:id',
+            name: 'orderDetail',
+            to: 'sales/order-detail',
+            outlet: 'detail',
+            guard: {
+              key: 'canViewOrder',
+              expr: 'permissions.facts.canViewOrder',
+              input: { id: { $expr: 'args.route.params.id' } },
+              timeoutMs: 3000,
+            },
+            keepAlive: { max: 5, evict: 'lru', scope: 'route' },
+            transition: { name: 'slide-left', duration: 200, easing: 'ease-out', reducedMotion: 'disable' },
+            requirements: {
+              dataSources: [
+                {
+                  key: 'order',
+                  source: 'sales.order.get',
+                  params: { id: { $expr: 'args.route.params.id' } },
+                  preload: 'both',
+                },
+              ],
+            },
+            head: {
+              title: { key: 'orders.detail.title' },
+              description: { key: 'orders.detail.description' },
+              canonical: 'https://example.test/sales/orders',
+              robots: 'noindex,follow',
+              openGraph: {
+                title: { key: 'orders.detail.title' },
+                type: 'article',
+                image: 'https://example.test/og.png',
+                url: 'https://example.test/sales/orders',
+                siteName: 'BitCode',
+                locale: 'en-US',
+              },
+              twitter: {
+                card: 'summary',
+                title: { key: 'orders.detail.title' },
+                image: 'https://example.test/og.png',
+                site: '@bitcode',
+              },
+              jsonLd: { '@context': 'https://schema.org', '@type': 'WebPage', name: 'Order' },
+              lang: 'en',
+              dir: 'ltr',
+            },
+            meta: { section: 'sales', requiresAuth: true, cacheTtl: 60 },
+            errorBoundary: 'app/error',
+          },
+        ],
+      },
+    ],
+    notFound: 'app/not-found',
+    forbidden: 'app/forbidden',
+    errorBoundary: 'app/error',
+    head: { title: { key: 'app.title' }, description: { key: 'app.description' } },
+  };
+  assert.equal(validate('router', nested), true, errors('router'));
+  assert.equal(
+    validate('router', { title: { key: 'site.home.title' }, description: 'Home', canonical: 'https://example.test/' }),
+    true,
+    errors('router'),
+  );
+  assert.equal(validate('router', {}), false, 'standalone DocumentHead requires at least one field');
+  const route = (overrides = {}) => ({
+    name: 'probe',
+    routes: [{ path: '/x', to: 'app/x', ...overrides }],
+  });
+  assert.equal(validate('router', route({ errorBoundary: 'error' })), false);
+  assert.equal(
+    validate('router', { name: 'probe', routes: [{ path: '/sales', children: [{ path: '/orders', to: 'app/x' }] }] }),
+    false,
+    'child paths are relative',
+  );
+  assert.equal(validate('router', route({ guard: { expr: true } })), false);
+  assert.equal(validate('router', route({ guard: { key: 'check', timeoutMs: 99 } })), false);
+  assert.equal(validate('router', route({ transition: { name: 'none', duration: 200 } })), false);
+  assert.equal(validate('router', route({ keepAlive: { max: 0 } })), false);
+  assert.equal(
+    validate(
+      'router',
+      route({ requirements: { dataSources: [{ key: 'orders', source: 's', preload: 'hydration' }] } }),
+    ),
+    false,
+  );
+  assert.equal(validate('router', route({ head: { canonical: 'ftp://example.test/x' } })), false);
+  assert.equal(validate('router', route({ meta: { nested: { a: 1 } } })), false);
+});
+
+test('v1 manifest completeness: semver dependencies, i18n, dataSources descriptors, scoped slots and deprecated markers', () => {
+  const composite = {
+    type: 'sales/order-card',
+    version: '2.1.0',
+    tier: 'composite',
+    source: 'order-card.json',
+    profiles: ['web', 'web-ssr', 'flutter', 'react-native', 'email', 'print'],
+  };
+  const native = {
+    type: 'acme/input-mask',
+    version: '1.3.0',
+    tier: 'native',
+    profiles: ['web', 'web-ssr', 'flutter', 'react-native'],
+    props: { value: { type: 'string' } },
+    implementation: {
+      web: './adapters/web.ts',
+      'web-ssr': './adapters/ssr.ts',
+      flutter: './adapters/flutter.dart',
+      'react-native': './adapters/native.tsx',
+    },
+  };
+  assert.equal(
+    validate('component-manifest', {
+      ...composite,
+      dependencies: { 'ui/card': '^1.2.0', 'ui/input-text': '~1.0.0 || >=2.0.0' },
+      i18n: { namespace: 'sales.orderCard', keys: ['sales.orderCard.title', 'sales.orderCard.empty'] },
+      dataSources: {
+        orders: { source: 'sales.order.list', kind: 'list', required: true, description: 'Rows' },
+        selected: { source: 'sales.order.get', kind: 'record' },
+      },
+      deprecated: { messageKey: 'sales.orderCard.deprecated', since: '2.1.0', replacement: 'sales/order-panel' },
+    }),
+    true,
+    errors('component-manifest'),
+  );
+  assert.equal(
+    validate('component-manifest', {
+      ...native,
+      slots: {
+        prefix: {
+          required: false,
+          description: 'Leading adornment',
+          accept: { mask: { type: 'string', required: true }, length: { type: 'number', default: 0 } },
+        },
+      },
+      i18n: { keys: ['acme.input.mask.prefix'] },
+      deprecated: true,
+    }),
+    true,
+    errors('component-manifest'),
+  );
+  assert.equal(validate('component-manifest', { ...native, version: '1.2' }), false);
+  assert.equal(validate('component-manifest', { ...native, deprecated: {} }), false);
+  assert.equal(validate('component-manifest', { ...native, i18n: {} }), false);
+  assert.equal(validate('component-manifest', { ...native, i18n: { namespace: 'Sales' } }), false);
+  assert.equal(
+    validate('component-manifest', { ...native, slots: { prefix: { accept: { mask: { type: 'blob' } } } } }),
+    false,
+  );
+  assert.equal(
+    validate('component-manifest', { ...composite, dataSources: { rows: { source: 's', kind: 'table' } } }),
+    false,
+  );
+  assert.equal(
+    validate('component-manifest', { ...composite, dependencies: { 'ui/card': 'latest' } }),
+    false,
+  );
+});
+
+test('v1 render-plan completeness: version pin, rawHtml, validationRules, dependencies, slot args/fallback and style extensions', () => {
+  const element = (overrides = {}) => ({
+    kind: 'element',
+    key: 'ui/form:0',
+    type: 'ui/form',
+    props: { titleKey: 'lines.edit.title' },
+    flags: { disabled: false, readOnly: false, required: false },
+    ...overrides,
+  });
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: element({
+        version: '1.0.0',
+        dependencies: ['ui/card@1.2.0'],
+        validationRules: [
+          { path: 'qty', type: 'required' },
+          { path: 'qty', type: 'min', value: 1, messageKey: 'validation.qty.min', mode: 'onSubmit' },
+        ],
+        rawHtml: { mode: 'html', html: '<p>Trusted</p>', allowedTags: ['p'], allowedAttributes: [] },
+        style: {
+          base: { padding: { $token: 'space.4' }, breakBefore: 'page' },
+          container: { name: 'card', type: 'inline-size' },
+          containerBreakpoints: { sm: { padding: 4 } },
+          transition: { properties: ['padding'], duration: 150, easing: 'ease' },
+          animation: { name: 'fadeIn', duration: 200 },
+        },
+      }),
+    }),
+    true,
+    errors('render-plan'),
+  );
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: {
+        kind: 'slot',
+        key: 'slot:header',
+        name: 'header',
+        args: { title: 'Order' },
+        children: [element({ type: 'ui/heading', props: { text: 'Order' } })],
+        fallback: [element({ type: 'ui/text', props: { textKey: 'lines.edit.title' } })],
+      },
+    }),
+    true,
+    errors('render-plan'),
+  );
+  assert.equal(validate('render-plan', { profile: 'web', root: element({ version: '1.0' }) }), false);
+  assert.equal(validate('render-plan', { profile: 'web', root: element({ rawHtml: { mode: 'template' } }) }), false);
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: element({ validationRules: [{ path: 'qty', type: 'bogus' }] }) }),
+    false,
+  );
+  assert.equal(validate('render-plan', { profile: 'web', root: element({ dependencies: 'ui/card' }) }), false);
+  assert.equal(
+    validate('render-plan', { profile: 'web', root: { kind: 'slot', key: 'slot:0', name: 'header', args: 'nope' } }),
+    false,
+  );
+  assert.equal(
+    validate('render-plan', {
+      profile: 'web',
+      root: element({ style: { base: { display: 'flex' }, transition: { properties: ['display'], duration: 100, easing: 'bounce' } } }),
+    }),
+    false,
+  );
+});
+
+test('v1 conformance schema: 13 suites, 15 expect kinds and new case shapes', () => {
+  const fixture = (suite, cases) => ({ specVersion: 'v1', name: 'probeSuite', suite, cases });
+  const routerCase = {
+    id: 'r1',
+    router: { name: 'r', routes: [{ path: '/a', to: 'app/a' }] },
+    location: { path: '/a' },
+    expect: { kind: 'route', name: null, path: '/a', params: {}, query: {}, matched: [], status: 200 },
+  };
+  assert.equal(validate('conformance', fixture('router', [routerCase])), true, errors('conformance'));
+  assert.equal(
+    validate('conformance', fixture('router', [{ ...routerCase, location: undefined }])),
+    false,
+  );
+  assert.equal(
+    validate('conformance', fixture('router', [{ ...routerCase, expect: { kind: 'value', value: 1 } }])),
+    false,
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture('styles', [
+        {
+          id: 's1',
+          document: miniDoc({ root: { ...baseTextNode(), className: 'p-4' } }),
+          expect: { kind: 'style', style: { base: { padding: { $token: 'space.4' } } } },
+        },
+      ]),
+    ),
+    true,
+    errors('conformance'),
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture('data-sources', [
+        {
+          id: 'd1',
+          document: miniDoc(),
+          scope: {},
+          steps: [{ type: 'mount' }],
+          expect: { kind: 'trace', trace: [{ key: 'orders', status: 'idle', requestId: null }] },
+        },
+      ]),
+    ),
+    true,
+    errors('conformance'),
+  );
+  const manifest = {
+    type: 'acme/card',
+    version: '1.0.0',
+    tier: 'composite',
+    source: 'card.json',
+    profiles: ['web'],
+  };
+  assert.equal(
+    validate(
+      'conformance',
+      fixture('components', [
+        { id: 'c1', manifest, expect: { kind: 'resolved', resolved: { type: 'acme/card', version: '1.0.0' } } },
+      ]),
+    ),
+    true,
+    errors('conformance'),
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture('codec', [
+        { id: 'x1', syntax: 'jsonc', input: '{}', expect: { kind: 'decoded', value: {} } },
+        { id: 'x2', syntax: 'yaml', value: {}, expect: { kind: 'encoded', text: '{}\n' } },
+      ]),
+    ),
+    true,
+    errors('conformance'),
+  );
+  assert.equal(
+    validate(
+      'conformance',
+      fixture('codec', [{ id: 'x1', syntax: 'jsonc', input: '{}', value: {}, expect: { kind: 'decoded', value: {} } }]),
+    ),
+    false,
+  );
+  const manifestWrapper = {
+    specVersion: 'v1',
+    name: 'allSuites',
+    suites: [
+      'expressions', 'logic', 'document', 'render-plan', 'profiles', 'actions', 'ssr',
+      'text-expressions', 'router', 'styles', 'data-sources', 'components', 'codec',
+    ].map((suite) => ({ suite, fixtures: [`${suite}/sample.json`] })),
+  };
+  assert.equal(validate('conformance', manifestWrapper), true, errors('conformance'));
+  assert.equal(validate('conformance', fixture('router', [{ ...routerCase, expect: { kind: 'value', value: 1 } }])), false);
+  assert.equal(validate('conformance', fixture('bogus', [routerCase])), false);
 });

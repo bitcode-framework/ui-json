@@ -1,0 +1,72 @@
+{
+  "specVersion": "v1",
+  "name": "codecSample",
+  "description": "Codec fixtures: JSONC comment decode, YAML tag restrictions, typed XML decode/encode and diagnostics (CODEC_*). Reference runner reports explicit SKIP until codecs are implemented.",
+  "suite": "codec",
+  "cases": [
+    {
+      "id": "codec-jsonc-comments-decode",
+      "description": "JSONC line and block comments decode to plain JSON",
+      "syntax": "jsonc",
+      "input": "// heading\n{ \"name\": \"page\" /* inline */, \"count\": 2 }\n",
+      "expect": { "kind": "decoded", "value": { "name": "page", "count": 2 } }
+    },
+    {
+      "id": "codec-jsonc-trailing-comma",
+      "description": "trailing commas are rejected in JSONC",
+      "syntax": "jsonc",
+      "input": "{ \"name\": \"page\", }\n",
+      "expect": { "kind": "diagnostic", "code": "CODEC_JSONC_TRAILING_COMMA" }
+    },
+    {
+      "id": "codec-yaml-tag-decode",
+      "description": "YAML !expr tag decodes to the canonical expression sugar object",
+      "syntax": "yaml",
+      "input": "text: !expr values.title\n",
+      "expect": { "kind": "decoded", "value": { "text": { "$expr": "values.title" } } }
+    },
+    {
+      "id": "codec-yaml-unsupported-tag",
+      "description": "unknown YAML tags fail with CODEC_YAML_UNSUPPORTED_TAG",
+      "syntax": "yaml",
+      "input": "text: !unknown value\n",
+      "expect": { "kind": "diagnostic", "code": "CODEC_YAML_UNSUPPORTED_TAG" }
+    },
+    {
+      "id": "codec-xml-decode",
+      "description": "typed UI-XML decodes to the canonical document JSON",
+      "syntax": "xml",
+      "input": "<ui-document name=\"hello\"><root type=\"ui/text\"><props><textKey>hello.greeting</textKey></props></root></ui-document>\n",
+      "expect": {
+        "kind": "decoded",
+        "value": {
+          "name": "hello",
+          "root": {
+            "type": "ui/text",
+            "props": { "textKey": "hello.greeting" }
+          }
+        }
+      }
+    },
+    {
+      "id": "codec-xml-xxe-rejected",
+      "description": "external entities are rejected with CODEC_XML_XXE",
+      "syntax": "xml",
+      "input": "<!DOCTYPE ui-document [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><ui-document name=\"bad\"><root type=\"ui/text\"/></ui-document>\n",
+      "expect": { "kind": "diagnostic", "code": "CODEC_XML_XXE" }
+    },
+    {
+      "id": "codec-xml-encode",
+      "description": "JSON document encodes to canonical typed UI-XML",
+      "syntax": "xml",
+      "value": {
+        "name": "hello",
+        "root": { "type": "ui/text", "props": { "textKey": "hello.greeting" } }
+      },
+      "expect": {
+        "kind": "encoded",
+        "text": "<ui-document name=\"hello\"><root type=\"ui/text\"><props><textKey>hello.greeting</textKey></props></root></ui-document>"
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "probe-router",
+  "routes": [
+    {
+      "path": "sales",
+      "to": "ui/text"
+    }
+  ]
+}

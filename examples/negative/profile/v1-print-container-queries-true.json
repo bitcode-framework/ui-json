@@ -1,0 +1,16 @@
+{
+  "profile": "print",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": false,
+    "actions": [],
+    "styles": {
+      "states": [],
+      "breakpoints": [],
+      "containerQueries": true,
+      "transitions": false,
+      "animations": false,
+      "printBreaks": true
+    }
+  }
+}

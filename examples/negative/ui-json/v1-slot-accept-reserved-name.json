@@ -1,0 +1,16 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/card",
+    "children": []
+  },
+  "slots": {
+    "header": {
+      "accept": {
+        "args": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

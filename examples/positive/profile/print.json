@@ -1,0 +1,29 @@
+{
+  "profile": "print",
+  "description": "Static paged print/PDF host: print breaks enabled, no states/breakpoints/container queries/transitions/animations, actions inert.",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": false,
+    "actions": [
+      "local"
+    ],
+    "effects": [],
+    "components": [
+      "ui/text",
+      "ui/heading",
+      "ui/card",
+      "ui/badge",
+      "ui/alert",
+      "sales/order-card"
+    ],
+    "styles": {
+      "reactive": false,
+      "states": [],
+      "breakpoints": [],
+      "containerQueries": false,
+      "transitions": false,
+      "animations": false,
+      "printBreaks": true
+    }
+  }
+}

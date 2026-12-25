@@ -1,0 +1,19 @@
+{
+  "profile": "email",
+  "capabilities": {
+    "rawHtml": false,
+    "layerH": false,
+    "actions": [],
+    "effects": [],
+    "styles": {
+      "states": [
+        "hover"
+      ],
+      "breakpoints": [],
+      "containerQueries": false,
+      "transitions": false,
+      "animations": false,
+      "printBreaks": false
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/form",
+    "props": {
+      "validation": {
+        "rules": {
+          "qty": [
+            {
+              "type": "required",
+              "messageKey": "a.b",
+              "message": "Required"
+            }
+          ]
+        }
+      }
+    },
+    "children": []
+  }
+}

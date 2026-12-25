@@ -1,0 +1,24 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "router": {
+        "name": "r",
+        "routes": [
+          {
+            "path": "/a",
+            "to": "ui/text"
+          }
+        ]
+      },
+      "location": {
+        "path": "/a"
+      },
+      "expect": {
+        "kind": "value",
+        "value": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "probe",
+  "root": {
+    "type": "ui/text",
+    "props": {
+      "textKey": "x"
+    },
+    "style": {
+      "animation": {
+        "name": "fadeIn",
+        "duration": 100,
+        "iterations": "infinite"
+      }
+    }
+  }
+}

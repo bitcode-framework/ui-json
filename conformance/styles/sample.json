@@ -1,0 +1,60 @@
+{
+  "specVersion": "v1",
+  "name": "stylesSample",
+  "description": "Style fixtures: className resolution, transitions, container queries and per-profile rejection. Reference runner reports explicit SKIP until style resolution is implemented.",
+  "suite": "styles",
+  "cases": [
+    {
+      "id": "style-classname-and-transition",
+      "description": "className utilities resolve to canonical base layers and transitions stay typed",
+      "document": {
+        "name": "styled-card",
+        "root": {
+          "type": "ui/card",
+          "props": {},
+          "className": "p-4 bg-primary",
+          "style": {
+            "transition": {
+              "properties": ["padding"],
+              "duration": 150,
+              "easing": "ease",
+              "reducedMotion": "disable"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": { "padding": { "$token": "space.4" } },
+          "transition": {
+            "properties": ["padding"],
+            "duration": 150,
+            "easing": "ease",
+            "reducedMotion": "disable"
+          }
+        }
+      }
+    },
+    {
+      "id": "style-email-transition-rejected",
+      "description": "email profile rejects transitions with PROFILE_STYLE_UNSUPPORTED",
+      "document": {
+        "name": "email-card",
+        "root": {
+          "type": "ui/card",
+          "props": {},
+          "style": {
+            "transition": { "properties": "all", "duration": 100 }
+          }
+        }
+      },
+      "profile": "email",
+      "scope": {},
+      "expect": { "kind": "diagnostic", "code": "PROFILE_STYLE_UNSUPPORTED" }
+    }
+  ]
+}

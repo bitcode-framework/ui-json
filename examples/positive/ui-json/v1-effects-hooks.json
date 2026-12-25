@@ -1,0 +1,239 @@
+{
+  "name": "v1-effects-hooks",
+  "description": "v1 runtime: focus/scrollTo/measure effects, action/dataSource lifecycle hooks, timeoutMs, $for where and bounded logic steps.",
+  "state": {
+    "rows": [
+      {
+        "id": "r1",
+        "active": true,
+        "amount": 10
+      },
+      {
+        "id": "r2",
+        "active": false,
+        "amount": 5
+      }
+    ],
+    "selectedRowId": "r1"
+  },
+  "dataSources": {
+    "orders": {
+      "source": "sales.order.list",
+      "params": {
+        "customer": {
+          "$expr": "values.selectedRowId"
+        }
+      },
+      "when": true,
+      "onStart": [
+        {
+          "type": "setMeta",
+          "path": "meta.ui.loadingOrders",
+          "meta": {
+            "$literal": true
+          }
+        }
+      ],
+      "onSuccess": [
+        {
+          "type": "setMeta",
+          "path": "meta.ui.loadingOrders",
+          "meta": {
+            "$literal": false
+          }
+        }
+      ],
+      "onError": [
+        {
+          "type": "setError",
+          "path": "orders",
+          "error": "sales.orders.loadFailed"
+        }
+      ],
+      "onSettled": [
+        {
+          "type": "emit",
+          "event": "orders.settled",
+          "payload": {
+            "key": "orders"
+          }
+        }
+      ]
+    }
+  },
+  "logic": {
+    "computed": {
+      "activeTotal": {
+        "params": [
+          "rows"
+        ],
+        "steps": [
+          {
+            "let": "sum",
+            "value": 0
+          },
+          {
+            "forEach": "row",
+            "in": "args.rows",
+            "steps": [
+              {
+                "let": "sum",
+                "expr": "args.sum + args.row.amount"
+              }
+            ]
+          },
+          {
+            "return": "args.sum"
+          }
+        ]
+      },
+      "bucket": {
+        "params": [
+          "code"
+        ],
+        "steps": [
+          {
+            "switch": "args.code",
+            "cases": [
+              {
+                "when": 1,
+                "then": {
+                  "return": "one"
+                }
+              },
+              {
+                "when": 2,
+                "then": {
+                  "return": "two"
+                }
+              }
+            ],
+            "default": {
+              "return": "other"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "root": {
+    "type": "ui/form",
+    "id": "effectsForm",
+    "children": [
+      {
+        "type": "ui/input-text",
+        "id": "rowInput",
+        "props": {
+          "name": "customer",
+          "labelKey": "effects.customer"
+        }
+      },
+      {
+        "type": "ui/button",
+        "id": "measureButton",
+        "props": {
+          "textKey": "effects.measure"
+        },
+        "events": {
+          "press": {
+            "type": "operation",
+            "name": "sales.recalculate",
+            "input": {
+              "rows": {
+                "$expr": "values.rows"
+              }
+            },
+            "timeoutMs": 5000,
+            "onStart": [
+              {
+                "type": "setMeta",
+                "path": "meta.ui.working",
+                "meta": {
+                  "$literal": true
+                }
+              }
+            ],
+            "onSuccess": [
+              {
+                "type": "focus",
+                "target": "rowInput",
+                "select": true,
+                "preventScroll": false
+              },
+              {
+                "type": "scrollTo",
+                "target": "rowInput",
+                "block": "center",
+                "inline": "nearest",
+                "behavior": "smooth"
+              },
+              {
+                "type": "measure",
+                "target": "rowInput",
+                "onResult": [
+                  {
+                    "type": "setMeta",
+                    "path": "meta.ui.lastBox",
+                    "meta": {
+                      "$expr": "args.result"
+                    }
+                  }
+                ],
+                "onError": [
+                  {
+                    "type": "setError",
+                    "path": "measure",
+                    "error": "effects.measureFailed"
+                  }
+                ]
+              }
+            ],
+            "onError": [
+              {
+                "type": "setError",
+                "path": "save",
+                "error": "effects.saveFailed"
+              }
+            ],
+            "onSettled": [
+              {
+                "type": "setMeta",
+                "path": "meta.ui.working",
+                "meta": {
+                  "$literal": false
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "$for": {
+          "items": "values.rows",
+          "as": "row",
+          "index": "idx",
+          "key": "$self.id",
+          "where": "args.row.active"
+        },
+        "children": [
+          {
+            "type": "ui/text",
+            "props": {
+              "text": {
+                "$expr": "args.row.name"
+              }
+            }
+          },
+          {
+            "type": "ui/text",
+            "props": {
+              "text": {
+                "$expr": "bucket(args.idx)"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

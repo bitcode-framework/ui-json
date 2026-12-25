@@ -1,0 +1,14 @@
+{
+  "name": "probe-router",
+  "routes": [
+    {
+      "path": "/x",
+      "to": "ui/text",
+      "meta": {
+        "nested": {
+          "a": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "probe-router",
+  "routes": [
+    {
+      "path": "/x",
+      "to": "ui/text",
+      "guard": {
+        "key": "check",
+        "timeoutMs": 99
+      }
+    }
+  ]
+}

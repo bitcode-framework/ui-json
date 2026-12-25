@@ -6,23 +6,23 @@ Every example is validated by `npm run validate:schema` and `npm test`.
 
 | Folder | Schema applied | Must |
 |---|---|---|
-| `positive/ui-json/` (18) | `schema/v1/ui-json.schema.json` | validate |
-| `positive/logic/` (5) | `schema/v1/logic.schema.json` | validate |
-| `positive/component-manifest/` (6) | `schema/v1/component-manifest.schema.json` | validate |
-| `positive/router/` (4) | `schema/v1/router.schema.json` | validate |
-| `positive/profile/` (4) | `schema/v1/profile.schema.json` | validate |
-| `positive/render-plan/` (7) | `schema/v1/render-plan.schema.json` | validate |
-| `positive/conformance/` (9) | `schema/v1/conformance.schema.json` | validate |
-| `negative/ui-json/` (49) | `schema/v1/ui-json.schema.json` | be rejected |
-| `negative/logic/` (14) | `schema/v1/logic.schema.json` | be rejected |
-| `negative/component-manifest/` (22) | `schema/v1/component-manifest.schema.json` | be rejected |
-| `negative/router/` (14) | `schema/v1/router.schema.json` | be rejected |
-| `negative/profile/` (22) | `schema/v1/profile.schema.json` | be rejected |
-| `negative/render-plan/` (20) | `schema/v1/render-plan.schema.json` | be rejected |
-| `negative/conformance/` (25) | `schema/v1/conformance.schema.json` | be rejected |
+| `positive/ui-json/` (22) | `schema/v1/ui-json.schema.json` | validate |
+| `positive/logic/` (6) | `schema/v1/logic.schema.json` | validate |
+| `positive/component-manifest/` (8) | `schema/v1/component-manifest.schema.json` | validate |
+| `positive/router/` (6) | `schema/v1/router.schema.json` | validate |
+| `positive/profile/` (6) | `schema/v1/profile.schema.json` | validate |
+| `positive/render-plan/` (8) | `schema/v1/render-plan.schema.json` | validate |
+| `positive/conformance/` (15) | `schema/v1/conformance.schema.json` | validate |
+| `negative/ui-json/` (68) | `schema/v1/ui-json.schema.json` | be rejected |
+| `negative/logic/` (18) | `schema/v1/logic.schema.json` | be rejected |
+| `negative/component-manifest/` (29) | `schema/v1/component-manifest.schema.json` | be rejected |
+| `negative/router/` (25) | `schema/v1/router.schema.json` | be rejected |
+| `negative/profile/` (28) | `schema/v1/profile.schema.json` | be rejected |
+| `negative/render-plan/` (26) | `schema/v1/render-plan.schema.json` | be rejected |
+| `negative/conformance/` (31) | `schema/v1/conformance.schema.json` | be rejected |
 | `negative/semantic/<name>/` (31) | none (schema-valid on purpose) | trigger the expected semantic codes via the test-only checker |
 
-Totals: 53 positive artifacts, 166 schema-negative examples, 31 semantic-negative cases.
+Totals: 71 positive artifacts, 225 schema-negative examples, 31 semantic-negative cases.
 
 Examples are plain definition documents: they contain no `$schema`, `schema_version`,
 `specVersion` (except conformance wrappers), no profile field inside documents, and no host
@@ -30,27 +30,38 @@ references.
 
 ## Positive examples
 
-- `positive/ui-json/` - 18 documents covering `root` + control nodes (`control-flow.json`),
+- `positive/ui-json/` - 22 documents covering `root` + control nodes (`control-flow.json`),
   slots/layout, bindings/`$bind` forwarding (`binding-forward.json`, `wrappers-bind.json`),
   `dataSources`/`meta` (`data-sources-meta.json`), events/actions, typed `command` actions
   (`command-actions.json`), inline logic, `uses` external logic, state initialization, style
   showcase, i18n/a11y, raw HTML (`raw-html-web.json`), multi-root lists, the baseline UI catalog
-  and a composite order card with manifest.
+  and a composite order card with manifest. v1 completeness additions:
+  `v1-styling-sugar.json` (`className`, transitions, animations, container queries, print breaks),
+  `v1-scoped-slots.json` (typed `accept`, slot args, `$slot` inside `$for`), `v1-form-validation.json`
+  (form/field validation rules, custom validator, `[*]` paths) and `v1-effects-hooks.json`
+  (`focus`/`scrollTo`/`measure`, hooks, `timeoutMs`, `$for.where`, bounded logic steps).
 - `positive/logic/` - external logic modules: computed-only, handlers-only, helpers, order rules
-  (computed + handler) and pricing.
+  (computed + handler), pricing and `v1-loops-switch.json` (bounded `for`/`forEach`, `switch`/`match`).
 - `positive/component-manifest/` - composite manifests (`composite-minimal`,
-  `composite-order-card`, `composite-layout`) and native manifests (`native-input`, `native-chart`,
-  `native-raw-html`), including typed `commands` with `params`/`result` and composite `forward`.
-- `positive/router/` - minimal router, guards, redirects and a full ERP router.
-- `positive/profile/` - the four interactive v1 capability manifests: `web` (`rawHtml: true`,
-  `layerH: true`), `web-ssr` (`rawHtml: false`, `layerH: false`), `flutter` (`rawHtml: false`) and
-  `react-native` (`rawHtml: false`). `email`/`print` profile families are v1 in WP-UJ-02d (same
-  edition).
+  `composite-order-card`, `composite-layout`, `composite-scoped-slots`) and native manifests
+  (`native-input`, `native-chart`, `native-raw-html`, `native-scoped-slots`), including typed
+  `commands` with `params`/`result`, composite `forward`, semver `dependencies`, `i18n` markers,
+  `dataSources` descriptors, `deprecated` markers and scoped-slot `accept`.
+- `positive/router/` - minimal router, guards, redirects, full ERP router, `nested-router.json`
+  (nested relative/index routes, named layout slot outlets, async guard, keep-alive, transitions,
+  requirements, head, meta, error boundary) and standalone `document-head.json`.
+- `positive/profile/` - the six v1 capability manifests: `web` (`rawHtml` host opt-in, full
+  interactive capabilities, `containerQueries`/`transitions`/`animations` enabled),
+  `web-ssr` (`rawHtml: false`, `layerH: false`, `states: []`), `flutter` and `react-native`
+  (`rawHtml: false`, `containerQueries: false`), plus static `email` and paged `print`
+  (`actions`/`effects`/states empty, `print` `printBreaks: true`).
 - `positive/render-plan/` - `element`, `fragment`, `slot`, `repeat` (items + empty) and `error`
-  plan artifacts, including slot root/nested and SSR inert descriptors.
-- `positive/conformance/` - valid conformance wrappers: manifest sample, expression/permission
-  fixtures, document/logic/profile fixtures, render-plan fixture with `kind: plan`, SSR fixture
-  with `kind: ssr`, and text-expression fixture with `kind: canonical`/`error`.
+  plan artifacts, including slot root/nested, SSR inert descriptors and `v1-complete-plan.json`
+  (node `version`, `rawHtml`, `validationRules`, `dependencies`, slot `args`/`fallback`, style
+  container/transition/animation/print-break fields).
+- `positive/conformance/` - valid conformance wrappers for all 13 suites: manifest sample plus
+  expression/permission/logic/document/profile/action/SSR/text-expression/render-plan/router/styles/
+  data-sources/components/codec fixtures.
 
 ## Semantic negative examples (schema-valid; test-only checker)
 
@@ -96,10 +107,11 @@ runtime validator and it is not claimed as one. The normative rules and codes li
 | `style-token-namespace-mismatch` | `STYLE_VALUE_INVALID` |
 | `style-token-unknown` | `STYLE_TOKEN_UNKNOWN` |
 
-The checker also runs over all 18 positive `ui-json` documents against the `web` profile with all
+The checker also runs over all 22 positive `ui-json` documents against the `web` profile with all
 positive manifests and logic modules loaded, and asserts zero findings. Style checks additionally map
 each property to its allowed token namespace (`STYLE_VALUE_INVALID`) and gate style support against
-the profile capability manifest/table (`PROFILE_STYLE_UNSUPPORTED`).
+the profile capability manifest/table (`PROFILE_STYLE_UNSUPPORTED`). Scoped-slot outlets inside
+`$for` are accepted when the slot declares `accept` and the outlet supplies every required arg.
 
 Additional lock tests:
 - `test/schema.test.mjs` - schema-level probes for every schema surface (wrappers, control nodes,

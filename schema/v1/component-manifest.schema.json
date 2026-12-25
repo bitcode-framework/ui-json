@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/component-manifest.schema.json",
   "title": "ui-json Component Manifest v1",
-  "description": "Component manifest for a composite (document + manifest) or native component. Composite manifests carry packaging metadata + events payloads + typed commands with forward (no a11y, no requires.capabilities; props/slots are the document contract). Native manifests carry props schema + implementation + typed commands.",
+  "description": "Component manifest for a composite (document + manifest) or native component. Composite manifests carry packaging metadata + events payloads + typed commands with forward (no a11y, no requires.capabilities; props/slots are the document contract) plus i18n marker, dataSources descriptors, dependencies and deprecated. Native manifests carry props schema + implementation + typed commands + scoped slot accept declarations.",
   "oneOf": [
     {
       "$ref": "#/$defs/compositeManifest"
@@ -129,7 +129,8 @@
       "type": "object",
       "additionalProperties": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "^(?:\\*|(?:\\^|~|>=|<=|>|<|=)?\\d+(?:\\.\\d+){0,2})(?: (?:(?:\\^|~|>=|<=|>|<|=)?\\d+(?:\\.\\d+){0,2}|\\*))*(?: \\|\\| (?:\\*|(?:\\^|~|>=|<=|>|<|=)?\\d+(?:\\.\\d+){0,2})(?: (?:(?:\\^|~|>=|<=|>|<|=)?\\d+(?:\\.\\d+){0,2}|\\*))*)*$"
       }
     },
     "profilesList": {
@@ -175,6 +176,15 @@
         },
         "dependencies": {
           "$ref": "#/$defs/dependenciesMap"
+        },
+        "i18n": {
+          "$ref": "#/$defs/i18nMarker"
+        },
+        "dataSources": {
+          "$ref": "#/$defs/manifestDataSources"
+        },
+        "deprecated": {
+          "$ref": "#/$defs/deprecatedMarker"
         }
       }
     },
@@ -211,6 +221,9 @@
         },
         "description": {
           "type": "string"
+        },
+        "accept": {
+          "$ref": "#/$defs/slotAccept"
         }
       }
     },
@@ -280,6 +293,15 @@
         },
         "dependencies": {
           "$ref": "#/$defs/dependenciesMap"
+        },
+        "i18n": {
+          "$ref": "#/$defs/i18nMarker"
+        },
+        "dataSources": {
+          "$ref": "#/$defs/manifestDataSources"
+        },
+        "deprecated": {
+          "$ref": "#/$defs/deprecatedMarker"
         }
       },
       "allOf": [
@@ -463,6 +485,114 @@
                 "contains": {
                   "const": "react-native"
                 }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "email"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "email"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "profiles"
+            ],
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "print"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "implementation": {
+                "required": [
+                  "print"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "implementation"
+            ],
+            "properties": {
+              "implementation": {
+                "required": [
+                  "print"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "profiles": {
+                "contains": {
+                  "const": "print"
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "implementation": {
+              "propertyNames": {
+                "enum": [
+                  "web",
+                  "web-ssr",
+                  "flutter",
+                  "react-native",
+                  "email",
+                  "print"
+                ]
               }
             }
           }
@@ -780,7 +910,9 @@
         "web",
         "web-ssr",
         "flutter",
-        "react-native"
+        "react-native",
+        "email",
+        "print"
       ]
     },
     "semver": {
@@ -790,6 +922,167 @@
     "componentType": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*(?:/[a-z][a-z0-9-]*)+$"
+    },
+    "deprecatedMarker": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "messageKey": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            },
+            "since": {
+              "$ref": "#/$defs/semver"
+            },
+            "replacement": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "i18nMarker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$"
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)+$"
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "namespace"
+          ]
+        },
+        {
+          "required": [
+            "keys"
+          ]
+        }
+      ]
+    },
+    "manifestDataSourceDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "kind"
+      ],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "list",
+            "record",
+            "value"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "manifestDataSources": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-zA-Z0-9]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/manifestDataSourceDescriptor"
+      }
+    },
+    "slotArgDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/typeName"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "default": {
+          "$ref": "#/$defs/jsonValue"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "slotAccept": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": {
+        "$ref": "#/$defs/slotArgName"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/slotArgDeclaration"
+      }
+    },
+    "slotArgName": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+      "not": {
+        "enum": [
+          "event",
+          "value",
+          "result",
+          "route",
+          "values",
+          "meta",
+          "data",
+          "services",
+          "permissions",
+          "args",
+          "math",
+          "string",
+          "array",
+          "date",
+          "format",
+          "validate",
+          "types",
+          "object",
+          "i18n",
+          "__proto__",
+          "prototype",
+          "constructor"
+        ]
+      }
     }
   }
 }

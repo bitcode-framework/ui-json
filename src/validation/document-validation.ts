@@ -1,5 +1,12 @@
 import { OPERATOR_SPECS } from '../expressions/operators.ts';
-import type { Diagnostic } from '../expressions/errors.ts';
+import { isExpressionError, type Diagnostic } from '../expressions/errors.ts';
+import { isLiteralPrimitive } from '../expressions/ast.ts';
+import { parsePath } from '../expressions/path.ts';
+import { parseExpressionText } from '../expressions/text.ts';
+import { BUILTIN_MANIFESTS, INTERACTIVE_REQUIRES_LABEL } from '../components/builtin.ts';
+import { VALUE_TYPE_NAME_SET, matchesDeclaredType, type ValueTypeName } from '../components/manifest.ts';
+import { sanitizeRawHtml } from '../components/raw-html.ts';
+import { compileFieldRules, compileFormValidation } from '../form/rules.ts';
 import {
   type JsonRecord,
   diagnosticSeverity,
@@ -34,6 +41,92 @@ const RESERVED_NAMES = new Set<string>([
 ]);
 const RESERVED_ARGS = new Set(['event', 'value', 'result', 'route']);
 const META_RESERVED = new Set(['mode', 'locale', 'dir', 'errors', 'touched', 'pending', 'data']);
+const DOCUMENT_FIELDS = new Set([
+  'name',
+  'description',
+  'inputs',
+  'slots',
+  'state',
+  'dataSources',
+  'uses',
+  'logic',
+  'root',
+]);
+const COMPONENT_NODE_FIELDS = new Set([
+  'type',
+  'version',
+  'id',
+  'props',
+  'events',
+  'children',
+  'slots',
+  'a11y',
+  'style',
+  'className',
+]);
+const COMPONENT_TYPE_RE = /^[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)+$/;
+const DOCUMENT_NAME_RE = /^[a-z][a-z0-9-]*$/;
+const SLOT_ARG_NAME_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const DANGEROUS_NAMES = new Set(['__proto__', 'prototype', 'constructor']);
+const ACTION_TYPES = new Set([
+  'operation',
+  'model',
+  'url',
+  'local',
+  'handler',
+  'ref',
+  'command',
+]);
+const EFFECT_TYPES = new Set([
+  'setValue',
+  'setMeta',
+  'setError',
+  'resetForm',
+  'refreshDataSource',
+  'invalidateKey',
+  'toast',
+  'navigate',
+  'emit',
+  'focus',
+  'scrollTo',
+  'measure',
+]);
+const DATA_SOURCE_FIELDS = new Set([
+  'source',
+  'params',
+  'when',
+  'onStart',
+  'onSuccess',
+  'onError',
+  'onSettled',
+]);
+const USES_FIELDS = new Set(['path', 'version', 'sha256']);
+const LOGIC_MODULE_FIELDS = new Set([
+  'version',
+  'label',
+  'description',
+  'deprecated',
+  'computed',
+  'handlers',
+]);
+const FORBIDDEN_STEP_KEYS = [
+  'while',
+  'try',
+  'catch',
+  'finally',
+  'throw',
+  'break',
+  'continue',
+  'await',
+  'yield',
+];
+const LOGIC_SEMVER_RE = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
+const SHA256_RE = /^[0-9a-f]{64}$/;
+const ARGS_REF_RE = /\bargs\.([A-Za-z_$][A-Za-z0-9_$]*)/g;
+
+function hasOwnValue(record: JsonRecord, key: string): boolean {
+  return Object.hasOwn(record, key) && record[key] !== undefined;
+}
 export { DEFAULT_TOKENS } from '../style/catalog.ts';
 const EXPR_KINDS = new Set(['literal', 'path', 'op', 'call', 'if']);
 const OPERATOR_ARITY = new Map<string, readonly [number, number | null]>(
@@ -180,12 +273,95 @@ function paramsOf(decl: unknown): string[] {
   return [];
 }
 
+interface PropDeclInfo {
+  type: string;
+  required: boolean;
+  bindable: boolean;
+}
+
+interface SlotDeclInfo {
+  required: boolean;
+  accept: Record<string, unknown> | null;
+}
+
+interface EventsDeclInfo {
+  payload: Record<string, string> | null;
+}
+
+interface RawManifestInfo {
+  props: Record<string, PropDeclInfo>;
+  slots: Record<string, SlotDeclInfo>;
+  events: Record<string, EventsDeclInfo>;
+  profiles: string[] | null;
+}
+
+function readPropDecl(raw: unknown): PropDeclInfo | null {
+  if (typeof raw === 'string') {
+    return VALUE_TYPE_NAME_SET.has(raw)
+      ? { type: raw, required: false, bindable: false }
+      : null;
+  }
+  if (!isPlainObject(raw)) return null;
+  const type = typeof raw.type === 'string' && VALUE_TYPE_NAME_SET.has(raw.type) ? raw.type : 'any';
+  return {
+    type,
+    required: raw.required === true,
+    bindable: raw.bindable === true,
+  };
+}
+
+function buildRawManifestInfo(manifest: unknown): RawManifestInfo | null {
+  if (!isPlainObject(manifest)) return null;
+  const props: Record<string, PropDeclInfo> = {};
+  if (isPlainObject(manifest.props)) {
+    for (const [name, decl] of Object.entries(manifest.props)) {
+      const info = readPropDecl(decl);
+      if (info !== null) props[name] = info;
+    }
+  }
+  const slots: Record<string, SlotDeclInfo> = {};
+  if (isPlainObject(manifest.slots)) {
+    for (const [name, decl] of Object.entries(manifest.slots)) {
+      if (!isPlainObject(decl)) continue;
+      slots[name] = {
+        required: decl.required === true,
+        accept: isPlainObject(decl.accept) ? decl.accept : null,
+      };
+    }
+  }
+  const events: Record<string, EventsDeclInfo> = {};
+  if (isPlainObject(manifest.events)) {
+    for (const [name, decl] of Object.entries(manifest.events)) {
+      const payload =
+        isPlainObject(decl) && isPlainObject(decl.payload)
+          ? Object.fromEntries(
+              Object.entries(decl.payload).filter(
+                (entry): entry is [string, string] => typeof entry[1] === 'string',
+              ),
+            )
+          : null;
+      events[name] = { payload };
+    }
+  }
+  return {
+    props,
+    slots,
+    events,
+    profiles: Array.isArray(manifest.profiles)
+      ? manifest.profiles.filter((item): item is string => typeof item === 'string')
+      : null,
+  };
+}
+
 export interface ValidateDocumentOptions {
   manifest?: unknown;
   modules?: Record<string, unknown>;
+  logicModules?: Record<string, unknown>;
   manifests?: Record<string, unknown>;
   documents?: Record<string, unknown>;
   tokens?: readonly string[] | ReadonlySet<string>;
+  /** True when validating a standalone logic module (`doc.logic` is the module root). */
+  logicModule?: boolean;
 }
 
 export function validateDocument(
@@ -210,7 +386,8 @@ export function validateDocument(
 
   if (!isPlainObject(doc)) return findings;
 
-  const { manifest = null, modules = {}, manifests = {}, documents = {}, tokens = null } = options;
+  const { manifest = null, manifests = {}, documents = {}, tokens = null } = options;
+  const modules = options.modules ?? options.logicModules ?? {};
   void documents;
   const tokenSet = tokens === null ? DEFAULT_TOKENS : tokens instanceof Set ? tokens : new Set(tokens);
   const profileCaps =
@@ -220,6 +397,133 @@ export function validateDocument(
     manifest,
   );
 
+  for (const key of Object.keys(doc)) {
+    if (!DOCUMENT_FIELDS.has(key)) add('UI_UNKNOWN_FIELD', key, `Unknown document field '${key}'.`);
+  }
+  if (typeof doc.name !== 'string' || !DOCUMENT_NAME_RE.test(doc.name)) {
+    add('UI_SCHEMA_INVALID', 'name', 'Document name must match ^[a-z][a-z0-9-]*$.');
+  }
+  if (!Object.hasOwn(doc, 'root')) {
+    add('UI_SCHEMA_INVALID', 'root', 'Document requires root.');
+  } else if (Array.isArray(doc.root) && doc.root.length === 0) {
+    add('UI_SCHEMA_INVALID', 'root', 'Root array must not be empty.');
+  }
+  if (hasOwnValue(doc, 'slots')) {
+    if (!isPlainObject(doc.slots)) {
+      add('UI_SCHEMA_INVALID', 'slots', 'slots must be an object.');
+    } else {
+      for (const [slotName, decl] of Object.entries(doc.slots)) {
+        if (!isPlainObject(decl)) continue;
+        if (!Object.hasOwn(decl, 'accept')) continue;
+        const accept = decl.accept;
+        if (!isPlainObject(accept) || Object.keys(accept).length === 0) {
+          add('UI_SCHEMA_INVALID', `slots.${slotName}.accept`, 'accept must be a non-empty object.');
+          continue;
+        }
+        for (const [argName, argDecl] of Object.entries(accept)) {
+          const argPath = `slots.${slotName}.accept.${argName}`;
+          if (
+            !SLOT_ARG_NAME_RE.test(argName) ||
+            RESERVED_ARGS.has(argName) ||
+            RESERVED_NAMES.has(argName) ||
+            DANGEROUS_NAMES.has(argName)
+          ) {
+            add('UI_SCHEMA_INVALID', argPath, `Invalid slot argument name '${argName}'.`);
+          }
+          if (!isPlainObject(argDecl)) {
+            add('UI_SCHEMA_INVALID', argPath, 'Slot argument declaration must be an object.');
+          } else if (typeof argDecl.type !== 'string' || !VALUE_TYPE_NAME_SET.has(argDecl.type)) {
+            add('UI_SCHEMA_INVALID', `${argPath}.type`, 'Slot argument type is invalid.');
+          }
+        }
+      }
+    }
+  }
+  if (hasOwnValue(doc, 'dataSources')) {
+    if (!isPlainObject(doc.dataSources)) {
+      add('UI_SCHEMA_INVALID', 'dataSources', 'dataSources must be an object.');
+    } else {
+      for (const [key, decl] of Object.entries(doc.dataSources)) {
+        if (!isPlainObject(decl)) {
+          add('UI_SCHEMA_INVALID', `dataSources.${key}`, 'DataSource declaration must be an object.');
+          continue;
+        }
+        for (const field of Object.keys(decl)) {
+          if (!DATA_SOURCE_FIELDS.has(field)) {
+            add('UI_UNKNOWN_FIELD', `dataSources.${key}.${field}`, `Unknown dataSource field '${field}'.`);
+          }
+        }
+        if (typeof decl.source !== 'string') {
+          add('UI_SCHEMA_INVALID', `dataSources.${key}.source`, 'DataSource requires a source string.');
+        }
+      }
+    }
+  }
+  if (hasOwnValue(doc, 'inputs')) {
+    if (!isPlainObject(doc.inputs)) {
+      add('UI_SCHEMA_INVALID', 'inputs', 'inputs must be an object.');
+    } else {
+      for (const [key, decl] of Object.entries(doc.inputs)) {
+        if (RESERVED_ARGS.has(key)) {
+          add('UI_SCHEMA_INVALID', `inputs.${key}`, `Input name '${key}' is reserved.`);
+        } else if (isPlainObject(decl)) {
+          if (typeof decl.type !== 'string' || !VALUE_TYPE_NAME_SET.has(decl.type)) {
+            add('UI_SCHEMA_INVALID', `inputs.${key}.type`, 'Input type is invalid.');
+          }
+        }
+      }
+    }
+  }
+  if (hasOwnValue(doc, 'uses')) {
+    if (!isPlainObject(doc.uses)) {
+      add('UI_SCHEMA_INVALID', 'uses', 'uses must be an object.');
+    } else {
+      for (const [alias, entry] of Object.entries(doc.uses)) {
+        if (!isPlainObject(entry)) continue;
+        for (const field of Object.keys(entry)) {
+          if (!USES_FIELDS.has(field)) {
+            add('UI_UNKNOWN_FIELD', `uses.${alias}.${field}`, `Unknown uses field '${field}'.`);
+          }
+        }
+        if (typeof entry.path !== 'string') {
+          add('UI_SCHEMA_INVALID', `uses.${alias}.path`, 'uses entry requires path.');
+          continue;
+        }
+        if (/^[a-z][a-zA-Z0-9_-]*::/.test(entry.path)) {
+          if (
+            typeof entry.version !== 'string' ||
+            !LOGIC_SEMVER_RE.test(entry.version) ||
+            typeof entry.sha256 !== 'string' ||
+            !SHA256_RE.test(entry.sha256)
+          ) {
+            add('UI_SCHEMA_INVALID', `uses.${alias}`, 'Cross-module uses entry requires exact version and sha256.');
+          }
+        }
+        if (!/^(?:[a-z][a-zA-Z0-9_-]*::)?(?:logic@)?[a-z0-9][a-z0-9/_-]*$/.test(entry.path)) {
+          add('UI_SCHEMA_INVALID', `uses.${alias}.path`, 'uses path must be logic@<path> or <module>::<path>.');
+        }
+      }
+    }
+  }
+  if (hasOwnValue(doc, 'logic') && isPlainObject(doc.logic)) {
+    const logicModule = doc.logic;
+    if (options.logicModule === true) {
+      for (const field of Object.keys(logicModule)) {
+        if (!LOGIC_MODULE_FIELDS.has(field)) {
+          add('LOGIC_SCHEMA_INVALID', `logic.${field}`, `Unknown logic module field '${field}'.`);
+        }
+      }
+      if (typeof logicModule.version !== 'string' || !LOGIC_SEMVER_RE.test(logicModule.version)) {
+        add('LOGIC_SCHEMA_INVALID', 'logic.version', 'Logic module requires an exact semver version.');
+      }
+    } else {
+      for (const field of Object.keys(logicModule)) {
+        if (field !== 'computed' && field !== 'handlers') {
+          add('UI_UNKNOWN_FIELD', `logic.${field}`, `Unknown inline logic field '${field}'.`);
+        }
+      }
+    }
+  }
   const docInputs = isPlainObject(doc.inputs) ? doc.inputs : {};
   const docSlots = isPlainObject(doc.slots) ? doc.slots : {};
   const docDataSources = isPlainObject(doc.dataSources) ? doc.dataSources : {};
@@ -271,6 +575,19 @@ export function validateDocument(
     return info;
   };
 
+  const rawManifestCache = new Map<string, RawManifestInfo | null>();
+  const rawInfoForType = (type: string): RawManifestInfo | null => {
+    if (rawManifestCache.has(type)) return rawManifestCache.get(type) ?? null;
+    const source = Object.hasOwn(manifests, type)
+      ? manifests[type]
+      : Object.hasOwn(BUILTIN_MANIFESTS, type)
+        ? BUILTIN_MANIFESTS[type]
+        : null;
+    const info = buildRawManifestInfo(source);
+    rawManifestCache.set(type, info);
+    return info;
+  };
+
   const inline = isPlainObject(doc.logic) ? doc.logic : {};
   const computed =
     isPlainObject(inline.computed) && Object.keys(inline.computed).length > 0 ? inline.computed : {};
@@ -290,6 +607,17 @@ export function validateDocument(
 
   const checkExprAst = (expr: unknown, p: string): void => {
     if (!isPlainObject(expr) || typeof expr.kind !== 'string' || !EXPR_KINDS.has(expr.kind)) return;
+    if (expr.kind === 'literal') {
+      if (!Object.hasOwn(expr, 'value') || !isLiteralPrimitive(expr.value)) {
+        add('EXPR_LITERAL_INVALID', p, 'Literal value must be a JSON primitive.');
+      }
+      return;
+    }
+    if (expr.kind === 'path') {
+      const parsedPath = parsePath(expr.path);
+      if (!parsedPath.ok) add('EXPR_PATH_MALFORMED', p, parsedPath.message);
+      return;
+    }
     if (expr.kind === 'op') {
       if (typeof expr.op !== 'string' || !OPERATOR_ARITY.has(expr.op)) {
         add('EXPR_OP_ARITY', p);
@@ -353,9 +681,26 @@ export function validateDocument(
   };
 
   const checkExprTyped = (value: unknown, p: string): void => {
-    if (isPlainObject(value) && typeof value.kind === 'string' && EXPR_KINDS.has(value.kind)) {
-      checkExprAst(value, p);
+    if (value === undefined) return;
+    if (typeof value === 'boolean') return;
+    if (typeof value === 'string') {
+      try {
+        parseExpressionText(value);
+      } catch (error) {
+        if (isExpressionError(error)) add(error.code, p, error.message);
+        else add('EXPR_TEXT_SYNTAX', p, 'Expression text is invalid.');
+      }
+      return;
     }
+    if (isPlainObject(value) && typeof value.kind === 'string') {
+      if (!EXPR_KINDS.has(value.kind)) {
+        add('EXPR_NODE_INVALID', p, `Unknown expression node kind '${value.kind}'.`);
+        return;
+      }
+      checkExprAst(value, p);
+      return;
+    }
+    add('UI_VALUE_INVALID', p, 'Expression position must be an expression or boolean.');
   };
 
   const resolveHandlerRef = (ref: unknown, p: string): { params: string[] } | null => {
@@ -422,12 +767,30 @@ export function validateDocument(
       return;
     }
     if (!isPlainObject(value)) return;
-    if (Object.hasOwn(value, '$expr')) {
-      checkExprTyped(value.$expr, p);
+    const keys = Object.keys(value);
+    const wrapperKeys = keys.filter(
+      (key) => key === '$expr' || key === '$bind' || key === '$literal',
+    );
+    if (wrapperKeys.length > 1) {
+      add('UI_VALUE_WRAPPER_CONFLICT', p, 'Value wrapper declares multiple kinds.');
       return;
     }
-    if (Object.hasOwn(value, '$bind')) return;
-    if (Object.hasOwn(value, '$literal')) return;
+    if (wrapperKeys.length === 1) {
+      if (keys.length > 1) {
+        add('UI_VALUE_WRAPPER_CONFLICT', p, 'Value wrapper must not be mixed with other keys.');
+        return;
+      }
+      if (Object.hasOwn(value, '$expr')) checkExprTyped(value.$expr, p);
+      return;
+    }
+    if (keys.some((key) => key.startsWith('$'))) {
+      add('UI_VALUE_INVALID', p, 'Unknown dollar-prefixed key in value position.');
+      return;
+    }
+    if (typeof value.kind === 'string' && EXPR_KINDS.has(value.kind)) {
+      add('UI_VALUE_INVALID', p, 'Bare expression AST in value position; use $expr.');
+      return;
+    }
     for (const [key, child] of Object.entries(value)) {
       collectValueWrappers(child, `${p}.${key}`);
     }
@@ -443,6 +806,9 @@ export function validateDocument(
 
   const checkActionDescriptor = (action: JsonRecord, p: string): void => {
     const type = action.type;
+    if (typeof type !== 'string' || !ACTION_TYPES.has(type)) {
+      add('UI_SCHEMA_INVALID', `${p}.type`, `Unknown action type '${String(type)}'.`);
+    }
     if (profileCaps !== null && Array.isArray(profileCaps.actions)) {
       const actions = profileCaps.actions.filter((item): item is string => typeof item === 'string');
       if (type === 'command') {
@@ -508,6 +874,9 @@ export function validateDocument(
     }
     if (!isPlainObject(item)) return;
     if (typeof item.type === 'string') {
+      if (Object.hasOwn(item, 'if')) {
+        add('UI_DISCRIMINATOR_CONFLICT', p, 'Action item must not have both type and if.');
+      }
       checkActionDescriptor(item, p);
       return;
     }
@@ -528,6 +897,9 @@ export function validateDocument(
   const checkEffect = (effect: unknown, p: string): void => {
     if (!isPlainObject(effect)) return;
     const type = effect.type;
+    if (typeof type !== 'string' || !EFFECT_TYPES.has(type)) {
+      add('UI_SCHEMA_INVALID', `${p}.type`, `Unknown effect type '${String(type)}'.`);
+    }
     if (profileCaps !== null && Array.isArray(profileCaps.effects) && !profileCaps.effects.includes(type)) {
       add('PROFILE_EFFECT_UNSUPPORTED', `${p}.type`);
     }
@@ -571,7 +943,37 @@ export function validateDocument(
         } else {
           collectValueWrappers(effect.message, `${p}.message`);
         }
+        if ((effect.messageKey === undefined) === (effect.message === undefined)) {
+          add('UI_TOAST_MESSAGE_INVALID', p, 'toast requires exactly one of messageKey or message.');
+        }
         break;
+      case 'resetForm': {
+        for (const key of Object.keys(effect)) {
+          if (key !== 'type' && key !== 'formId') {
+            add('UI_UNKNOWN_FIELD', `${p}.${key}`, `Unknown resetForm field '${key}'.`);
+          }
+        }
+        if (typeof effect.formId === 'string') {
+          const targetInfo = nodeIdMap.get(effect.formId);
+          if (targetInfo === undefined || targetInfo.type !== 'ui/form') {
+            add('UI_FORM_TARGET_UNKNOWN', `${p}.formId`, 'resetForm targets an unknown ui/form id.');
+          }
+        }
+        break;
+      }
+      case 'focus':
+      case 'scrollTo':
+      case 'measure': {
+        if (typeof effect.target === 'string') {
+          if (!nodeIdMap.has(effect.target)) {
+            add('UI_EFFECT_TARGET_UNKNOWN', `${p}.target`, 'Effect target does not match a node id.');
+          }
+        }
+        collectValueWrappers(effect.itemKey, `${p}.itemKey`);
+        effectListPaths(effect.onResult, `${p}.onResult`);
+        effectListPaths(effect.onError, `${p}.onError`);
+        break;
+      }
       case 'navigate':
         if (isPlainObject(effect.params)) {
           for (const [key, value] of Object.entries(effect.params)) {
@@ -683,31 +1085,85 @@ export function validateDocument(
   ): void => {
     if (!isPlainObject(decl)) return;
     const params = paramsOf(decl);
-    const localNames = new Set<string>();
-    const declareName = (local: string, locPath: string): void => {
-      if (localNames.has(local)) {
-        add('LOGIC_NAME_DUPLICATE', locPath);
-      } else if (RESERVED_NAMES.has(local) || aliasNames.has(local) || RESERVED_ARGS.has(local)) {
+    const paramNames = new Set<string>();
+    const rootScope = new Set<string>();
+    const declareInScope = (scope: Set<string>, local: string, locPath: string): void => {
+      if (scope.has(local)) add('LOGIC_NAME_DUPLICATE', locPath);
+      else if (RESERVED_NAMES.has(local) || aliasNames.has(local) || RESERVED_ARGS.has(local)) {
         add('LOGIC_NAME_SHADOWED', locPath);
       }
-      localNames.add(local);
+      scope.add(local);
+    };
+    const declareName = (local: string, locPath: string, scope: Set<string>): void => {
+      if (paramNames.has(local)) {
+        add('LOGIC_NAME_DUPLICATE', locPath);
+        return;
+      }
+      declareInScope(scope, local, locPath);
     };
     for (const param of params) {
-      if (localNames.has(param)) add('LOGIC_NAME_DUPLICATE', `${p}.params`);
+      if (paramNames.has(param)) add('LOGIC_NAME_DUPLICATE', `${p}.params`);
       if (RESERVED_NAMES.has(param) || aliasNames.has(param) || RESERVED_ARGS.has(param)) {
         add('LOGIC_NAME_SHADOWED', `${p}.params`);
       }
-      localNames.add(param);
+      paramNames.add(param);
+      rootScope.add(param);
     }
     if (kind === 'computed' && Object.hasOwn(decl, 'expr')) {
       checkExprTyped(decl.expr, `${p}.expr`);
     }
-    const walkSteps = (steps: unknown, base: string): void => {
-      if (Array.isArray(steps)) steps.forEach((step, index) => walkStep(step, `${base}[${index}]`));
-      else if (isPlainObject(steps)) walkStep(steps, base);
+    const allowedExportKeys =
+      kind === 'computed' ? ['params', 'expr', 'steps'] : ['params', 'steps'];
+    for (const key of Object.keys(decl)) {
+      if (!allowedExportKeys.includes(key)) {
+        add('LOGIC_SCHEMA_INVALID', `${p}.${key}`, `Unknown logic export field '${key}'.`);
+      }
+    }
+    const hasExpr = Object.hasOwn(decl, 'expr');
+    const hasSteps = Object.hasOwn(decl, 'steps');
+    if (kind === 'computed' && hasExpr === hasSteps) {
+      add('LOGIC_SCHEMA_INVALID', p, 'Computed export requires exactly one of expr or steps.');
+    }
+    if (kind === 'handler' && !hasSteps) {
+      add('LOGIC_SCHEMA_INVALID', p, 'Handler export requires steps.');
+    }
+    const walkSteps = (steps: unknown, base: string, scope: Set<string>): void => {
+      if (Array.isArray(steps)) steps.forEach((step, index) => walkStep(step, `${base}[${index}]`, scope));
+      else if (isPlainObject(steps)) walkStep(steps, base, scope);
+      else add('LOGIC_SCHEMA_INVALID', base, 'steps must be a step or a non-empty step list.');
     };
-    const walkStep = (step: unknown, sp: string): void => {
+    const walkBranches = (branches: unknown, base: string, requireWhen: boolean): void => {
+      if (!Array.isArray(branches) || branches.length === 0) {
+        add('LOGIC_SCHEMA_INVALID', base, 'branches must be a non-empty array.');
+        return;
+      }
+      branches.forEach((branch, index) => {
+        const branchPath = `${base}[${index}]`;
+        if (!isPlainObject(branch)) {
+          add('LOGIC_SCHEMA_INVALID', branchPath, 'Branch must be an object.');
+          return;
+        }
+        if (requireWhen && !Object.hasOwn(branch, 'when')) {
+          add('LOGIC_SCHEMA_INVALID', `${branchPath}.when`, 'Branch requires when.');
+        } else if (Object.hasOwn(branch, 'when')) {
+          if (requireWhen) checkExprTyped(branch.when, `${branchPath}.when`);
+          else collectValueWrappers(branch.when, `${branchPath}.when`);
+        }
+        if (!Object.hasOwn(branch, 'then')) {
+          add('LOGIC_SCHEMA_INVALID', `${branchPath}.then`, 'Branch requires then.');
+        } else {
+          walkSteps(branch.then, `${branchPath}.then`, new Set<string>());
+        }
+      });
+    };
+    const walkStep = (step: unknown, sp: string, scope: Set<string>): void => {
       if (!isPlainObject(step)) return;
+      for (const key of FORBIDDEN_STEP_KEYS) {
+        if (Object.hasOwn(step, key)) {
+          add('LOGIC_FORBIDDEN_CONSTRUCT', `${sp}.${key}`, `Forbidden logic construct '${key}'.`);
+          return;
+        }
+      }
       if (Object.hasOwn(step, 'callAction')) {
         if (kind === 'computed') add('LOGIC_CALLACTION_ACTION_INVALID', `${sp}.callAction`);
         const action = step.callAction;
@@ -727,32 +1183,92 @@ export function validateDocument(
             collectValueWrappers(action.input, `${sp}.callAction.input`);
           } else if (action.type === 'local') {
             effectListPaths(action.effects, `${sp}.callAction.effects`);
+          } else {
+            add('LOGIC_CALLACTION_ACTION_INVALID', `${sp}.callAction.type`);
           }
         }
-        if (typeof step.result === 'string') declareName(step.result, `${sp}.result`);
+        if (typeof step.result === 'string') declareName(step.result, `${sp}.result`, scope);
         return;
       }
       if (Object.hasOwn(step, 'if')) {
         checkExprTyped(step.if, `${sp}.if`);
-        walkSteps(step.then, `${sp}.then`);
+        walkSteps(step.then, `${sp}.then`, new Set<string>());
         if (Array.isArray(step.elif)) {
           step.elif.forEach((branch, index) => {
             if (!isPlainObject(branch)) return;
             checkExprTyped(branch.when, `${sp}.elif[${index}].when`);
-            walkSteps(branch.then, `${sp}.elif[${index}].then`);
+            walkSteps(branch.then, `${sp}.elif[${index}].then`, new Set<string>());
           });
         }
-        if (Object.hasOwn(step, 'else')) walkSteps(step.else, `${sp}.else`);
+        if (Object.hasOwn(step, 'else')) walkSteps(step.else, `${sp}.else`, new Set<string>());
         return;
       }
       if (Object.hasOwn(step, 'let')) {
-        if (typeof step.let === 'string') declareName(step.let, `${sp}.let`);
-        if (Object.hasOwn(step, 'expr')) checkExprTyped(step.expr, `${sp}.expr`);
+        if (typeof step.let === 'string') declareName(step.let, `${sp}.let`, scope);
+        const hasExprStep = Object.hasOwn(step, 'expr');
+        const hasValueStep = Object.hasOwn(step, 'value');
+        if (hasExprStep === hasValueStep) {
+          add('LOGIC_SCHEMA_INVALID', sp, 'let requires exactly one of expr or value.');
+        }
+        if (hasExprStep) checkExprTyped(step.expr, `${sp}.expr`);
+        else if (hasValueStep) collectValueWrappers(step.value, `${sp}.value`);
         return;
       }
-      if (Object.hasOwn(step, 'return')) collectValueWrappers(step.return, `${sp}.return`);
+      if (Object.hasOwn(step, 'return')) {
+        collectValueWrappers(step.return, `${sp}.return`);
+        return;
+      }
+      if (Object.hasOwn(step, 'for')) {
+        if (!Object.hasOwn(step, 'from') || !Object.hasOwn(step, 'to')) {
+          add('LOGIC_SCHEMA_INVALID', sp, 'for step requires from and to.');
+        }
+        const bodyScope = new Set<string>();
+        if (typeof step.for === 'string') declareInScope(bodyScope, step.for, `${sp}.for`);
+        if (!Object.hasOwn(step, 'steps')) {
+          add('LOGIC_SCHEMA_INVALID', `${sp}.steps`, 'for step requires steps.');
+        } else {
+          walkSteps(step.steps, `${sp}.steps`, bodyScope);
+        }
+        if (Object.hasOwn(step, 'empty')) walkSteps(step.empty, `${sp}.empty`, new Set<string>());
+        return;
+      }
+      if (Object.hasOwn(step, 'forEach')) {
+        if (!Object.hasOwn(step, 'in')) {
+          add('LOGIC_SCHEMA_INVALID', `${sp}.in`, 'forEach step requires in.');
+        } else {
+          checkExprTyped(step.in, `${sp}.in`);
+        }
+        const bodyScope = new Set<string>();
+        if (typeof step.forEach === 'string') declareInScope(bodyScope, step.forEach, `${sp}.forEach`);
+        if (typeof step.index === 'string') declareInScope(bodyScope, step.index, `${sp}.index`);
+        if (!Object.hasOwn(step, 'steps')) {
+          add('LOGIC_SCHEMA_INVALID', `${sp}.steps`, 'forEach step requires steps.');
+        } else {
+          walkSteps(step.steps, `${sp}.steps`, bodyScope);
+        }
+        if (Object.hasOwn(step, 'empty')) walkSteps(step.empty, `${sp}.empty`, new Set<string>());
+        return;
+      }
+      if (Object.hasOwn(step, 'switch')) {
+        checkExprTyped(step.switch, `${sp}.switch`);
+        if (!Object.hasOwn(step, 'cases')) {
+          add('LOGIC_SCHEMA_INVALID', `${sp}.cases`, 'switch step requires cases.');
+        } else {
+          walkBranches(step.cases, `${sp}.cases`, false);
+        }
+        if (Object.hasOwn(step, 'default')) walkSteps(step.default, `${sp}.default`, new Set<string>());
+        return;
+      }
+      if (Object.hasOwn(step, 'match')) {
+        walkBranches(step.match, `${sp}.match`, true);
+        if (Object.hasOwn(step, 'default')) walkSteps(step.default, `${sp}.default`, new Set<string>());
+        return;
+      }
+      add('LOGIC_STATEMENT_NOT_ALLOWED', sp, 'Unknown logic step.');
     };
-    if (Array.isArray(decl.steps)) walkSteps(decl.steps, `${p}.steps`);
+    if (Array.isArray(decl.steps)) walkSteps(decl.steps, `${p}.steps`, rootScope);
+    else if (isPlainObject(decl.steps)) walkSteps(decl.steps, `${p}.steps`, rootScope);
+    else if (hasSteps) add('LOGIC_SCHEMA_INVALID', `${p}.steps`, 'steps must be a step or a step list.');
   };
 
   for (const [name, decl] of Object.entries(computed)) {
@@ -762,14 +1278,135 @@ export function validateDocument(
     checkLogicExport(name, decl, 'handler', `logic.handlers.${name}`);
   }
 
+  const resolveValidatorStatus = (name: string): 'ok' | 'kind-mismatch' | 'missing' => {
+    if (computedNames.has(name)) return 'ok';
+    if (handlerNames.has(name)) return 'kind-mismatch';
+    const dot = name.indexOf('.');
+    if (dot !== -1) {
+      const alias = name.slice(0, dot);
+      const rest = name.slice(dot + 1);
+      if (aliasNames.has(alias) && !rest.includes('.')) {
+        const aliasInfo = aliasModules.get(alias);
+        if (aliasInfo && aliasInfo.module) {
+          if (Object.hasOwn(aliasInfo.computed, rest)) return 'ok';
+          if (Object.hasOwn(aliasInfo.handlers, rest)) return 'kind-mismatch';
+        }
+      }
+    }
+    return 'missing';
+  };
+
+  const isValueWrapperRecord = (value: unknown): boolean =>
+    isPlainObject(value) &&
+    (Object.hasOwn(value, '$expr') ||
+      Object.hasOwn(value, '$bind') ||
+      Object.hasOwn(value, '$literal'));
+
+  const checkA11yLabel = (node: JsonRecord, type: string, p: string): void => {
+    if (!INTERACTIVE_REQUIRES_LABEL.has(type)) return;
+    const a11y = isPlainObject(node.a11y) ? node.a11y : {};
+    const props = isPlainObject(node.props) ? node.props : {};
+    let ok = typeof a11y.labelKey === 'string' && a11y.labelKey.length > 0;
+    if (!ok) {
+      if (type === 'ui/button') ok = Object.hasOwn(props, 'textKey') || Object.hasOwn(props, 'text');
+      else ok = Object.hasOwn(props, 'labelKey');
+    }
+    if (!ok) add('UI_A11Y_LABEL_MISSING', p, `'${type}' requires an accessible label.`);
+  };
+
   const checkProps = (node: JsonRecord, p: string): void => {
-    if (!isPlainObject(node.props)) return;
-    checkI18nProps(node.props, `${p}.props`);
-    for (const [prop, value] of Object.entries(node.props)) {
-      if (isPlainObject(value) && Object.hasOwn(value, '$bind')) {
-        checkBind(value.$bind, `${p}.props.${prop}.$bind`, String(node.type), prop);
+    const type = typeof node.type === 'string' ? node.type : '';
+    const rawInfo = rawInfoForType(type);
+    const props = isPlainObject(node.props) ? node.props : null;
+    if (props !== null) checkI18nProps(props, `${p}.props`);
+    if (rawInfo !== null) {
+      for (const [name, decl] of Object.entries(rawInfo.props)) {
+        if (!decl.required) continue;
+        if (props === null || !Object.hasOwn(props, name)) {
+          add('UI_INPUT_REQUIRED_MISSING', `${p}.props.${name}`, `Required prop '${name}' is missing.`);
+        }
+      }
+    }
+    if (props === null) {
+      checkA11yLabel(node, type, p);
+      return;
+    }
+    for (const [prop, value] of Object.entries(props)) {
+      if (rawInfo !== null) {
+        const decl = rawInfo.props[prop];
+        if (decl === undefined) {
+          if (!prop.endsWith('Key') && !prop.endsWith('Params')) {
+            add('UI_PROP_UNKNOWN', `${p}.props.${prop}`, `Unknown prop '${prop}' for '${type}'.`);
+          }
+        } else if (
+          !isValueWrapperRecord(value) &&
+          decl.type !== 'any' &&
+          !matchesDeclaredType(decl.type as ValueTypeName, value)
+        ) {
+          add('UI_PROP_TYPE_INVALID', `${p}.props.${prop}`, `Prop '${prop}' value does not match type '${decl.type}'.`);
+        }
+      }
+      if (
+        isPlainObject(value) &&
+        Object.hasOwn(value, '$bind') &&
+        Object.keys(value).length === 1
+      ) {
+        checkBind(value.$bind, `${p}.props.${prop}.$bind`, type, prop);
       } else {
         collectValueWrappers(value, `${p}.props.${prop}`);
+      }
+    }
+    checkA11yLabel(node, type, p);
+    if (type === 'ui/form' && Object.hasOwn(props, 'validation')) {
+      const compiled = compileFormValidation(props.validation, `${p}.props.validation`, {
+        resolveValidator: resolveValidatorStatus,
+      });
+      for (const diagnostic of compiled.diagnostics) {
+        add(diagnostic.code, diagnostic.path, diagnostic.message);
+      }
+    }
+    if (Object.hasOwn(props, 'rules')) {
+      const fieldPath = typeof props.name === 'string' && props.name.length > 0 ? props.name : 'field';
+      const compiled = compileFieldRules(props.rules, fieldPath, `${p}.props.rules`, {
+        resolveValidator: resolveValidatorStatus,
+      });
+      for (const diagnostic of compiled.diagnostics) {
+        add(diagnostic.code, diagnostic.path, diagnostic.message);
+      }
+    }
+  };
+
+  const EXPR_STRING_KEYS = new Set(['$if', 'when', 'items', 'where', 'key', 'in', 'switch']);
+  const collectArgsRefs = (value: unknown, out: Set<string>): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) collectArgsRefs(item, out);
+      return;
+    }
+    if (!isPlainObject(value)) return;
+    if (value.kind === 'path' && typeof value.path === 'string') {
+      const match = /^args\.([A-Za-z_$][A-Za-z0-9_$]*)/.exec(value.path);
+      if (match !== null) out.add(match[1]);
+      return;
+    }
+    if (typeof value.$expr === 'string') {
+      ARGS_REF_RE.lastIndex = 0;
+      let match = ARGS_REF_RE.exec(value.$expr);
+      while (match !== null) {
+        out.add(match[1]);
+        match = ARGS_REF_RE.exec(value.$expr);
+      }
+      return;
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (typeof child === 'string' && EXPR_STRING_KEYS.has(key)) {
+        ARGS_REF_RE.lastIndex = 0;
+        let match = ARGS_REF_RE.exec(child);
+        while (match !== null) {
+          out.add(match[1]);
+          match = ARGS_REF_RE.exec(child);
+        }
+      } else {
+        collectArgsRefs(child, out);
       }
     }
   };
@@ -788,6 +1425,17 @@ export function validateDocument(
     if (!isPlainObject(node)) return;
     if (typeof node.type === 'string') {
       const type = node.type;
+      if (Object.hasOwn(node, '$if') || Object.hasOwn(node, '$for') || Object.hasOwn(node, '$slot')) {
+        add('UI_DISCRIMINATOR_CONFLICT', `${p}.type`, 'Node must not combine type with a control key.');
+      }
+      for (const key of Object.keys(node)) {
+        if (!COMPONENT_NODE_FIELDS.has(key)) {
+          add('UI_UNKNOWN_FIELD', `${p}.${key}`, `Unknown component node field '${key}'.`);
+        }
+      }
+      if (!COMPONENT_TYPE_RE.test(type)) {
+        add('UI_SCHEMA_INVALID', `${p}.type`, `Invalid component type '${type}'.`);
+      }
       if (typeof node.id === 'string') {
         const count = (idOccurrences.get(node.id) ?? 0) + 1;
         idOccurrences.set(node.id, count);
@@ -804,6 +1452,14 @@ export function validateDocument(
         for (const key of ['asset', 'src']) {
           if (Object.hasOwn(rawProps, key) && typeof rawProps[key] !== 'string') {
             add('UI_RAWHTML_SOURCE_INVALID', `${p}.props.${key}`);
+          }
+        }
+        if (typeof rawProps.html === 'string') {
+          const sanitized = sanitizeRawHtml(rawProps.html, { path: `${p}.props.html`, mode: 'html' });
+          if (!sanitized.ok) {
+            for (const diagnostic of sanitized.diagnostics) {
+              add(diagnostic.code, diagnostic.path ?? `${p}.props.html`, diagnostic.message);
+            }
           }
         }
       }
@@ -831,36 +1487,145 @@ export function validateDocument(
         ? { ...ctx, hasAncestorContainer: true }
         : ctx;
       if (node.children !== undefined) walkNode(node.children, `${p}.children`, childCtx);
+      const rawSlotInfo = rawInfoForType(type);
       if (isPlainObject(node.slots)) {
         for (const [slotName, content] of Object.entries(node.slots)) {
-          walkNode(content, `${p}.slots.${slotName}`, childCtx);
+          const slotPath = `${p}.slots.${slotName}`;
+          if (slotName === 'default') {
+            add('UI_SLOT_CONFLICT', slotPath, 'Call-site slots.default is forbidden; use children.');
+          }
+          if (rawSlotInfo !== null && !Object.hasOwn(rawSlotInfo.slots, slotName)) {
+            add('UI_SLOT_UNDECLARED', slotPath, `Slot '${slotName}' is not declared by '${type}'.`);
+          }
+          const declaredSlot = rawSlotInfo !== null ? rawSlotInfo.slots[slotName] : undefined;
+          const docSlot = Object.hasOwn(docSlots, slotName) && isPlainObject(docSlots[slotName])
+            ? docSlots[slotName]
+            : null;
+          const accept =
+            declaredSlot !== undefined && declaredSlot.accept !== null
+              ? declaredSlot.accept
+              : docSlot !== null && isPlainObject(docSlot.accept)
+                ? docSlot.accept
+                : null;
+          const refs = new Set<string>();
+          collectArgsRefs(content, refs);
+          for (const ref of refs) {
+            if (accept !== null && Object.hasOwn(accept, ref)) continue;
+            if (ctx.forNames.has(ref)) continue;
+            add('UI_SLOT_ARG_UNKNOWN', slotPath, `Slot content reads undeclared args.${ref}.`);
+          }
+          walkNode(content, slotPath, childCtx);
+        }
+      }
+      if (rawSlotInfo !== null) {
+        for (const [slotName, decl] of Object.entries(rawSlotInfo.slots)) {
+          if (!decl.required) continue;
+          const supplied =
+            slotName === 'default'
+              ? node.children !== undefined
+              : isPlainObject(node.slots) && Object.hasOwn(node.slots, slotName);
+          const fallback =
+            Object.hasOwn(docSlots, slotName) &&
+            isPlainObject(docSlots[slotName]) &&
+            docSlots[slotName].fallback !== undefined;
+          if (!supplied && !fallback) {
+            add('UI_SLOT_MISSING', `${p}.slots.${slotName}`, `Required slot '${slotName}' has no content or fallback.`);
+          }
         }
       }
       return;
     }
     if (Object.hasOwn(node, '$slot')) {
-      if (Object.hasOwn(docSlots, String(node.$slot)) && ctx.inFor) {
-        const decl = docSlots[String(node.$slot)];
-        const accept = isPlainObject(decl) && isPlainObject(decl.accept) ? decl.accept : null;
-        const args = isPlainObject(node.args) ? node.args : {};
+      for (const key of Object.keys(node)) {
+        if (key !== '$slot' && key !== 'args') add('UI_UNKNOWN_FIELD', `${p}.${key}`, `Unknown $slot field '${key}'.`);
+      }
+      const slotName = typeof node.$slot === 'string' ? node.$slot : '';
+      const slotDecl =
+        Object.hasOwn(docSlots, slotName) && isPlainObject(docSlots[slotName])
+          ? docSlots[slotName]
+          : null;
+      const accept = slotDecl !== null && isPlainObject(slotDecl.accept) ? slotDecl.accept : null;
+      const hasArgs = Object.hasOwn(node, 'args');
+      const argsObject = isPlainObject(node.args) ? node.args : null;
+      if (hasArgs && argsObject === null) {
+        add('UI_SCHEMA_INVALID', `${p}.args`, '$slot args must be an object.');
+      }
+      if (ctx.inFor) {
         const accepted =
           accept !== null &&
+          Object.keys(accept).length > 0 &&
+          argsObject !== null &&
           Object.entries(accept).every(
             ([name, rule]) =>
-              !isPlainObject(rule) || rule.required !== true || Object.hasOwn(args, name),
+              !isPlainObject(rule) || rule.required !== true || Object.hasOwn(argsObject, name),
           );
         if (!accepted) add('UI_SLOT_REPEAT_FORBIDDEN', `${p}.$slot`);
-      } else if (ctx.inFor) {
-        add('UI_SLOT_REPEAT_FORBIDDEN', `${p}.$slot`);
       }
       if (typeof node.$slot === 'string' && !Object.hasOwn(docSlots, node.$slot)) {
         add('UI_SLOT_UNDECLARED', `${p}.$slot`);
+      } else if (typeof node.$slot === 'string') {
+        if (argsObject !== null) {
+          if (accept === null) {
+            if (Object.keys(argsObject).length > 0) {
+              add('UI_SLOT_ARG_UNKNOWN', `${p}.args`, `Slot '${slotName}' does not accept args.`);
+            }
+          } else {
+            for (const [argName, argValue] of Object.entries(argsObject)) {
+              const argDecl = accept[argName];
+              if (!isPlainObject(argDecl)) {
+                add('UI_SLOT_ARG_UNKNOWN', `${p}.args.${argName}`, `Unknown slot arg '${argName}'.`);
+                continue;
+              }
+              if (
+                !isValueWrapperRecord(argValue) &&
+                typeof argDecl.type === 'string' &&
+                VALUE_TYPE_NAME_SET.has(argDecl.type) &&
+                argDecl.type !== 'any' &&
+                !matchesDeclaredType(argDecl.type as ValueTypeName, argValue)
+              ) {
+                add('UI_SLOT_ARG_TYPE', `${p}.args.${argName}`, `Slot arg '${argName}' does not match its declared type.`);
+              }
+              collectValueWrappers(argValue, `${p}.args.${argName}`);
+            }
+            for (const [argName, argDecl] of Object.entries(accept)) {
+              if (
+                isPlainObject(argDecl) &&
+                argDecl.required === true &&
+                argDecl.default === undefined &&
+                !Object.hasOwn(argsObject, argName)
+              ) {
+                add('UI_SLOT_ARG_MISSING', `${p}.args.${argName}`, `Required slot arg '${argName}' is missing.`);
+              }
+            }
+          }
+        } else if (accept !== null) {
+          for (const [argName, argDecl] of Object.entries(accept)) {
+            if (
+              isPlainObject(argDecl) &&
+              argDecl.required === true &&
+              argDecl.default === undefined
+            ) {
+              add('UI_SLOT_ARG_MISSING', `${p}.args.${argName}`, `Required slot arg '${argName}' is missing.`);
+            }
+          }
+        }
       }
       return;
     }
     if (Object.hasOwn(node, '$if')) {
+      for (const key of Object.keys(node)) {
+        if (key === 'style' || key === 'className') {
+          add('UI_UNKNOWN_NODE_KIND', `${p}.${key}`, `Control nodes must not declare '${key}'.`);
+        } else if (key !== '$if' && key !== 'then' && key !== 'elif' && key !== 'else') {
+          add('UI_UNKNOWN_FIELD', `${p}.${key}`, `Unknown $if field '${key}'.`);
+        }
+      }
       checkExprTyped(node.$if, `${p}.$if`);
-      walkNode(node.then, `${p}.then`, ctx);
+      if (!Object.hasOwn(node, 'then')) {
+        add('UI_SCHEMA_INVALID', `${p}.then`, '$if requires then.');
+      } else {
+        walkNode(node.then, `${p}.then`, ctx);
+      }
       if (Array.isArray(node.elif)) {
         node.elif.forEach((branch, index) => {
           if (!isPlainObject(branch)) return;
@@ -872,7 +1637,24 @@ export function validateDocument(
       return;
     }
     if (Object.hasOwn(node, '$for')) {
+      for (const key of Object.keys(node)) {
+        if (key === 'style' || key === 'className') {
+          add('UI_UNKNOWN_NODE_KIND', `${p}.${key}`, `Control nodes must not declare '${key}'.`);
+        } else if (key !== '$for' && key !== 'children' && key !== 'empty') {
+          add('UI_UNKNOWN_FIELD', `${p}.${key}`, `Unknown $for field '${key}'.`);
+        }
+      }
       const spec = isPlainObject(node.$for) ? node.$for : { items: node.$for };
+      if (isPlainObject(node.$for)) {
+        for (const key of Object.keys(node.$for)) {
+          if (!['items', 'as', 'index', 'key', 'where'].includes(key)) {
+            add('UI_UNKNOWN_FIELD', `${p}.$for.${key}`, `Unknown $for spec field '${key}'.`);
+          }
+        }
+      }
+      if (!Object.hasOwn(node, 'children')) {
+        add('UI_SCHEMA_INVALID', `${p}.children`, '$for requires children.');
+      }
       const asName = typeof spec.as === 'string' ? spec.as : 'item';
       const indexName = typeof spec.index === 'string' ? spec.index : 'index';
       checkExprTyped(spec.items, `${p}.$for.items`);
@@ -896,7 +1678,9 @@ export function validateDocument(
         hasAncestorContainer: ctx.hasAncestorContainer,
       });
       if (Object.hasOwn(node, 'empty')) walkNode(node.empty, `${p}.empty`, ctx);
+      return;
     }
+    add('UI_UNKNOWN_NODE_KIND', p, 'Node is neither a component node nor a control node.');
   };
 
   for (const [key, value] of Object.entries(docSlots)) {
@@ -917,6 +1701,14 @@ export function validateDocument(
       if (!isPlainObject(value)) return;
       if (Object.hasOwn(value, '$expr')) {
         checkExprTyped(value.$expr, p);
+        return;
+      }
+      if (Object.hasOwn(value, '$bind')) {
+        add('UI_BIND_INVALID', p, 'state values cannot be bound.');
+        return;
+      }
+      if (Object.keys(value).some((key) => key.startsWith('$'))) {
+        add('UI_VALUE_INVALID', p, 'Unknown dollar-prefixed key in state value.');
         return;
       }
       for (const [key, child] of Object.entries(value)) walkState(child, `${p}.${key}`);
@@ -968,7 +1760,7 @@ export function analyzeModule(
   options: ValidateDocumentOptions = {},
 ): Array<{ code: string; path?: string }> {
   const doc = { name: 'module', logic: module, root: { type: 'ui/text', props: { textKey: 'x' } } };
-  return analyzeDocument(doc, options).filter(
+  return analyzeDocument(doc, { ...options, logicModule: true }).filter(
     (item) => !item.code.startsWith('UI_') || item.code.startsWith('UI_DATASOURCE'),
   );
 }

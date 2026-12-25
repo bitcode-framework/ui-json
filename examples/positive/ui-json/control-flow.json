@@ -109,7 +109,10 @@
             "type": "ui/text",
             "props": {
               "text": {
-                "$expr": "$index"
+                "$expr": {
+                  "kind": "path",
+                  "path": "args.idx"
+                }
               }
             }
           },

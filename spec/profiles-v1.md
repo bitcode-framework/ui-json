@@ -71,7 +71,7 @@ A host declares one selected profile capability manifest:
 | `capabilities.actions` | yes | unique list from the closed action enum 7 (`operation`, `model`, `url`, `local`, `handler`, `ref`, `command`); MUST be empty (`[]`) for `email` |
 | `capabilities.effects` | no | unique list from the closed effect enum 12 (`setValue`, `setMeta`, `setError`, `resetForm`, `refreshDataSource`, `invalidateKey`, `toast`, `navigate`, `emit`, `focus`, `scrollTo`, `measure`); MUST be empty (`[]`) when present for `email` |
 | `capabilities.components` | no | unique list of component types available on this host (baseline `ui/*` + host components) |
-| `capabilities.styles` | no | `{ reactive?: boolean, states?: StyleState[], breakpoints?: Breakpoint[], containerQueries?: boolean, transitions?: boolean, animations?: boolean, printBreaks?: boolean }`; omitted capability flags mean unsupported (`PROFILE_STYLE_UNSUPPORTED`); for `email` states/breakpoints MUST be empty when present and `containerQueries`/`transitions`/`animations` MUST be `false`; for `print` states/breakpoints MUST be empty when present, `containerQueries`/`transitions`/`animations` MUST be `false`, `printBreaks` defaults `true` |
+| `capabilities.styles` | no | `{ reactive?: boolean, states?: StyleState[], breakpoints?: Breakpoint[], containerQueries?: boolean, transitions?: boolean, animations?: boolean, printBreaks?: boolean }`; omitted capability flags mean unsupported (`PROFILE_STYLE_UNSUPPORTED`); for `email` and `print` `reactive` MUST be `false` when present, states/breakpoints MUST be empty when present and `containerQueries`/`transitions`/`animations` MUST be `false`; for `print` `printBreaks` MUST be `true` when present (defaults `true`); `web-ssr` declares the same style capability flags as `web` (CSS emitted; interactive states inert, no interaction) |
 
 Capability mismatches are fail-loud, decided by the compiler using the selected host capability
 manifest:
@@ -227,9 +227,9 @@ and has no hydration.
 
 `print` produces static paged output (print CSS or a print/PDF host adapter input).
 
-- **Capabilities:** `rawHtml: false`; `layerH: false`; `styles.states: []`;
-  `styles.breakpoints: []`; `styles.containerQueries: false`; `styles.transitions: false`;
-  `styles.animations: false`; `styles.printBreaks: true`. `actions`/`effects` may be listed in the
+- **Capabilities:** `rawHtml: false`; `layerH: false`; `styles.reactive: false`;
+  `styles.states: []`; `styles.breakpoints: []`; `styles.containerQueries: false`;
+  `styles.transitions: false`; `styles.animations: false`; `styles.printBreaks: true`. `actions`/`effects` may be listed in the
   manifest but are **inert**: print renders statically and never executes actions, commands,
   hooks, events or effects (no interactive runtime). `command` actions compile inert and never
   run; `handler`/`ref` are forbidden because `layerH: false`. No router (`PROFILE_ROUTER_UNSUPPORTED`),
@@ -278,8 +278,8 @@ Hosts may ship these canonical default manifests (schema-valid examples under
 
 | Profile | `rawHtml` | `layerH` | `actions` | `styles` defaults | Notes |
 |---|---|---|---|---|---|
-| `web` | host opt-in (default `false`) | `true` | all 7 | `reactive: true`, all 5 states, 4 breakpoints, `containerQueries/transitions/animations: true`, `printBreaks: false` | full interactive |
-| `web-ssr` | `false` | `false` | `operation`, `model`, `url`, `local`, `command` (inert) | `reactive: false`, all breakpoints, `containerQueries/transitions/animations: true` (emitted CSS), `states: []` (no interactive states) | no `handler`/`ref`; descriptors inert |
+| `web` | host opt-in (default `false`) | `true` | all 7 | `reactive: true`, all 7 states, 4 breakpoints, `containerQueries/transitions/animations: true`, `printBreaks: false` | full interactive |
+| `web-ssr` | `false` | `false` | `operation`, `model`, `url`, `local`, `command` (inert) | `reactive: true`, all 7 states, 4 breakpoints, `containerQueries/transitions/animations: true` (CSS emitted; states no interaction), `printBreaks: false` | no `handler`/`ref`; descriptors inert; same style capabilities as `web` |
 | `flutter` | `false` | `true` | all 7 | `reactive: true`, all states/breakpoints, `containerQueries: false` (unsupported by default), `transitions/animations: true` | `visibility` supported; container queries host opt-in only |
 | `react-native` | `false` | `true` | all 7 | `reactive: true`, all states/breakpoints, `containerQueries: false`, `transitions/animations: true` | `visibility` unsupported by default (`PROFILE_STYLE_UNSUPPORTED`) unless host adapter declares support |
 | `email` | opt-in (default `false`) | `false` | `[]` | `reactive: false`, `states: []`, `breakpoints: []`, `containerQueries/transitions/animations/printBreaks: false` | static inline/table-safe subset |

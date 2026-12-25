@@ -130,7 +130,7 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 | WP-UJ-02 | TypeScript reference core: expression evaluator/validator + 122 migrated conformance cases + runner | Done |
 | WP-UJ-02b | In-place v1 spec revision to locked contract (+Amendment 1/2), Style AST, new specs/schemas/examples/tests, TS toolchain | Done |
 | WP-UJ-02d | v1 completeness (Amendment 3, zero deferral): every remaining v1 feature finalized in spec/schema/examples/conformance/tests; six profiles; Q66/Q75/TS dist pinned | Done (this WP) |
-| WP-UJ-02c | Expression text parser/canonicalizer + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Planned |
+| WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Planned |
 | WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Planned |
 | WP-UJ-04 | Logic layer runtime (Layer P + Layer H) and logic/action conformance | Planned |
 | WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |

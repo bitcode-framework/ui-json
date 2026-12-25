@@ -35,10 +35,10 @@ runner.
 ## Repository structure
 
 ```
-spec/               normative v1 specification (15 documents; see spec/README.md)
+spec/               normative v1 specification (14 normative documents + index; 15 Markdown files; see spec/README.md)
 schema/v1/          7 JSON Schema draft 2020-12 files (self-contained, local $refs, Ajv-validated)
 conformance/        canonical manifest (13 suites / 249 cases): 13 expression fixtures (214 cases) + samples for the 12 other suites
-examples/           71 positive artifacts, 225 schema-negative examples, 31 semantic-negative cases
+examples/           71 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases
 src/expressions/    TypeScript reference core: AST, operators, paths, permissions, 70 builtins, validator, evaluator, serializer, legacy envelope
 src/conformance/    pure conformance manifest/fixture validation + runner
 scripts/            non-production checks: schema validation + conformance runner (fs + Ajv live here only)
@@ -49,7 +49,7 @@ handoffs/           work-package handoff + Checklist A
 
 ## Specification map
 
-Start at [`spec/README.md`](spec/README.md). The 15 normative files are:
+Start at [`spec/README.md`](spec/README.md). The 14 normative documents (plus the `spec/README.md` index; 15 Markdown files) are:
 
 | Document | Subject |
 |---|---|
@@ -111,15 +111,15 @@ byte-identical, 9/9 sha256 parity) plus sample fixtures for `logic` (3), `docume
 the `expressions` suite (214/214) and reports the 35 cases in the 12 remaining suites explicitly as
 skipped (never passed).
 
-Examples: [`examples/README.md`](examples/README.md) - 71 positive artifacts, 225 schema-negative
-examples and 31 semantic-negative cases per `examples/negative/semantic/` (the semantic checker is
+Examples: [`examples/README.md`](examples/README.md) - 71 positive artifacts, 230 schema-negative
+examples and 32 semantic-negative cases per `examples/negative/semantic/` (the semantic checker is
 test-only and explicitly not a runtime validator).
 
 ## Running checks
 
 ```bash
 npm ci                    # install pinned devDependencies (ajv 8.20.0, typescript 7.1.2; exact)
-npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 71 positives, reject 225 negatives
+npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 71 positives, reject 230 negatives
 npm run typecheck         # tsc --noEmit (strict, noEmit, src/**/*.ts)
 npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression suites
 npm run conformance       # reference runner: 214 expressions cases pass; 35 cases in 12 new suites skipped explicitly
@@ -137,15 +137,16 @@ devDependencies used only by tests/scripts/toolchain.
 | WP-UJ-02 | TypeScript reference core for expressions v1 + 122 migrated conformance cases + runner | Done |
 | WP-UJ-02b | In-place v1 spec revision (locked contract + Amendment 1/2), new specs/schemas/examples/tests, TS toolchain | Done |
 | WP-UJ-02d | v1 completeness (Amendment 3, zero deferral): every remaining v1 feature finalized in spec/schema/examples/conformance/tests; six profiles; Q66/Q75/TS dist pinned | Done |
-| WP-UJ-02c | Expression text parser/canonicalizer + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) | Planned |
+| WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Planned |
 | WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Planned |
 | WP-UJ-04 | Logic layer runtime (Layer P + Layer H) and logic/action conformance | Planned |
 | WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
 | WP-UJ-06 | Playground + `ui-json manifest generate|check` tooling | Planned |
 
 Only the expression reference core and conformance runner are exported today; text parsing,
-document validation, logic, RenderPlan, codec and Go runtimes land in later WPs. Component manifest
-generation/check tooling is documentation-only in WP-UJ-02b (not implemented here).
+document validation, logic, RenderPlan, codec and Go runtimes land in later WPs. The component
+manifest contract is final v1 (WP-UJ-02d, zero deferral); manifest `generate`/`check` CLI, npm
+scripts and the CI drift gate are delivered by WP-UJ-06 / WP-UI-18.
 
 ## License
 

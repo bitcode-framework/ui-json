@@ -500,7 +500,7 @@ The locked catalog in v1 is:
 | `ui/card` | `titleKey?`, `title?`, `params?` | — | — | slots: `default`, `header`, `footer` |
 | `ui/spinner` | `labelKey?` | — | — | |
 | `ui/dialog` | `open?` (`bindable: true`), `titleKey?`, `title?`, `params?` | `close` `{ reason?: "string" }` | `focus`, `close` | controlled by props + `$if`; host overlay manager (`spec/runtime-v1.md` §10) owns stack/focus trap/Escape/backdrop/scroll lock/aria-modal |
-| `ui/raw-html` | exactly one of `html`, `asset`, `src` | — | — | `profiles: ["web"]`; requires host `capabilities.rawHtml: true`; sanitizer normative (§7.1); no templating; `html` is string or `$expr`; `asset`/`src` are static strings |
+| `ui/raw-html` | exactly one of `html`, `asset`, `src` (schema-enforced `props` `oneOf` presence; `asset`/`src` static strings enforced by the semantic check) | - | - | `profiles: ["web"]`; requires host `capabilities.rawHtml: true`; sanitizer normative (§7.1); no templating; `html` is string or `$expr`; `asset`/`src` are static strings |
 
 Component library mapping (component-library families beyond the minimal catalog, e.g. `ui/data-table`,
 `ui/list`, `ui/gantt`, `ui/markdown`) declares typed commands equivalent to their platform methods
@@ -522,9 +522,12 @@ signatures use the closed type set for `params`/`result`.
 - `src`: static absolute `https://` URL (no credentials, no fragment), allowed only when its origin
   matches the host `rawHtmlAllowlist.origins`; fetched by the host, then sanitized by §7.1.
 
-Declaring zero or more than one source prop is `UI_RAWHTML_SOURCE_INVALID` (schema allows oneOf
-props shape; semantic check enforces exactly one); non-static `asset`/`src` (e.g. `$expr`/wrapper)
-is `UI_RAWHTML_SOURCE_INVALID`; a disallowed URL/asset is `UI_RAWHTML_ALLOWLIST_DENIED`. `html`
+`schema/v1/ui-json.schema.json` enforces **exactly one** of the three source props (`props`
+required with a `oneOf` over `html`/`asset`/`src` presence); zero or more than one source prop is
+schema-invalid and also `UI_RAWHTML_SOURCE_INVALID` on the compile path when a document bypasses
+schema validation. The semantic check independently enforces that `asset`/`src` are static strings
+(non-static `$expr`/wrapper is `UI_RAWHTML_SOURCE_INVALID`), the `asset`/`src` allowlist
+(disallowed URL/asset is `UI_RAWHTML_ALLOWLIST_DENIED`) and the sanitizer. `html`
 sanitization failures are `UI_RAWHTML_INVALID`. Host fetch/sanitization failures for
 `asset`/`src` render nothing and emit `UI_RAWHTML_INVALID` (no partial/unsafe fallback).
 

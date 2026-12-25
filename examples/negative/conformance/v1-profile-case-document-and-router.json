@@ -1,0 +1,32 @@
+{
+  "name": "probe",
+  "cases": [
+    {
+      "id": "x",
+      "manifest": {
+        "profile": "web"
+      },
+      "document": {
+        "name": "page",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "page.text"
+          }
+        }
+      },
+      "router": {
+        "name": "r",
+        "routes": [
+          {
+            "path": "/a",
+            "to": "ui/text"
+          }
+        ]
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    }
+  ]
+}

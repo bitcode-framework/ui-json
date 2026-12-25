@@ -132,7 +132,7 @@ segments `.name`, `["key"]`, or `[expression]`.
 (`isEmpty(x)`, `sum(xs)`, `not(x)`). All 25 operators are available; call form maps to
 `{ "kind": "op", "op": "<name>", "args": [...] }` and rejects wrong arity with `EXPR_OP_ARITY`
 (call-form arity errors are reported as `EXPR_OP_ARITY` at canonicalization; builtin namespace
-functions use `EXPR_CALL_ARITY`).
+functions use `EXPR_CALL_ARG_TYPE` for argument count/type errors).
 
 ## 6. Calls and builtins
 
@@ -170,7 +170,7 @@ Calls are `name(args...)` or `namespace.name(args...)`:
 - No method calls on values, no `new`, no dynamic function names. A dotted name resolves, in order,
   as: `uses` alias + export, then builtin namespace + function, then computed namespace? Inline
   computed names have no dot; a dotted name that is neither a `uses` alias nor a builtin namespace
-  is `EXPR_CALL_UNKNOWN` (or `LOGIC_REF_UNRESOLVED` for an unresolved alias).
+  is `EXPR_CALL_UNKNOWN_FN` (or `LOGIC_REF_UNRESOLVED` for an unresolved alias).
 
 ## 7. Sugar (A5) canonicalization
 
@@ -230,7 +230,7 @@ to the existing convention using `args.fn` as the lambda value, the bound variab
 - Lambda parameters must be unique identifiers and must not be reserved `args` names
   (`event`, `value`, `result`, `route`, `fn`, `acc`, `other`); a violation is `EXPR_TEXT_SYNTAX`.
   Lambda arity is validated eagerly against the higher-order builtin at canonicalization
-  (`EXPR_CALL_ARITY`/`EXPR_CALL_ARG_TYPE`); evaluation shares the outer AST depth (64) and step
+  (`EXPR_CALL_ARG_TYPE` for arity/type mismatch); evaluation shares the outer AST depth (64) and step
   budgets (10,000).
 - A lambda expression is canonicalized to a canonical AST value following the existing lambda
   representation in `expressions-v1.md` (`args.fn` scope value or inline lambda-position AST,
@@ -247,7 +247,7 @@ Text → canonical AST is a pure deterministic function:
 4. `a?.b.c` becomes a single `path` node with `"optional": true`.
 5. Dotted/bare call names resolve as builtin namespace functions, inline computed, or `uses`
    aliases per §6; unknown names stay `call` nodes so semantic validation reports
-   `EXPR_CALL_UNKNOWN`/`LOGIC_REF_UNRESOLVED` with the source path.
+   `EXPR_CALL_UNKNOWN_FN`/`LOGIC_REF_UNRESOLVED` with the source path.
 6. Emit canonical AST with fields in canonical order: `kind` first, then kind-specific fields;
    `op`/`call` `args` in source order; `if` fields `test`,`then`,`else`.
 7. Formatting back to text is not required to be byte-identical to source; `canonical AST` is the
@@ -267,7 +267,7 @@ frozen 214 conformance cases).
 | `EXPR_TEXT_LAMBDA_DEPTH` | nested lambda nesting depth > 2 levels |
 | `EXPR_PATH_MALFORMED` | malformed path root/segment/bracket inside text |
 | `EXPR_OP_ARITY` | operator call form with wrong arity |
-| `EXPR_CALL_UNKNOWN` / `EXPR_CALL_ARITY` / `EXPR_CALL_ARG_TYPE` | builtin resolution/arity/type errors from canonical AST validation |
+| `EXPR_CALL_UNKNOWN_FN` / `EXPR_CALL_FN_PLATFORM` / `EXPR_CALL_ARG_TYPE` | builtin resolution/platform/arity/type errors from canonical AST validation |
 | `EXPR_I18N_MESSAGE_INVALID` / `EXPR_I18N_ARG_MISSING` / `EXPR_I18N_ARG_TYPE` / `EXPR_OBJECT_PATH_INVALID` | builtin evaluation errors from `expressions-v1.md` §6.1/§6.2 |
 | `LOGIC_ARITY_MISMATCH`, `LOGIC_REF_UNRESOLVED`, `EXPR_CYCLE` | computed/`uses` call errors surfaced statically |
 

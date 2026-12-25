@@ -43,8 +43,16 @@
       "sales/order-card"
     ],
     "styles": {
-      "reactive": false,
-      "states": [],
+      "reactive": true,
+      "states": [
+        "hover",
+        "focus",
+        "focusVisible",
+        "active",
+        "disabled",
+        "selected",
+        "invalid"
+      ],
       "breakpoints": [
         "sm",
         "md",

@@ -89,7 +89,7 @@ test('schema-negative examples are rejected', () => {
       count += 1;
     }
   }
-  assert.equal(count, 225, 'expected 225 schema-negative examples rejected');
+  assert.equal(count, 230, 'expected 230 schema-negative examples rejected');
 });
 
 test('semantic-negative documents are schema-valid (they require semantic rules)', () => {
@@ -1734,4 +1734,107 @@ test('v1 conformance schema: 13 suites, 15 expect kinds and new case shapes', ()
   assert.equal(validate('conformance', manifestWrapper), true, errors('conformance'));
   assert.equal(validate('conformance', fixture('router', [{ ...routerCase, expect: { kind: 'value', value: 1 } }])), false);
   assert.equal(validate('conformance', fixture('bogus', [routerCase])), false);
+});
+
+test('profileCase accepts router-only and document-only, rejects both or neither', () => {
+  const fixture = (item) => ({ specVersion: 'v1', name: 'probeSuite', suite: 'profiles', cases: [item] });
+  const base = {
+    id: 'p1',
+    manifest: { profile: 'email', capabilities: { rawHtml: false, layerH: false, actions: [] } },
+    expect: { kind: 'valid' },
+  };
+  const document = { name: 'page', root: { type: 'ui/text', props: { textKey: 'page.text' } } };
+  const router = { name: 'r', routes: [{ path: '/a', to: 'app/a' }] };
+  assert.equal(validate('conformance', fixture({ ...base, document })), true, errors('conformance'));
+  assert.equal(validate('conformance', fixture({ ...base, router })), true, errors('conformance'));
+  assert.equal(validate('conformance', fixture({ ...base, document, router })), false);
+  assert.equal(validate('conformance', fixture(base)), false);
+});
+
+test('profile schema enforces email/print reactive false and keeps web-ssr interactive baseline valid', () => {
+  const manifest = (profile, styles) => ({
+    profile,
+    capabilities: { rawHtml: false, layerH: false, actions: [], styles },
+  });
+  const webSsrStyles = {
+    reactive: true,
+    states: ['hover', 'focus', 'focusVisible', 'active', 'disabled', 'selected', 'invalid'],
+    breakpoints: ['sm', 'md', 'lg', 'xl'],
+    containerQueries: true,
+    transitions: true,
+    animations: true,
+    printBreaks: false,
+  };
+  assert.equal(validate('profile', manifest('web-ssr', webSsrStyles)), true, errors('profile'));
+  for (const profile of ['email', 'print']) {
+    const base = {
+      reactive: false,
+      states: [],
+      breakpoints: [],
+      containerQueries: false,
+      transitions: false,
+      animations: false,
+      printBreaks: profile === 'print',
+    };
+    assert.equal(validate('profile', manifest(profile, base)), true, errors('profile'));
+    assert.equal(validate('profile', manifest(profile, { ...base, reactive: true })), false);
+  }
+});
+
+test('ui/raw-html schema requires exactly one source prop and leaves static check to semantics', () => {
+  const raw = (props) => miniDoc({ root: { type: 'ui/raw-html', props } });
+  assert.equal(validate('ui-json', raw({ html: '<p>x</p>' })), true, errors('ui-json'));
+  assert.equal(validate('ui-json', raw({ html: { $expr: 'values.html' } })), true, errors('ui-json'));
+  assert.equal(validate('ui-json', raw({ asset: 'hero' })), true, errors('ui-json'));
+  assert.equal(validate('ui-json', raw({ src: 'https://example.test/a.html' })), true, errors('ui-json'));
+  assert.equal(validate('ui-json', raw({ asset: { $expr: 'values.asset' } })), true, 'static asset check is semantic');
+  assert.equal(validate('ui-json', raw({})), false);
+  assert.equal(validate('ui-json', raw({ html: '<p>x</p>', asset: 'hero' })), false);
+  assert.equal(validate('ui-json', miniDoc({ root: { type: 'ui/raw-html' } })), false);
+});
+
+test('diagnostics expression registry matches canonical EXPRESSION_ERROR_CODES and has no stale call codes', () => {
+  const diag = readFileSync(path.join(root, 'spec', 'diagnostics-v1.md'), 'utf8');
+  const errorsTs = readFileSync(path.join(root, 'src', 'expressions', 'errors.ts'), 'utf8');
+  const arrayMatch = errorsTs.match(/export const EXPRESSION_ERROR_CODES = \[([\s\S]*?)\] as const;/);
+  assert.ok(arrayMatch, 'EXPRESSION_ERROR_CODES export found');
+  const canonical = [...arrayMatch[1].matchAll(/'([A-Z0-9_]+)'/g)].map((m) => m[1]);
+  assert.ok(canonical.length >= 14, `expected canonical expression codes, got ${canonical.length}`);
+
+  const section45 = diag.split('### 4.5')[1].split('### 4.6')[0];
+  const tableCodes = [...section45.matchAll(/^\|\s*`(EXPR_[A-Z0-9_]+)`\s*\|/gm)].map((m) => m[1]);
+  const additive = new Set([
+    'EXPR_TEXT_SYNTAX',
+    'EXPR_TEXT_TOO_LONG',
+    'EXPR_TEXT_LAMBDA_DEPTH',
+    'EXPR_I18N_MESSAGE_INVALID',
+    'EXPR_I18N_ARG_MISSING',
+    'EXPR_I18N_ARG_TYPE',
+    'EXPR_OBJECT_PATH_INVALID',
+  ]);
+  const core = tableCodes.filter((code) => !additive.has(code));
+  assert.deepEqual([...new Set(core)].sort(), [...canonical].sort());
+  for (const code of ['EXPR_CALL_UNKNOWN_FN', 'EXPR_CALL_FN_PLATFORM', 'EXPR_CALL_ARG_TYPE']) {
+    assert.ok(tableCodes.includes(code), `${code} is in §4.5`);
+  }
+  for (const stale of ['EXPR_CALL_UNKNOWN', 'EXPR_CALL_ARITY', 'EXPR_CALL_FAILED']) {
+    assert.equal(tableCodes.includes(stale), false, `${stale} must not be in §4.5`);
+    assert.equal(section45.includes(`\`${stale}\``), false, `${stale} must not appear in §4.5`);
+  }
+
+  const removed = diag.split('## 5. Removed pre-release codes')[1];
+  assert.match(removed, /\|\s*`EXPR_CALL_UNKNOWN`\s*\|\s*`EXPR_CALL_UNKNOWN_FN`\s*\|/);
+  assert.match(removed, /\|\s*`EXPR_CALL_ARITY`\s*\|\s*`EXPR_CALL_ARG_TYPE`/);
+  assert.match(removed, /\|\s*`EXPR_CALL_FAILED`\s*\|/);
+
+  const expressionText = readFileSync(path.join(root, 'spec', 'expression-text-v1.md'), 'utf8');
+  assert.equal(/EXPR_CALL_UNKNOWN\b/.test(expressionText), false);
+  assert.equal(/EXPR_CALL_ARITY\b/.test(expressionText), false);
+  assert.equal(/EXPR_CALL_FAILED\b/.test(expressionText), false);
+
+  const section46 = diag.split('### 4.6')[1].split('### 4.7')[0];
+  assert.ok(
+    section46.includes('VALIDATION_<TYPE_UPPERCASE>'),
+    '§4.6 notes generated validation entry codes are not registry codes',
+  );
 });

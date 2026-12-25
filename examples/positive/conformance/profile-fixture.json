@@ -54,6 +54,32 @@
       "expect": {
         "kind": "valid"
       }
+    },
+    {
+      "id": "profile-router-email-01",
+      "description": "router artifact is rejected on the static email profile",
+      "manifest": {
+        "profile": "email",
+        "capabilities": {
+      "rawHtml": false,
+      "layerH": false,
+      "actions": [],
+      "effects": []
+        }
+      },
+      "router": {
+        "name": "email-router",
+        "routes": [
+      {
+      "path": "/mail",
+      "to": "app/mail"
+      }
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_ROUTER_UNSUPPORTED"
+      }
     }
   ]
 }

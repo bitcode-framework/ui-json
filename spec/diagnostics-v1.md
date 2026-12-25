@@ -28,7 +28,7 @@ Amendment 2 + Amendment 3).
 | `source` | no | `language`, `expression`, `logic`, `profile`, `runtime`, `style`, `router`, `form`, `ssr`, `codec`, `manifest` |
 | `path` | no | dotted/bracketed artifact path to the offending location (for example `root.children[1].props.value`, `routes[2].guard`, `logic.handlers.submitOrder.steps[0]`) |
 | `nodePath` | no | expression/logic AST path (for example `op.args[1].literal`, `logic.handlers.order.steps[2].return`) |
-| `suggestions` | no | top-K candidate spellings for typos (`UI_PROP_UNKNOWN`, `UI_EVENT_UNKNOWN`, `UI_COMMAND_UNKNOWN`, `STYLE_CLASS_UNKNOWN`, `UI_TYPE_UNRESOLVED`, `EXPR_CALL_UNKNOWN`, …) |
+| `suggestions` | no | top-K candidate spellings for typos (`UI_PROP_UNKNOWN`, `UI_EVENT_UNKNOWN`, `UI_COMMAND_UNKNOWN`, `STYLE_CLASS_UNKNOWN`, `UI_TYPE_UNRESOLVED`, `EXPR_CALL_UNKNOWN_FN`, …) |
 
 Rules:
 
@@ -221,10 +221,9 @@ Severity:
 | `EXPR_OP_ARITY` | unknown operator or wrong arity |
 | `EXPR_OP_TYPE` | operand type mismatch (including `eq`/`ne` with `null` in canonical AST) |
 | `EXPR_OP_DIV_ZERO` | division/modulo by zero |
-| `EXPR_CALL_UNKNOWN` | unknown builtin |
-| `EXPR_CALL_ARITY` | wrong builtin argument count |
-| `EXPR_CALL_ARG_TYPE` | wrong builtin argument type (including invalid lambda argument) |
-| `EXPR_CALL_FAILED` | builtin evaluation failure |
+| `EXPR_CALL_UNKNOWN_FN` | `call.fn` does not resolve to a builtin, inline computed, or `uses` pure export (includes forbidden names); `suggestions` may list candidates |
+| `EXPR_CALL_FN_PLATFORM` | `call.fn` names a host/platform function that documents may not call |
+| `EXPR_CALL_ARG_TYPE` | wrong builtin argument type or argument count (including invalid lambda argument) |
 | `EXPR_CYCLE` | direct/indirect computed recursion |
 | `EXPR_DEPTH_EXCEEDED` | expression depth > 64 |
 | `EXPR_STEP_BUDGET_EXCEEDED` | expression step budget > 10,000 |
@@ -246,6 +245,11 @@ Severity:
 | `VALIDATION_PATTERN_INVALID` | compiler | `matches.pattern` outside the safe regexp subset or invalid regexp |
 | `VALIDATION_VALIDATOR_UNRESOLVED` | compiler | `custom.validator` export missing or not a pure computed export (handler target) |
 | `FORM_PATH_INVALID` | compiler/runtime | malformed values-relative path in `rules` key/`sameAs.field`/`setError.path`/error path (`lines[0].qty` grammar, or wildcard misuse where concrete path required) |
+
+Generated form-entry validation errors use `VALIDATION_<TYPE_UPPERCASE>` codes (for example
+`VALIDATION_REQUIRED`; `spec/data-v1.md` §7.4). These are per-entry form error codes, not
+diagnostic registry codes; the diagnostic codes for validation configuration/evaluation remain the
+`VALIDATION_*`/`FORM_*` table above.
 
 ### 4.7 Router (`ROUTER_*`)
 
@@ -318,5 +322,8 @@ The following old codes are removed and replaced:
 | `UI_REPEAT_NAME_SHADOWED` | `UI_FOR_NAME_SHADOWED` |
 | `STYLE_TOKEN_MISSING` (never shipped) | `STYLE_TOKEN_UNKNOWN` |
 | `EXPR_TEXT_LAMBDA_NOT_FIRST_CLASS` (never shipped) | `EXPR_TEXT_SYNTAX` (message explains lambda not first-class) |
+| `EXPR_CALL_UNKNOWN` | `EXPR_CALL_UNKNOWN_FN` |
+| `EXPR_CALL_ARITY` | `EXPR_CALL_ARG_TYPE` (builtin argument count mismatch is reported as `EXPR_CALL_ARG_TYPE`) |
+| `EXPR_CALL_FAILED` | removed; no replacement (builtin failures use their specific error codes) |
 
 Mentions here are explicit removals, not valid codes.

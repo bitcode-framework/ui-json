@@ -111,6 +111,9 @@
               "styles": {
                 "type": "object",
                 "properties": {
+                  "reactive": {
+                    "const": false
+                  },
                   "states": {
                     "type": "array",
                     "maxItems": 0
@@ -164,6 +167,9 @@
               "styles": {
                 "type": "object",
                 "properties": {
+                  "reactive": {
+                    "const": false
+                  },
                   "states": {
                     "type": "array",
                     "maxItems": 0

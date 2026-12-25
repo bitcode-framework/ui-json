@@ -13,16 +13,16 @@ Every example is validated by `npm run validate:schema` and `npm test`.
 | `positive/profile/` (6) | `schema/v1/profile.schema.json` | validate |
 | `positive/render-plan/` (8) | `schema/v1/render-plan.schema.json` | validate |
 | `positive/conformance/` (15) | `schema/v1/conformance.schema.json` | validate |
-| `negative/ui-json/` (68) | `schema/v1/ui-json.schema.json` | be rejected |
+| `negative/ui-json/` (70) | `schema/v1/ui-json.schema.json` | be rejected |
 | `negative/logic/` (18) | `schema/v1/logic.schema.json` | be rejected |
 | `negative/component-manifest/` (29) | `schema/v1/component-manifest.schema.json` | be rejected |
 | `negative/router/` (25) | `schema/v1/router.schema.json` | be rejected |
-| `negative/profile/` (28) | `schema/v1/profile.schema.json` | be rejected |
+| `negative/profile/` (30) | `schema/v1/profile.schema.json` | be rejected |
 | `negative/render-plan/` (26) | `schema/v1/render-plan.schema.json` | be rejected |
-| `negative/conformance/` (31) | `schema/v1/conformance.schema.json` | be rejected |
-| `negative/semantic/<name>/` (31) | none (schema-valid on purpose) | trigger the expected semantic codes via the test-only checker |
+| `negative/conformance/` (32) | `schema/v1/conformance.schema.json` | be rejected |
+| `negative/semantic/<name>/` (32) | none (schema-valid on purpose) | trigger the expected semantic codes via the test-only checker |
 
-Totals: 71 positive artifacts, 225 schema-negative examples, 31 semantic-negative cases.
+Totals: 71 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases.
 
 Examples are plain definition documents: they contain no `$schema`, `schema_version`,
 `specVersion` (except conformance wrappers), no profile field inside documents, and no host
@@ -52,16 +52,18 @@ references.
   requirements, head, meta, error boundary) and standalone `document-head.json`.
 - `positive/profile/` - the six v1 capability manifests: `web` (`rawHtml` host opt-in, full
   interactive capabilities, `containerQueries`/`transitions`/`animations` enabled),
-  `web-ssr` (`rawHtml: false`, `layerH: false`, `states: []`), `flutter` and `react-native`
-  (`rawHtml: false`, `containerQueries: false`), plus static `email` and paged `print`
-  (`actions`/`effects`/states empty, `print` `printBreaks: true`).
+  `web-ssr` (`rawHtml: false`, `layerH: false`, `reactive: true`, all 7 states CSS emitted without
+  interaction), `flutter` and `react-native` (`rawHtml: false`, `containerQueries: false`), plus
+  static `email` and paged `print` (`actions`/`effects`/states empty, `reactive: false`, `print`
+  `printBreaks: true`).
 - `positive/render-plan/` - `element`, `fragment`, `slot`, `repeat` (items + empty) and `error`
   plan artifacts, including slot root/nested, SSR inert descriptors and `v1-complete-plan.json`
   (node `version`, `rawHtml`, `validationRules`, `dependencies`, slot `args`/`fallback`, style
   container/transition/animation/print-break fields).
 - `positive/conformance/` - valid conformance wrappers for all 13 suites: manifest sample plus
   expression/permission/logic/document/profile/action/SSR/text-expression/render-plan/router/styles/
-  data-sources/components/codec fixtures.
+  data-sources/components/codec fixtures. `profile-fixture.json` includes a router-only
+  `profileCase` (`PROFILE_ROUTER_UNSUPPORTED` on `email`).
 
 ## Semantic negative examples (schema-valid; test-only checker)
 
@@ -102,6 +104,7 @@ runtime validator and it is not claimed as one. The normative rules and codes li
 | `profile-effect-unsupported` | `PROFILE_EFFECT_UNSUPPORTED` |
 | `profile-rawhtml-unsupported` | `PROFILE_RAWHTML_UNSUPPORTED` |
 | `profile-style-unsupported` | `PROFILE_STYLE_UNSUPPORTED` |
+| `rawhtml-source-invalid` | `UI_RAWHTML_SOURCE_INVALID` |
 | `slot-repeat-forbidden` | `UI_SLOT_REPEAT_FORBIDDEN` |
 | `slot-undeclared` | `UI_SLOT_UNDECLARED` |
 | `style-token-namespace-mismatch` | `STYLE_VALUE_INVALID` |
@@ -112,12 +115,14 @@ positive manifests and logic modules loaded, and asserts zero findings. Style ch
 each property to its allowed token namespace (`STYLE_VALUE_INVALID`) and gate style support against
 the profile capability manifest/table (`PROFILE_STYLE_UNSUPPORTED`). Scoped-slot outlets inside
 `$for` are accepted when the slot declares `accept` and the outlet supplies every required arg.
+`ui/raw-html` source shape is flagged as `UI_RAWHTML_SOURCE_INVALID` when a source prop is missing or
+duplicated or `asset`/`src` is not a static string.
 
 Additional lock tests:
 - `test/schema.test.mjs` - schema-level probes for every schema surface (wrappers, control nodes,
   commands, manifest tiers, router guards/redirects, style tokens, logic steps, profile
   invariants, render-plan kinds, conformance expect kinds, path grammar).
-- `test/semantic.test.mjs` - all 31 semantic-negative cases produce exactly their expected codes.
+- `test/semantic.test.mjs` - all 32 semantic-negative cases produce exactly their expected codes.
 - `test/render-plan.test.mjs` - deterministic key algorithm, repeat/empty/slot/fragment/error plan
   shapes, inert SSR descriptors, pruned schema defs and spec assertions.
 - `test/operators.test.mjs`, `test/permission.test.mjs`, `expressions-*.test.mjs` - expression

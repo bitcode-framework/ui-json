@@ -843,8 +843,18 @@ export function analyzeDocument(
         if (count > 1) add('UI_ID_DUPLICATE', `${p}.id`);
         if (!nodeIdMap.has(node.id)) nodeIdMap.set(node.id, { type, path: p });
       }
-      if (type === 'ui/raw-html' && profileCaps && profileCaps.rawHtml !== true) {
-        add('PROFILE_RAWHTML_UNSUPPORTED', `${p}.type`);
+      if (type === 'ui/raw-html') {
+        if (profileCaps && profileCaps.rawHtml !== true) {
+          add('PROFILE_RAWHTML_UNSUPPORTED', `${p}.type`);
+        }
+        const rawProps = isPlainObject(node.props) ? node.props : {};
+        const rawSources = ['html', 'asset', 'src'].filter((key) => Object.hasOwn(rawProps, key));
+        if (rawSources.length !== 1) add('UI_RAWHTML_SOURCE_INVALID', `${p}.props`);
+        for (const key of ['asset', 'src']) {
+          if (Object.hasOwn(rawProps, key) && typeof rawProps[key] !== 'string') {
+            add('UI_RAWHTML_SOURCE_INVALID', `${p}.props.${key}`);
+          }
+        }
       }
       const info = infoForType(type);
       if (info && info.events) {

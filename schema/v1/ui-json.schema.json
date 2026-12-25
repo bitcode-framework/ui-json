@@ -306,6 +306,45 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "ui/raw-html"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "props"
+            ],
+            "properties": {
+              "props": {
+                "type": "object",
+                "oneOf": [
+                  {
+                    "required": [
+                      "html"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "asset"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "src"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         }
       ]
     },

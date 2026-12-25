@@ -1,0 +1,9 @@
+{
+  "name": "rawhtml-source-invalid",
+  "description": "Semantic: ui/raw-html asset must be a static string, not a $expr wrapper.",
+  "document": "document.json",
+  "profile": "web",
+  "expect": [
+    "UI_RAWHTML_SOURCE_INVALID"
+  ]
+}

@@ -18,6 +18,7 @@ import {
   profileSupportsRouter,
 } from '../profile/capabilities.ts';
 import { sanitizeRawHtml, type RawHtmlAllowlist } from '../components/raw-html.ts';
+import { LogicRuntime, logicSourceFromCompiled } from '../runtime/logic.ts';
 import { resolveStyle } from '../style/resolve.ts';
 import { descriptorToPlan } from './actions.ts';
 import { cloneJson, isJsonValue, type CompiledValue } from './value.ts';
@@ -61,6 +62,7 @@ interface RebaseRule {
 interface RenderContext {
   compiled: CompiledDocument;
   host: EvaluateHost;
+  logicRuntime: LogicRuntime | null;
   profile: ProfileId;
   capabilities: NormalizedProfileCapabilities;
   profileManifest: unknown;
@@ -1209,9 +1211,35 @@ export function renderPlan(
     attributes: [...compiledAllowlist.attributes],
   };
 
+  const baseHost: EvaluateHost = options.host ?? {};
+  let logicRuntime: LogicRuntime | null = null;
+  if (options.logicRuntime !== undefined) {
+    const explicitLogic = options.logicRuntime.logic;
+    const source =
+      explicitLogic !== undefined
+        ? {
+            computed: explicitLogic.computed,
+            handlers: explicitLogic.handlers,
+            modules: Object.fromEntries(
+              Object.entries(explicitLogic.modules).map(([alias, mod]) => [
+                alias,
+                { computed: mod.computed, handlers: mod.handlers },
+              ]),
+            ),
+          }
+        : logicSourceFromCompiled(compiled);
+    logicRuntime = new LogicRuntime(source, { host: baseHost, modules: options.logicRuntime.modules });
+  } else if (compiled.logic !== undefined) {
+    const hasLogic =
+      Object.keys(compiled.logic.computed).length > 0 ||
+      Object.keys(compiled.logic.handlers).length > 0 ||
+      Object.keys(compiled.logic.modules).length > 0;
+    if (hasLogic) logicRuntime = new LogicRuntime(logicSourceFromCompiled(compiled), { host: baseHost });
+  }
   const ctx: RenderContext = {
     compiled,
-    host: options.host ?? {},
+    host: logicRuntime === null ? baseHost : logicRuntime.hostWithFunctions(baseHost),
+    logicRuntime,
     profile,
     capabilities,
     profileManifest: resolvedProfile.manifest,

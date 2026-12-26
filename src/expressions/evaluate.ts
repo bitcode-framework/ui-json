@@ -634,6 +634,26 @@ class Evaluation {
       });
     }
     const impl = getBuiltinImplementation(rawFn);
+    const logicHook =
+      impl === undefined
+        ? (this.host.functions?.[rawFn] as ((call: { args: readonly unknown[]; scope: ExpressionScope }) => unknown) | undefined)
+        : undefined;
+    if (impl === undefined && logicHook !== undefined) {
+      const hookArgs: unknown[] = [];
+      for (let i = 0; i < rawArgs.length; i += 1) {
+        hookArgs.push(this.evalNode(rawArgs[i], scope, argLocation(location, 'call', i), depth + 1));
+      }
+      try {
+        return logicHook({ args: hookArgs, scope: scope.raw });
+      } catch (error) {
+        if (isExpressionError(error)) {
+          if (error.nodePath !== undefined) throw error;
+          throw { ...error, nodePath: self };
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        throw exprError('EXPR_CALL_ARG_TYPE', `${rawFn} failed: ${message}`, { nodePath: self });
+      }
+    }
     if (impl === undefined) {
       if (this.platformFunctions.has(rawFn)) {
         throw exprError(
@@ -706,7 +726,10 @@ class Evaluation {
   }
 
   private assertValidLambda(lambda: unknown): void {
-    const validation = validateExpression(lambda, { platformFunctions: this.platformFunctions });
+    const validation = validateExpression(lambda, {
+      platformFunctions: this.platformFunctions,
+      allowedFunctions: this.host.functions === undefined ? [] : Object.keys(this.host.functions),
+    });
     if (!validation.valid) {
       throw exprError('EXPR_CALL_ARG_TYPE', 'Higher-order callable must be a valid expression AST.');
     }
@@ -780,7 +803,10 @@ export function evaluateExpression(
   scope: ExpressionScope = {},
   host: EvaluateHost = {},
 ): unknown {
-  const validation = validateExpression(expr, { platformFunctions: host.platformFunctions });
+  const validation = validateExpression(expr, {
+    platformFunctions: host.platformFunctions,
+    allowedFunctions: host.functions === undefined ? [] : Object.keys(host.functions),
+  });
   if (!validation.valid) {
     const first = validation.errors[0];
     if (first !== undefined) throw first;

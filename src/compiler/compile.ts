@@ -1242,6 +1242,13 @@ export function compileDocument(
   }
   if (Object.keys(docInputs).length > 0) compiled.inputs = docInputs;
   if (compiledState !== undefined) compiled.state = compiledState;
+  const logicModules: Record<string, { computed: Record<string, unknown>; handlers: Record<string, unknown> }> = {};
+  for (const [alias, mod] of docLogic.logicIndex.aliasModules) logicModules[alias] = mod;
+  compiled.logic = {
+    computed: docLogic.logicIndex.inlineComputed,
+    handlers: docLogic.logicIndex.inlineHandlers,
+    modules: logicModules,
+  };
   return compiled;
 }
 

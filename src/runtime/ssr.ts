@@ -1,0 +1,467 @@
+import { renderPlan } from '../compiler/render-plan.ts';
+import type { CompiledDocument, RenderPlanResult } from '../compiler/types.ts';
+import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
+import { buildHydrationSnapshot, serializeHydrationSnapshot, compareHydrationSnapshots, validateHydrationSnapshot, type HydrationSnapshot } from '../profile/hydration.ts';
+import { cloneJsonValue } from './json.ts';
+import { RuntimeError } from './errors.ts';
+import type { Diagnostic } from '../expressions/errors.ts';
+import type { ExpressionScope } from '../expressions/types.ts';
+
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+export function escapeHtmlText(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] as string);
+}
+
+export function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] as string);
+}
+
+/** JSON island escaping: `<` -> `\u003c`, U+2028/U+2029 escaped (spec §3.1 head + §3.2 snapshot). */
+export function escapeJsonIsland(json: string): string {
+  return json
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+type TagMapping =
+  | { tag: string }
+  | { tag: string; void: true }
+  | { tag: string; selfClosingContent?: string };
+
+/**
+ * Render-plan element types -> HTML mapping for the reference SSR renderer.
+ * This is the reference renderer's skeleton mapping (profiles §3.1); platform renderers
+ * use their own mappings behind the same plan.
+ */
+const TAG_MAP: Record<string, TagMapping> = {
+  'ui/text': { tag: 'div' },
+  'ui/heading': { tag: 'h2' },
+  'ui/button': { tag: 'button' },
+  'ui/card': { tag: 'div' },
+  'ui/input-text': { tag: 'input', void: true },
+  'ui/input-number': { tag: 'input', void: true },
+  'ui/input-password': { tag: 'input', void: true },
+  'ui/input-email': { tag: 'input', void: true },
+  'ui/input-date': { tag: 'input', void: true },
+  'ui/textarea': { tag: 'textarea' },
+  'ui/select': { tag: 'select' },
+  'ui/checkbox': { tag: 'input', void: true },
+  'ui/radio': { tag: 'input', void: true },
+  'ui/list': { tag: 'div' },
+  'ui/grid': { tag: 'div' },
+  'ui/stack': { tag: 'div' },
+  'ui/form': { tag: 'form' },
+  'ui/dialog': { tag: 'div' },
+  'ui/image': { tag: 'img', void: true },
+  'ui/link': { tag: 'a' },
+  'ui/label': { tag: 'label' },
+  'ui/divider': { tag: 'hr', void: true },
+  'ui/spacer': { tag: 'div' },
+  'ui/badge': { tag: 'span' },
+  'ui/table': { tag: 'table' },
+  'ui/tabs': { tag: 'div' },
+  'ui/accordion': { tag: 'div' },
+  'ui/raw-html': { tag: 'div' },
+};
+
+function kebabCase(name: string): string {
+  return name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+function styleToCss(style: Record<string, unknown>): string {
+  const declarations: string[] = [];
+  const walk = (value: unknown, prefix: string): void => {
+    if (isPlainObject(value)) {
+      for (const [key, child] of Object.entries(value)) {
+        const cssProperty = prefix === '' ? kebabCase(key) : `${prefix}-${kebabCase(key)}`;
+        if (typeof child === 'string' || typeof child === 'number') {
+          declarations.push(`${cssProperty}:${String(child)}`);
+        } else if (isPlainObject(child)) {
+          walk(child, cssProperty);
+        }
+      }
+    }
+  };
+  walk(style, '');
+  return declarations.join(';');
+}
+
+function textContentFor(node: JsonRecord): string | null {
+  const props = isPlainObject(node.props) ? (node.props as JsonRecord) : {};
+  if (typeof props.text === 'string' || typeof props.text === 'number' || typeof props.text === 'boolean') {
+    return String(props.text);
+  }
+  if (typeof props.textKey === 'string') return props.textKey;
+  if (typeof props.label === 'string') return props.label;
+  if (typeof props.labelKey === 'string') return props.labelKey;
+  if (typeof props.title === 'string') return props.title;
+  if (typeof props.titleKey === 'string') return props.titleKey;
+  if (typeof props.value === 'string' && node.type === 'ui/button') return props.value;
+  return null;
+}
+
+function inputValueFor(node: JsonRecord, bindings: JsonRecord | undefined, scope: ExpressionScope): string | null {
+  const props = isPlainObject(node.props) ? (node.props as JsonRecord) : {};
+  if (typeof props.value === 'string' || typeof props.value === 'number') return String(props.value);
+  const binding = bindings?.value;
+  if (isPlainObject(binding) && typeof binding.path === 'string') {
+    const path = binding.path as string;
+    if (path.startsWith('values.')) {
+      const segments = path.slice('values.'.length).split('.');
+      let current: unknown = scope.values ?? {};
+      for (const seg of segments) {
+        if (current === null || current === undefined) return null;
+        current = (current as JsonRecord)[seg];
+      }
+      if (typeof current === 'string' || typeof current === 'number') return String(current);
+      if (current === null || current === undefined) return null;
+      return String(current);
+    }
+  }
+  return null;
+}
+
+export interface SsrRenderOptions {
+  scope?: ExpressionScope;
+  /** Preloaded `data.<key>` payloads (written into the hydration snapshot). */
+  preloadedData?: Record<string, unknown>;
+  /** Preloaded `meta.data.<key>` statuses. */
+  preloadedMetaData?: Record<string, unknown>;
+  locale?: string;
+  dir?: 'ltr' | 'rtl';
+  clock?: number;
+  route?: { name?: string | null; path: string; params?: Record<string, string>; query?: Record<string, string>; meta?: Record<string, unknown> };
+  catalogVersion?: string;
+  head?: Record<string, unknown> | null;
+  maxSnapshotBytes?: number;
+}
+
+export interface SsrRenderResult {
+  html: string;
+  plan: RenderPlanResult;
+  snapshot: HydrationSnapshot;
+  snapshotText: string;
+  diagnostics: Diagnostic[];
+  status: number;
+}
+
+function escapeAttrValue(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  return escapeHtmlAttribute(String(value));
+}
+
+function renderAttributes(node: JsonRecord, scope: ExpressionScope): string {
+  const type = typeof node.type === 'string' ? node.type : '';
+  const props = isPlainObject(node.props) ? (node.props as JsonRecord) : {};
+  const attrs: string[] = [`data-bc="${escapeHtmlAttribute(type)}"`];
+  if (typeof node.id === 'string') attrs.push(`id="${escapeAttrValue(node.id)}"`);
+  if (typeof node.key === 'string' && node.key.includes('#')) {
+    attrs.push(`data-bc-key="${escapeAttrValue(node.key)}"`);
+  }
+  if (type === 'ui/heading') {
+    const a11y = isPlainObject(node.a11y) ? (node.a11y as JsonRecord) : {};
+    const level = typeof a11y.headingLevel === 'number' ? a11y.headingLevel : typeof props.headingLevel === 'number' ? props.headingLevel : 2;
+    attrs.push(`data-heading-level="${level}"`);
+  }
+  if (type === 'ui/dialog') {
+    const open = props.open;
+    attrs.push(`role="dialog"`);
+    if (open === true) attrs.push(`aria-modal="true"`);
+    if (typeof props.labelKey === 'string') attrs.push(`aria-label="${escapeAttrValue(props.labelKey)}"`);
+    else if (typeof props.titleKey === 'string') attrs.push(`aria-label="${escapeAttrValue(props.titleKey)}"`);
+  }
+  if (type === 'ui/button') {
+    attrs.push(`type="button"`);
+  }
+  if (type.startsWith('ui/input-') || type === 'ui/textarea' || type === 'ui/select') {
+    if (typeof props.name === 'string') attrs.push(`name="${escapeAttrValue(props.name)}"`);
+    const bindings = isPlainObject(node.bindings) ? (node.bindings as JsonRecord) : undefined;
+    const value = inputValueFor(node, bindings, scope);
+    if (value !== null && type !== 'ui/textarea' && type !== 'ui/select') attrs.push(`value="${escapeAttrValue(value)}"`);
+    if (typeof props.labelKey === 'string') attrs.push(`aria-label="${escapeAttrValue(props.labelKey)}"`);
+    else if (typeof props.label === 'string') attrs.push(`aria-label="${escapeAttrValue(props.label)}"`);
+  }
+  if (type === 'ui/image') {
+    if (typeof props.src === 'string') attrs.push(`src="${escapeAttrValue(props.src)}"`);
+    if (typeof props.alt === 'string') attrs.push(`alt="${escapeAttrValue(props.alt)}"`);
+    else attrs.push(`alt=""`);
+  }
+  if (type === 'ui/link') {
+    if (typeof props.href === 'string') attrs.push(`href="${escapeAttrValue(props.href)}"`);
+    else if (typeof props.to === 'string') attrs.push(`href="${escapeAttrValue(props.to.startsWith('/') ? props.to : `/${props.to}`)}"`);
+  }
+  const style = node.style;
+  if (isPlainObject(style)) {
+    const css = styleToCss(style as Record<string, unknown>);
+    if (css !== '') attrs.push(`style="${escapeHtmlAttribute(css)}"`);
+    const base = (style as JsonRecord).base;
+    if (isPlainObject(base)) {
+      const baseCss = styleToCss(base as Record<string, unknown>);
+      if (baseCss !== '') attrs.push(`style="${escapeHtmlAttribute(baseCss)}"`);
+    }
+  }
+  return attrs.join(' ');
+}
+
+function renderNodeToHtml(node: unknown, scope: ExpressionScope): string {
+  if (!isPlainObject(node)) return '';
+  const kind = node.kind;
+  if (kind === 'error') {
+    const diagnostics = Array.isArray(node.diagnostics) ? node.diagnostics : [];
+    const first = diagnostics[0] as JsonRecord | undefined;
+    const code = typeof first?.code === 'string' ? first.code : 'SSR_RENDER_ERROR';
+    const message = typeof first?.message === 'string' ? first.message : 'Render failed.';
+    return `<div data-bc="ui/error" role="alert" data-bc-error="${escapeHtmlAttribute(code)}">${escapeHtmlText(message)}</div>`;
+  }
+  if (kind === 'fragment') {
+    const children = Array.isArray(node.children) ? node.children : [];
+    return children.map((child) => renderNodeToHtml(child, scope)).join('');
+  }
+  if (kind === 'slot') {
+    const children = Array.isArray(node.children) ? node.children : Array.isArray(node.fallback) ? node.fallback : [];
+    return children.map((child) => renderNodeToHtml(child, scope)).join('');
+  }
+  if (kind === 'repeat') {
+    const items = Array.isArray(node.items) ? node.items : [];
+    return items.map((item) => {
+      if (isPlainObject(item) && 'node' in item) return renderNodeToHtml((item as JsonRecord).node, scope);
+      return renderNodeToHtml(item, scope);
+    }).join('');
+  }
+  if (kind === 'element') {
+    const type = typeof node.type === 'string' ? node.type : '';
+    const mapping = TAG_MAP[type] ?? { tag: 'div' };
+    let tag = mapping.tag;
+    if (type === 'ui/heading') {
+      const props = isPlainObject(node.props) ? (node.props as JsonRecord) : {};
+      const a11y = isPlainObject(node.a11y) ? (node.a11y as JsonRecord) : {};
+      const level = typeof a11y.headingLevel === 'number' ? a11y.headingLevel : typeof props.headingLevel === 'number' ? props.headingLevel : 2;
+      tag = `h${Math.min(6, Math.max(1, Math.trunc(level)))}`;
+    }
+    const attrs = renderAttributes(node, scope);
+    const children = Array.isArray(node.children) ? node.children : [];
+    const text = textContentFor(node);
+    if ('void' in mapping && mapping.void === true) {
+      return `<${tag} ${attrs}>`;
+    }
+    let inner = '';
+    if (children.length > 0) {
+      inner = children.map((child) => renderNodeToHtml(child, scope)).join('');
+    } else if (text !== null) {
+      inner = escapeHtmlText(text);
+    } else if (type === 'ui/textarea') {
+      const props = isPlainObject(node.props) ? (node.props as JsonRecord) : {};
+      if (typeof props.value === 'string') inner = escapeHtmlText(props.value);
+    }
+    return `<${tag} ${attrs}>${inner}</${tag}>`;
+  }
+  return '';
+}
+
+function headTitle(head: Record<string, unknown> | null | undefined): string | null {
+  if (head === null || head === undefined) return null;
+  const title = head.title;
+  if (isPlainObject(title)) {
+    if (typeof title.text === 'string') return title.text;
+    if (typeof title.key === 'string') return title.key;
+  }
+  return null;
+}
+
+function headMetaValue(head: Record<string, unknown> | null | undefined, name: string): string | null {
+  if (head === null || head === undefined) return null;
+  const meta = head.meta;
+  if (isPlainObject(meta) && typeof meta[name] === 'string') return meta[name] as string;
+  const direct = head[name];
+  return typeof direct === 'string' ? direct : null;
+}
+
+function buildHeadHtml(head: Record<string, unknown> | null | undefined, locale: string, dir: string): string {
+  const parts: string[] = [];
+  const title = headTitle(head);
+  if (title !== null) parts.push(`<title>${escapeHtmlText(title)}</title>`);
+  const description = headMetaValue(head, 'description');
+  if (description !== null) parts.push(`<meta name="description" content="${escapeHtmlAttribute(description)}">`);
+  const canonical = headMetaValue(head, 'canonical');
+  if (canonical !== null) parts.push(`<link rel="canonical" href="${escapeHtmlAttribute(canonical)}">`);
+  const robots = headMetaValue(head, 'robots');
+  if (robots !== null) parts.push(`<meta name="robots" content="${escapeHtmlAttribute(robots)}">`);
+  if (isPlainObject(head?.openGraph)) {
+    const og = head.openGraph as JsonRecord;
+    for (const [key, value] of Object.entries(og)) {
+      if (typeof value === 'string') parts.push(`<meta property="og:${escapeHtmlAttribute(key)}" content="${escapeHtmlAttribute(value)}">`);
+    }
+  }
+  if (isPlainObject(head?.twitter)) {
+    const tw = head.twitter as JsonRecord;
+    for (const [key, value] of Object.entries(tw)) {
+      if (typeof value === 'string') parts.push(`<meta name="twitter:${escapeHtmlAttribute(key)}" content="${escapeHtmlAttribute(value)}">`);
+    }
+  }
+  const jsonLd = head?.jsonLd;
+  if (jsonLd !== undefined && jsonLd !== null) {
+    parts.push(`<script type="application/ld+json">${escapeJsonIsland(JSON.stringify(jsonLd))}</script>`);
+  }
+  void locale;
+  void dir;
+  return parts.join('');
+}
+
+function collectRenderDiagnostics(plan: RenderPlanResult): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const walk = (node: unknown): void => {
+    if (!isPlainObject(node)) return;
+    if (node.kind === 'error' && Array.isArray(node.diagnostics)) {
+      for (const d of node.diagnostics) {
+        if (isPlainObject(d)) diagnostics.push(d as unknown as Diagnostic);
+      }
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) child.forEach(walk);
+      else if (isPlainObject(child)) walk(child);
+    }
+  };
+  walk(plan.root);
+  if (plan.diagnostics !== undefined) diagnostics.push(...plan.diagnostics);
+  return diagnostics;
+}
+
+function hasErrorPlan(plan: RenderPlanResult): boolean {
+  return collectRenderDiagnostics(plan).some((d) => d.severity === 'error');
+}
+
+/**
+ * Reference SSR renderer (§3.1): renders `RenderPlan(web-ssr)` to escaped HTML,
+ * emits the head block, and writes the hydration snapshot JSON island.
+ * A node failure renders an accessible diagnostic fallback (`SSR_RENDER_ERROR`).
+ */
+export function renderSsrDocument(compiled: CompiledDocument, options: SsrRenderOptions = {}): SsrRenderResult {
+  const scope: ExpressionScope = {
+    values: options.scope?.values ?? {},
+    meta: options.scope?.meta ?? {},
+    data: options.scope?.data ?? {},
+    services: options.scope?.services ?? {},
+    permissions: options.scope?.permissions ?? {},
+    args: options.scope?.args ?? {},
+  };
+  if (options.preloadedData !== undefined) {
+    scope.data = { ...(scope.data ?? {}), ...cloneJsonValue(options.preloadedData) };
+  }
+  const plan = renderPlan(compiled, { profile: 'web-ssr', scope });
+  const renderDiagnostics = collectRenderDiagnostics(plan);
+  const errored = hasErrorPlan(plan);
+  const diagnostics: Diagnostic[] = [...renderDiagnostics];
+  if (errored) {
+    diagnostics.push(makeDiagnostic('SSR_RENDER_ERROR', 'root', 'SSR render failed; accessible diagnostic fallback emitted.'));
+  }
+
+  const locale = options.locale ?? (typeof (scope.meta as JsonRecord)?.locale === 'string' ? ((scope.meta as JsonRecord).locale as string) : 'en');
+  const dir: 'ltr' | 'rtl' = options.dir ?? ((scope.meta as JsonRecord)?.dir === 'rtl' ? 'rtl' : 'ltr');
+  const clock = options.clock ?? 0;
+
+  const metaForSnapshot: JsonRecord = {
+    ...(isPlainObject(scope.meta) ? cloneJsonValue(scope.meta) : {}),
+    locale,
+    dir,
+    errors: isPlainObject((scope.meta as JsonRecord)?.errors) ? cloneJsonValue((scope.meta as JsonRecord).errors) : {},
+    touched: isPlainObject((scope.meta as JsonRecord)?.touched) ? cloneJsonValue((scope.meta as JsonRecord).touched) : {},
+    dirty: isPlainObject((scope.meta as JsonRecord)?.dirty) ? cloneJsonValue((scope.meta as JsonRecord).dirty) : {},
+    pending: isPlainObject((scope.meta as JsonRecord)?.pending) ? cloneJsonValue((scope.meta as JsonRecord).pending) : {},
+    data: options.preloadedMetaData !== undefined ? cloneJsonValue(options.preloadedMetaData) : (isPlainObject((scope.meta as JsonRecord)?.data) ? cloneJsonValue((scope.meta as JsonRecord).data) : {}),
+  };
+
+  const snapshot = buildHydrationSnapshot({
+    values: cloneJsonValue(scope.values ?? {}) as JsonRecord,
+    data: cloneJsonValue(scope.data ?? {}) as JsonRecord,
+    meta: metaForSnapshot,
+    permissions: cloneJsonValue(scope.permissions ?? {}) as JsonRecord,
+    locale,
+    dir,
+    clock,
+    ...(options.route !== undefined
+      ? {
+          route: {
+            name: options.route.name ?? null,
+            path: options.route.path,
+            params: options.route.params ?? {},
+            query: options.route.query ?? {},
+            meta: (options.route.meta ?? {}) as Record<string, string | number | boolean | null>,
+          },
+        }
+      : {}),
+    ...(options.catalogVersion !== undefined ? { catalogVersion: options.catalogVersion } : {}),
+    diagnostics,
+  });
+  const snapshotErrors = validateHydrationSnapshot(snapshot);
+  if (snapshotErrors.length > 0) {
+    diagnostics.push(...snapshotErrors);
+  }
+  const serialized = serializeHydrationSnapshot(snapshot, { maxBytes: options.maxSnapshotBytes });
+  if (serialized.diagnostics.length > 0) diagnostics.push(...serialized.diagnostics);
+
+  const bodyHtml = renderNodeToHtml(plan.root, scope);
+  const headHtml = buildHeadHtml(options.head ?? null, locale, dir);
+  const snapshotIsland = `<script type="application/json" data-bc-hydration>${escapeJsonIsland(serialized.text)}</script>`;
+  const html = errored
+    ? `<html lang="${escapeHtmlAttribute(locale)}" dir="${dir}"><head>${headHtml}</head><body>${bodyHtml}${snapshotIsland}</body></html>`
+    : bodyHtml + (headHtml !== '' ? `<!--head:${headHtml}-->` : '') + snapshotIsland;
+  const status = errored ? 500 : 200;
+  return { html, plan, snapshot, snapshotText: serialized.text, diagnostics, status };
+}
+
+export interface HydrationCompareResult {
+  ok: boolean;
+  diagnostics: Diagnostic[];
+}
+
+/**
+ * Hydration parity (§3.3): client `RenderPlan(web)` must structurally match
+ * `RenderPlan(web-ssr)` for the same scope, except the closed inert differences.
+ * Any structural/value/locale divergence is fail-loud `HYDRATION_MISMATCH`.
+ */
+export function compareHydrationPlans(
+  compiled: CompiledDocument,
+  ssrPlan: RenderPlanResult,
+  clientPlan: RenderPlanResult,
+): HydrationCompareResult {
+  const diagnostics: Diagnostic[] = [];
+  const ssr = stripInert(cloneJsonValue(ssrPlan.root));
+  const client = stripInert(cloneJsonValue(clientPlan.root));
+  if (JSON.stringify(ssr) !== JSON.stringify(client)) {
+    diagnostics.push(makeDiagnostic('HYDRATION_MISMATCH', 'root', 'Client plan structurally diverges from the SSR plan.'));
+  }
+  void compiled;
+  return { ok: diagnostics.length === 0, diagnostics };
+}
+
+function stripInert(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripInert);
+  if (isPlainObject(node)) {
+    const out: JsonRecord = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'inert' || key === 'events') continue;
+      out[key] = stripInert(value);
+    }
+    return out;
+  }
+  return node;
+}
+
+export function compareHydrationSnapshotParity(server: unknown, client: unknown): HydrationCompareResult {
+  const diagnostics = compareHydrationSnapshots(server, client);
+  const mapped = diagnostics.map((d) =>
+    d.code === 'HYDRATION_MISMATCH' ? d : { ...d, code: 'HYDRATION_MISMATCH' },
+  );
+  return { ok: mapped.length === 0, diagnostics: mapped };
+}
+
+export { RuntimeError };

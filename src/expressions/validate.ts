@@ -11,6 +11,7 @@ interface ValidationState {
   errors: ExpressionError[];
   warnings: ExpressionError[];
   platformFunctions: ReadonlySet<string>;
+  allowedFunctions: ReadonlySet<string>;
   active: Set<object>;
 }
 
@@ -22,6 +23,7 @@ export function validateExpression(
     errors: [],
     warnings: [],
     platformFunctions: new Set(options.platformFunctions ?? []),
+    allowedFunctions: new Set(options.allowedFunctions ?? []),
     active: new Set<object>(),
   };
   validateNode(expr, '', 0, state);
@@ -223,7 +225,7 @@ function validateCall(
     );
     return;
   }
-  if (getBuiltinFunction(rawFn) === undefined) {
+  if (getBuiltinFunction(rawFn) === undefined && !state.allowedFunctions.has(rawFn)) {
     if (state.platformFunctions.has(rawFn)) {
       state.errors.push(
         exprError(

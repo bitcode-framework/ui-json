@@ -180,7 +180,7 @@ function loopPatternSegments(expression: Expression, loops: readonly LoopPattern
       resolved.push('*');
       continue;
     }
-    if (segment === '$self' || segment === '$parent' || segment === '$root' || segment === '*') return null;
+    if (segment === '$self' || segment === '$parent' || segment === '$root') return null;
     resolved.push(segment);
   }
   return resolved.length > 0 ? resolved : null;
@@ -291,10 +291,13 @@ function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
         if (form !== undefined) addRules(form, descriptors, childLoops[childLoops.length - 1] ?? null);
       }
     }
-    for (const field of ['children', 'else', 'empty', 'fallback', 'callChildren']) {
+    for (const field of ['children', 'else', 'fallback', 'callChildren']) {
       const child = (node as JsonRecord)[field];
       if (child !== undefined) walk(child, currentForm, childLoops);
     }
+    // `$for` `empty` is evaluated in the parent scope (spec/language-v1.md 2.3), not per item.
+    const empty = (node as JsonRecord).empty;
+    if (empty !== undefined) walk(empty, currentForm, node.kind === 'for' ? loops : childLoops);
     if (Array.isArray(node.branches)) {
       for (const branch of node.branches) {
         if (isPlainObject(branch)) walk(branch.then, currentForm, childLoops);

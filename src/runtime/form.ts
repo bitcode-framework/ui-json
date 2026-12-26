@@ -229,9 +229,6 @@ export function resolveLoopFieldPath(raw: string, context: LoopFieldPathContext 
     }
     return raw;
   }
-  if (rawSegments.length === arraySegments.length && arraySegments.every((segment, i) => rawSegments[i] === segment)) {
-    return raw;
-  }
   if (!CONCRETE_FORM_PATH_RE.test(raw)) return raw;
   return formatFormPath([...itemSegments, ...rawSegments]);
 }

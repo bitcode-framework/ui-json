@@ -8,7 +8,13 @@ import { BUILTIN_NORMALIZED } from '../components/builtin.ts';
 import { normalizeManifest, type NormalizedManifest } from '../components/manifest.ts';
 import { LogicRuntime, logicSourceFromCompiled } from './logic.ts';
 import { ActionExecutor } from './actions.ts';
-import { FormRuntime, type FieldValidationRule } from './form.ts';
+import {
+  FormRuntime,
+  parseFormPathSegments,
+  resolveLoopFieldPath,
+  type FieldValidationRule,
+  type LoopFieldPathContext,
+} from './form.ts';
 import { DataSourceRuntime, type DataSourceDeclaration } from './data-sources.ts';
 import { OverlayManager } from './overlay.ts';
 import type { DocumentRuntimeState } from './effects.ts';
@@ -127,6 +133,92 @@ interface FormDeclaration {
   rules: Record<string, FieldValidationRule[]>;
 }
 
+interface LoopPatternFrame {
+  asName: string;
+  /** values-relative pattern segments of the `$for` source array (item indices as `*`). */
+  arrayPattern: string[] | null;
+  /** values-relative pattern segments of an item of the loop (item index as `*`). */
+  itemPattern: string[] | null;
+}
+
+function formatRulePattern(segments: readonly string[]): string {
+  let out = '';
+  for (const segment of segments) {
+    if (/^\d+$/.test(segment) || segment === '*') out += `[${segment}]`;
+    else out += out === '' ? segment : `.${segment}`;
+  }
+  return out;
+}
+
+/** Resolves a `$for` items expression to a values-relative pattern path when possible. */
+function loopPatternSegments(expression: Expression, loops: readonly LoopPatternFrame[]): string[] | null {
+  if (expression.kind !== 'path') return null;
+  const segments = parseFormPathSegments(expression.path);
+  if (segments.length === 0) return null;
+  const root = segments[0] as string;
+  const innermost = loops[loops.length - 1];
+  let valuesSegments: string[];
+  if (root === 'values') {
+    valuesSegments = segments.slice(1);
+  } else if (root === 'args' && segments.length >= 2) {
+    const asName = segments[1] as string;
+    let owner: LoopPatternFrame | undefined;
+    for (let i = loops.length - 1; i >= 0; i -= 1) {
+      if (loops[i]?.asName === asName) { owner = loops[i]; break; }
+    }
+    if (owner === undefined || owner.itemPattern === null) return null;
+    valuesSegments = [...owner.itemPattern, ...segments.slice(2)];
+  } else if (root === '$self') {
+    if (innermost === undefined || innermost.itemPattern === null) return null;
+    valuesSegments = [...innermost.itemPattern, ...segments.slice(1)];
+  } else {
+    return null;
+  }
+  const resolved: string[] = [];
+  for (const segment of valuesSegments) {
+    if (segment === '$index') {
+      resolved.push('*');
+      continue;
+    }
+    if (segment === '$self' || segment === '$parent' || segment === '$root' || segment === '*') return null;
+    resolved.push(segment);
+  }
+  return resolved.length > 0 ? resolved : null;
+}
+
+/**
+ * Rebases a field-rule path declared inside `$for` onto the loop items: a path starting with
+ * the loop array path plus an index/wildcard segment becomes `lines[*].qty`, any other concrete
+ * path is relative to the item (`qty` -> `lines[*].qty`). Outside `$for` the path is unchanged.
+ */
+function resolveLoopRulePattern(raw: string, frame: LoopPatternFrame | null): string {
+  if (frame === null || frame.arrayPattern === null || frame.itemPattern === null) return raw;
+  const rawSegments = parseFormPathSegments(raw);
+  if (rawSegments.length === 0) return raw;
+  const { arrayPattern, itemPattern } = frame;
+  let matchesPrefix = rawSegments.length > arrayPattern.length;
+  if (matchesPrefix) {
+    for (let i = 0; i < arrayPattern.length; i += 1) {
+      const pattern = arrayPattern[i] as string;
+      const actual = rawSegments[i] as string;
+      if (pattern === '*') {
+        if (!(/^\d+$/.test(actual) || actual === '*' || actual === '$index')) { matchesPrefix = false; break; }
+      } else if (pattern !== actual) {
+        matchesPrefix = false;
+        break;
+      }
+    }
+  }
+  if (matchesPrefix) {
+    const next = rawSegments[arrayPattern.length] as string;
+    if (next === '*' || next === '$index' || /^\d+$/.test(next)) {
+      return formatRulePattern([...arrayPattern, '*', ...rawSegments.slice(arrayPattern.length + 1)]);
+    }
+    return raw;
+  }
+  return formatRulePattern([...itemPattern, ...rawSegments]);
+}
+
 /**
  * Derives form declarations from `compiled.validation` (the compiler strips
  * `props.validation`/`props.rules` into `validationMap[<node key>]`):
@@ -148,7 +240,7 @@ function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
     }
     return documentForm;
   };
-  const addRules = (form: FormDeclaration, descriptors: readonly unknown[]): void => {
+  const addRules = (form: FormDeclaration, descriptors: readonly unknown[], frame: LoopPatternFrame | null): void => {
     for (const raw of descriptors) {
       if (!isPlainObject(raw)) continue;
       const descriptor = raw as JsonRecord;
@@ -159,13 +251,14 @@ function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
         if (key === 'path' || key === 'mode') continue;
         rule[key] = cloneJsonValue(value);
       }
-      if (!Object.hasOwn(form.rules, descriptor.path)) form.rules[descriptor.path] = [];
-      (form.rules[descriptor.path] as FieldValidationRule[]).push(rule);
+      const path = resolveLoopRulePattern(descriptor.path, frame);
+      if (!Object.hasOwn(form.rules, path)) form.rules[path] = [];
+      (form.rules[path] as FieldValidationRule[]).push(rule);
     }
   };
-  const walk = (node: unknown, formId: string | undefined): void => {
+  const walk = (node: unknown, formId: string | undefined, loops: readonly LoopPatternFrame[]): void => {
     if (Array.isArray(node)) {
-      for (const item of node) walk(item, formId);
+      for (const item of node) walk(item, formId, loops);
       return;
     }
     if (!isPlainObject(node)) return;
@@ -183,29 +276,37 @@ function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
         currentForm = formKey;
       }
     }
+    let childLoops = loops;
+    if (node.kind === 'for') {
+      const items = node.items as Expression | undefined;
+      const asName = typeof node.as === 'string' ? node.as : 'item';
+      const arrayPattern = items !== undefined ? loopPatternSegments(items, loops) : null;
+      const itemPattern = arrayPattern !== null ? [...arrayPattern, '*'] : null;
+      childLoops = [...loops, { asName, arrayPattern, itemPattern }];
+    }
     if (typeof node.key === 'string') {
       const descriptors = compiled.validation[node.key];
       if (Array.isArray(descriptors)) {
         const form = currentForm !== undefined ? byId.get(currentForm) : ensureDocumentForm();
-        if (form !== undefined) addRules(form, descriptors);
+        if (form !== undefined) addRules(form, descriptors, childLoops[childLoops.length - 1] ?? null);
       }
     }
     for (const field of ['children', 'else', 'empty', 'fallback', 'callChildren']) {
       const child = (node as JsonRecord)[field];
-      if (child !== undefined) walk(child, currentForm);
+      if (child !== undefined) walk(child, currentForm, childLoops);
     }
     if (Array.isArray(node.branches)) {
       for (const branch of node.branches) {
-        if (isPlainObject(branch)) walk(branch.then, currentForm);
+        if (isPlainObject(branch)) walk(branch.then, currentForm, childLoops);
       }
     }
     if (isPlainObject(node.slots)) {
       for (const slot of Object.values(node.slots)) {
-        if (isPlainObject(slot)) walk(slot.children, currentForm);
+        if (isPlainObject(slot)) walk(slot.children, currentForm, childLoops);
       }
     }
   };
-  walk(compiled.root, undefined);
+  walk(compiled.root, undefined, []);
   return forms;
 }
 
@@ -335,19 +436,68 @@ function evaluateFieldName(
   return null;
 }
 
+/** Values-relative field path of a component node, resolved against the enclosing `$for` item. */
 function fieldPathOfNode(
   node: CompiledComponentNode,
   scope: ExpressionScope,
   host: EvaluateHost,
+  loopContext: LoopFieldPathContext | null,
 ): string | null {
   const fromName = evaluateFieldName(node.props.name, scope, host);
-  if (fromName !== null) return fromName;
+  if (fromName !== null) return resolveLoopFieldPath(fromName, loopContext);
   for (const binding of node.bindings) {
     if (binding.prop !== 'name') continue;
     const path = stripValuesPrefix(binding.path);
-    if (path !== '') return path;
+    if (path !== '') return resolveLoopFieldPath(path, loopContext);
   }
   return null;
+}
+
+interface LoopFrame {
+  asName: string;
+  /** values-relative segments of the `$for` source array (null when not a values path). */
+  arraySegments: string[] | null;
+  /** values-relative segments of the current item (null when the array path is unknown). */
+  itemSegments: string[] | null;
+  /** Source index of the current item (`$index`). */
+  index: number;
+}
+
+/** Resolves a `$for` items expression to a values-relative array path when possible. */
+function loopArraySegments(expression: Expression, loops: readonly LoopFrame[]): string[] | null {
+  if (expression.kind !== 'path') return null;
+  const segments = parseFormPathSegments(expression.path);
+  if (segments.length === 0) return null;
+  const root = segments[0] as string;
+  const innermost = loops[loops.length - 1];
+  let valuesSegments: string[];
+  if (root === 'values') {
+    valuesSegments = segments.slice(1);
+  } else if (root === 'args' && segments.length >= 2) {
+    const asName = segments[1] as string;
+    let owner: LoopFrame | undefined;
+    for (let i = loops.length - 1; i >= 0; i -= 1) {
+      if (loops[i]?.asName === asName) { owner = loops[i]; break; }
+    }
+    if (owner === undefined || owner.itemSegments === null) return null;
+    valuesSegments = [...owner.itemSegments, ...segments.slice(2)];
+  } else if (root === '$self') {
+    if (innermost === undefined || innermost.itemSegments === null) return null;
+    valuesSegments = [...innermost.itemSegments, ...segments.slice(1)];
+  } else {
+    return null;
+  }
+  const resolved: string[] = [];
+  for (const segment of valuesSegments) {
+    if (segment === '$index') {
+      if (innermost === undefined) return null;
+      resolved.push(String(innermost.index));
+      continue;
+    }
+    if (segment === '$self' || segment === '$parent' || segment === '$root' || segment === '*') return null;
+    resolved.push(segment);
+  }
+  return resolved.length > 0 ? resolved : null;
 }
 
 /**
@@ -355,6 +505,8 @@ function fieldPathOfNode(
  * branches (and filtered-out `$for` items). Uses the same `$if`/`$for`/slot selection rules as
  * the render plan; unknown/failing expressions are conservative (treated as mounted) and composite
  * boundaries are opaque (their internal scope is local, so their children count as mounted).
+ * Fields inside `$for` resolve per item against the loop array path and source index
+ * (spec/data-v1.md §7.3), so `$for where` and untaken `$if` branches mark the correct item paths.
  */
 function collectFormMountInfo(
   compiled: CompiledDocument,
@@ -384,9 +536,10 @@ function collectFormMountInfo(
     mounted: boolean,
     evalScope: ExpressionScope,
     evaluateControlFlow: boolean,
+    loops: readonly LoopFrame[],
   ): void => {
     if (Array.isArray(node)) {
-      for (const item of node) walk(item, currentFormId, mounted, evalScope, evaluateControlFlow);
+      for (const item of node) walk(item, currentFormId, mounted, evalScope, evaluateControlFlow, loops);
       return;
     }
     if (!isPlainObject(node)) return;
@@ -401,38 +554,38 @@ function collectFormMountInfo(
       const branches = Array.isArray(record.branches) ? record.branches : [];
       if (!mounted || !evaluateControlFlow) {
         for (const branch of branches) {
-          if (isPlainObject(branch)) walk(branch.then, formId, mounted, evalScope, evaluateControlFlow);
+          if (isPlainObject(branch)) walk(branch.then, formId, mounted, evalScope, evaluateControlFlow, loops);
         }
-        if (record.else !== undefined) walk(record.else, formId, mounted, evalScope, evaluateControlFlow);
+        if (record.else !== undefined) walk(record.else, formId, mounted, evalScope, evaluateControlFlow, loops);
         return;
       }
       let taken = false;
       for (const branch of branches) {
         if (!isPlainObject(branch)) continue;
         if (taken) {
-          walk(branch.then, formId, false, evalScope, evaluateControlFlow);
+          walk(branch.then, formId, false, evalScope, evaluateControlFlow, loops);
           continue;
         }
         const condition = evalBoolean(branch.when as Expression, evalScope);
         if (condition === true) {
-          walk(branch.then, formId, true, evalScope, evaluateControlFlow);
+          walk(branch.then, formId, true, evalScope, evaluateControlFlow, loops);
           taken = true;
         } else if (condition === false) {
-          walk(branch.then, formId, false, evalScope, evaluateControlFlow);
+          walk(branch.then, formId, false, evalScope, evaluateControlFlow, loops);
         } else {
-          walk(branch.then, formId, true, evalScope, evaluateControlFlow);
+          walk(branch.then, formId, true, evalScope, evaluateControlFlow, loops);
           taken = true;
         }
       }
       if (record.else !== undefined) {
-        walk(record.else, formId, !taken, evalScope, evaluateControlFlow);
+        walk(record.else, formId, !taken, evalScope, evaluateControlFlow, loops);
       }
       return;
     }
     if (kind === 'for') {
-      if (!mounted || !evaluateControlFlow) {
-        walk(record.children, formId, mounted, evalScope, evaluateControlFlow);
-        if (record.empty !== undefined) walk(record.empty, formId, false, evalScope, evaluateControlFlow);
+      if (!evaluateControlFlow) {
+        walk(record.children, formId, mounted, evalScope, evaluateControlFlow, loops);
+        if (record.empty !== undefined) walk(record.empty, formId, false, evalScope, evaluateControlFlow, loops);
         return;
       }
       let items: unknown;
@@ -442,10 +595,11 @@ function collectFormMountInfo(
         items = undefined;
       }
       if (!Array.isArray(items)) {
-        walk(record.children, formId, true, evalScope, evaluateControlFlow);
-        if (record.empty !== undefined) walk(record.empty, formId, false, evalScope, evaluateControlFlow);
+        walk(record.children, formId, mounted, evalScope, evaluateControlFlow, loops);
+        if (record.empty !== undefined) walk(record.empty, formId, false, evalScope, evaluateControlFlow, loops);
         return;
       }
+      const arraySegments = loopArraySegments(record.items as Expression, loops);
       const asName = typeof record.as === 'string' ? record.as : 'item';
       const indexName = typeof record.index === 'string' ? record.index : 'index';
       const where = record.where as Expression | undefined;
@@ -454,49 +608,56 @@ function collectFormMountInfo(
         const loopScope = makeLoopScope(evalScope, items[index], index, asName, indexName);
         const included = where === undefined ? true : evalBoolean(where, loopScope) !== false;
         if (included) retained += 1;
-        walk(record.children, formId, included, loopScope, evaluateControlFlow);
+        const itemSegments = arraySegments !== null ? [...arraySegments, String(index)] : null;
+        const frame: LoopFrame = { asName, arraySegments, itemSegments, index };
+        walk(record.children, formId, mounted && included, loopScope, evaluateControlFlow, [...loops, frame]);
       }
       if (record.empty !== undefined) {
-        walk(record.empty, formId, retained === 0, evalScope, evaluateControlFlow);
+        walk(record.empty, formId, mounted && retained === 0, evalScope, evaluateControlFlow, loops);
       }
       return;
     }
     if (kind === 'slot') {
       const callChildren = Array.isArray(record.callChildren) ? record.callChildren : [];
       if (callChildren.length > 0) {
-        walk(callChildren, formId, mounted, evalScope, evaluateControlFlow);
-        if (record.fallback !== undefined) walk(record.fallback, formId, false, evalScope, evaluateControlFlow);
+        walk(callChildren, formId, mounted, evalScope, evaluateControlFlow, loops);
+        if (record.fallback !== undefined) walk(record.fallback, formId, false, evalScope, evaluateControlFlow, loops);
       } else if (record.fallback !== undefined) {
-        walk(record.fallback, formId, mounted, evalScope, evaluateControlFlow);
+        walk(record.fallback, formId, mounted, evalScope, evaluateControlFlow, loops);
       }
       return;
     }
     if (kind === 'fragment') {
-      walk(record.children, formId, mounted, evalScope, evaluateControlFlow);
+      walk(record.children, formId, mounted, evalScope, evaluateControlFlow, loops);
       return;
     }
     if (kind === 'component') {
       const component = record as unknown as CompiledComponentNode;
-      const field = fieldPathOfNode(component, evalScope, host);
+      const frame = loops[loops.length - 1];
+      const loopContext: LoopFieldPathContext | null =
+        frame !== undefined && frame.arraySegments !== null && frame.itemSegments !== null
+          ? { arraySegments: frame.arraySegments, itemSegments: frame.itemSegments, index: frame.index }
+          : null;
+      const field = fieldPathOfNode(component, evalScope, host, loopContext);
       if (field !== null) {
         const info = ensure(formId ?? DOCUMENT_FORM_ID);
         (mounted ? info.mounted : info.unmounted).add(field);
       }
       const childEvaluateControlFlow = evaluateControlFlow && component.boundary !== true;
-      walk(component.children, formId, mounted, evalScope, childEvaluateControlFlow);
+      walk(component.children, formId, mounted, evalScope, childEvaluateControlFlow, loops);
       if (isPlainObject(component.slots)) {
         for (const slot of Object.values(component.slots)) {
           if (isPlainObject(slot)) {
-            walk(slot.children, formId, mounted, evalScope, childEvaluateControlFlow);
+            walk(slot.children, formId, mounted, evalScope, childEvaluateControlFlow, loops);
           }
         }
       }
       if (component.callChildren !== undefined) {
-        walk(component.callChildren, formId, mounted, evalScope, childEvaluateControlFlow);
+        walk(component.callChildren, formId, mounted, evalScope, childEvaluateControlFlow, loops);
       }
     }
   };
-  walk(compiled.root, undefined, true, scope, true);
+  walk(compiled.root, undefined, true, scope, true, []);
   return byForm;
 }
 

@@ -1,6 +1,7 @@
 import { evaluateExpression } from '../expressions/evaluate.ts';
 import { parseExpressionText } from '../expressions/text.ts';
 import type { EvaluateHost, ExpressionScope } from '../expressions/types.ts';
+import { CONCRETE_FORM_PATH_RE } from '../form/rules.ts';
 import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
 import { cloneJsonValue } from './json.ts';
 import { RuntimeError, diagnosticOf } from './errors.ts';
@@ -98,7 +99,8 @@ function lengthOf(value: unknown): number {
   return -1;
 }
 
-function parsePathSegments(path: string): string[] {
+/** Parses a values-relative path into segments (`lines[0].qty` -> `['lines', '0', 'qty']`). */
+export function parseFormPathSegments(path: string): string[] {
   const segments: string[] = [];
   for (const segment of path.split('.')) {
     if (segment === '') continue;
@@ -111,9 +113,19 @@ function parsePathSegments(path: string): string[] {
   return segments;
 }
 
+/** Serializes path segments to the canonical concrete form path: array indices use brackets. */
+export function formatFormPath(segments: readonly string[]): string {
+  let out = '';
+  for (const segment of segments) {
+    if (/^\d+$/.test(segment)) out += `[${segment}]`;
+    else out += out === '' ? segment : `.${segment}`;
+  }
+  return out;
+}
+
 export function getPathValue(root: Record<string, unknown>, path: string): unknown {
   let current: unknown = root;
-  for (const seg of parsePathSegments(path)) {
+  for (const seg of parseFormPathSegments(path)) {
     if (current === null || current === undefined) return undefined;
     if (Array.isArray(current)) current = current[Number(seg)];
     else if (isPlainObject(current)) current = current[seg];
@@ -123,7 +135,7 @@ export function getPathValue(root: Record<string, unknown>, path: string): unkno
 }
 
 export function setPathValue(root: Record<string, unknown>, path: string, value: unknown): void {
-  const segments = parsePathSegments(path);
+  const segments = parseFormPathSegments(path);
   if (segments.length === 0) throw new RuntimeError('FORM_PATH_INVALID', 'Path must not be empty.');
   let current: Record<string, unknown> | unknown[] = root;
   for (let i = 0; i < segments.length - 1; i += 1) {
@@ -152,21 +164,76 @@ export function setPathValue(root: Record<string, unknown>, path: string, value:
   else current[last] = value;
 }
 
-function expandWildcard(pattern: string, valuesRoot: Record<string, unknown>): string[] {
+function readPathSegment(parent: unknown, segment: string): unknown {
+  if (Array.isArray(parent)) return /^\d+$/.test(segment) ? parent[Number(segment)] : undefined;
+  if (isPlainObject(parent)) return parent[segment];
+  return undefined;
+}
+
+/** Expands `[*]` segments into concrete `lines[0].qty` paths (spec/data-v1.md §7.4). */
+export function expandWildcard(pattern: string, valuesRoot: Record<string, unknown>): string[] {
   if (!pattern.includes('[*]')) return [pattern];
-  const segments = parsePathSegments(pattern);
-  const starIndex = segments.indexOf('*');
-  if (starIndex < 0) return [pattern];
-  const prefix = segments.slice(0, starIndex);
-  let parent: unknown = valuesRoot;
-  for (const seg of prefix) {
-    if (Array.isArray(parent)) parent = parent[Number(seg)];
-    else if (isPlainObject(parent)) parent = parent[seg];
-    else return [];
+  const segments = parseFormPathSegments(pattern);
+  const expanded: string[] = [];
+  const walk = (position: number, current: unknown, prefix: string[]): void => {
+    if (position >= segments.length) {
+      const path = formatFormPath(prefix);
+      if (CONCRETE_FORM_PATH_RE.test(path)) expanded.push(path);
+      return;
+    }
+    const segment = segments[position] as string;
+    if (segment === '*') {
+      if (!Array.isArray(current)) return;
+      for (let index = 0; index < current.length; index += 1) {
+        walk(position + 1, current[index], [...prefix, String(index)]);
+      }
+      return;
+    }
+    walk(position + 1, readPathSegment(current, segment), [...prefix, segment]);
+  };
+  walk(0, valuesRoot, []);
+  return expanded;
+}
+
+/** Loop-item context for resolving a field `name` inside `$for` (spec/data-v1.md §7.3). */
+export interface LoopFieldPathContext {
+  /** values-relative segments of the `$for` source array (e.g. `['lines']`). */
+  arraySegments: readonly string[];
+  /** values-relative segments of the current item (e.g. `['lines', '0']`). */
+  itemSegments: readonly string[];
+  /** Source index of the current item (`$index`). */
+  index: number;
+}
+
+/**
+ * Resolves a field `name` inside `$for` against the current item: a name that starts with the
+ * loop array path plus an index/wildcard segment (`lines[0].qty`, `lines[*].qty`,
+ * `lines[$index].qty`) is rebased to the item's source index; any other concrete path is
+ * relative to the item (`qty` -> `lines[0].qty`).
+ */
+export function resolveLoopFieldPath(raw: string, context: LoopFieldPathContext | null): string {
+  if (context === null) return raw;
+  const rawSegments = parseFormPathSegments(raw);
+  if (rawSegments.length === 0) return raw;
+  const { arraySegments, itemSegments, index } = context;
+  let prefixed = rawSegments.length > arraySegments.length;
+  if (prefixed) {
+    for (let i = 0; i < arraySegments.length; i += 1) {
+      if (rawSegments[i] !== arraySegments[i]) { prefixed = false; break; }
+    }
   }
-  if (!Array.isArray(parent)) return [];
-  const suffix = segments.slice(starIndex + 1);
-  return parent.map((_item, i) => [...prefix, String(i), ...suffix].join('.'));
+  if (prefixed) {
+    const next = rawSegments[arraySegments.length] as string;
+    if (next === '*' || next === '$index' || /^\d+$/.test(next)) {
+      return formatFormPath([...arraySegments, String(index), ...rawSegments.slice(arraySegments.length + 1)]);
+    }
+    return raw;
+  }
+  if (rawSegments.length === arraySegments.length && arraySegments.every((segment, i) => rawSegments[i] === segment)) {
+    return raw;
+  }
+  if (!CONCRETE_FORM_PATH_RE.test(raw)) return raw;
+  return formatFormPath([...itemSegments, ...rawSegments]);
 }
 
 function isSafeIntegerValue(value: unknown): boolean {
@@ -511,11 +578,11 @@ export class FormRuntime {
     const preserved: Record<string, ValidationErrorEntry> = {};
     const retainedUnmounted = new Set<string>();
     for (const [field, entry] of Object.entries(form.errors)) {
-      if (!fields.has(field)) {
-        preserved[field] = entry;
-      } else if (isSkipped(field)) {
+      if (isSkipped(field)) {
         preserved[field] = entry;
         retainedUnmounted.add(field);
+      } else if (!fields.has(field)) {
+        preserved[field] = entry;
       }
     }
     const localErrors: Record<string, ValidationErrorEntry> = {};

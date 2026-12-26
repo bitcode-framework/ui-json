@@ -83,7 +83,7 @@
           "items": "values.lines",
           "as": "line",
           "index": "i",
-          "key": "$index"
+          "key": { "kind": "path", "path": "args.i" }
         },
         "children": {
           "type": "ui/input-number",

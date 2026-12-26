@@ -1,7 +1,8 @@
 # @bitcode/ui-json
 
-**Status: v1 language foundation (WP-UJ-01 + WP-UJ-02 + WP-UJ-02b + WP-UJ-02d + WP-UJ-02c,
-zero feature deferral) and the TypeScript reference core for expressions.** `@bitcode/ui-json` is the standalone home of the
+**Status: v1 language foundation (WP-UJ-01 + WP-UJ-02 + WP-UJ-02b + WP-UJ-02d + WP-UJ-02c +
+WP-UJ-03, zero feature deferral) and the TypeScript reference core for expressions, document
+compilation, RenderPlan, style, profiles, router, components and form validation.** `@bitcode/ui-json` is the standalone home of the
 `ui-json` UI language (ADR-025): a JSON-first, renderer-independent language for UI documents, with a
 canonical expression AST, a declarative logic layer, output profiles (`web`, `web-ssr`, `flutter`,
 `react-native`, `email`, `print`), diagnostics and a language-neutral conformance contract. It is a
@@ -15,9 +16,12 @@ transitions/animations/container queries, nested router + standalone head, scope
 version pinning, bounded logic loops/`switch`/`match`/`$for.where`, `i18n.t`/`object.get`, declarative
 validation, dataSources race/dedup, action hooks/timeouts, `focus`/`scrollTo`/`measure`, host overlay
 manager, hydration, `email`/`print` profiles, codecs, version/deprecation policy and tooling/package
-contracts) is final v1 normative spec + schema + examples + conformance fixtures. Runtime
-implementations for non-expression suites remain later WPs and report explicit `SKIP` in the reference
-runner.
+contracts) is final v1 normative spec + schema + examples + conformance fixtures. WP-UJ-03 adds the
+TypeScript static compile plane (Layer 2 semantic validation, component registry, style engine,
+profiles/hydration, router, form validation compile, `compileDocument`/`renderPlan`) and implements the
+`document`, `render-plan`, `profiles`, `styles`, `router` and `components` conformance suites. The
+remaining runtime suites (logic, actions, data-sources, SSR, codec) remain later WPs and report
+explicit `SKIP` in the reference runner.
 
 - Package: `@bitcode/ui-json`, version `0.1.0`, `private: true`, ESM, Node `>=22.18`, **zero runtime
   dependencies**, MIT.
@@ -25,9 +29,12 @@ runner.
   carry `$schema`/`schema_version`/`specVersion`; only conformance wrappers carry
   `specVersion: "v1"`. A document root is `root` (plus optional `inputs`, `slots`, `state`,
   `dataSources`, `uses`, `logic`).
-- Exports: `.` (`src/index.ts`), `./expressions` (`src/expressions/index.ts`), `./conformance`
-  (`src/conformance/index.ts`). `src/` is pure TypeScript: no Node/fs/process/DOM access, no
-  `eval`/`new Function`, no dependencies.
+- Exports (10 subpaths): `.` (`src/index.ts`), `./expressions` (`src/expressions/index.ts`),
+  `./conformance` (`src/conformance/index.ts`), `./validation` (`src/validation/index.ts`),
+  `./components` (`src/components/index.ts`), `./style` (`src/style/index.ts`), `./profile`
+  (`src/profile/index.ts`), `./router` (`src/router/index.ts`), `./form` (`src/form/index.ts`) and
+  `./compiler` (`src/compiler/index.ts`). `src/` is pure TypeScript: no Node/fs/process/DOM access,
+  no `eval`/`new Function`, no dependencies.
 - Typed component commands: manifests declare `commands`; documents invoke them only through the
   `command` action (`target`, `command`, optional `input`). There are no `methods`/`invoke`/ref
   handles.
@@ -37,12 +44,19 @@ runner.
 ```
 spec/               normative v1 specification (14 normative documents + index; 15 Markdown files; see spec/README.md)
 schema/v1/          7 JSON Schema draft 2020-12 files (self-contained, local $refs, Ajv-validated)
-conformance/        canonical manifest (13 suites / 379 cases): 13 expression fixtures (214 cases) + 7 text-expression fixtures (133 cases) + samples for the 11 other suites
-examples/           71 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases
+conformance/        canonical manifest (13 suites / 786 cases): expressions 214, text-expressions 133, document 46, render-plan 43, profiles 36, router 90, styles 65, components 143, plus 16 cases in the 5 skipped suites (logic, actions, ssr, data-sources, codec)
+examples/           86 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases
 src/expressions/    TypeScript reference core: AST, operators, paths, permissions, 77 builtins, expression text parser/canonicalizer, validator, evaluator, serializer, legacy envelope
-src/conformance/    pure conformance manifest/fixture validation + runner
+src/validation/     Layer 2 semantic validator, document validation, diagnostics helpers, form path/name grammars
+src/components/     component manifest validation/normalization, registry, semver, builtin catalog, normative ui/raw-html sanitizer
+src/style/          style catalog, capability gates, className parser, style validation, style resolution
+src/profile/        profile manifest validation, six baseline manifests, capability predicates, HydrationSnapshot build/validate/serialize/compare
+src/router/         RouterDocument/DocumentHead validation, compileRouter, resolveRoute (matching, guards, redirects, head, outlets, requirements)
+src/form/           ui/form validation rule compiler (19 rule types, safe regexp subset, path maps)
+src/compiler/       compileDocument -> CompiledDocument and renderPlan -> RenderPlan (control flow, flags, bindings, dependencies)
+src/conformance/    pure conformance manifest/fixture validation + runner (8 implemented suites, 5 explicit SKIP)
 scripts/            non-production checks: schema validation + conformance runner (fs + Ajv live here only)
-test/               Node built-in test runner suites (schema, semantic, render-plan, drift, conformance, conformance-runner, text runner, hygiene, expressions, operators, permissions, legacy fixtures)
+test/               Node built-in test runner suites (schema, semantic, render-plan, drift, conformance, conformance-runner, text runner, hygiene, expressions, operators, permissions, legacy fixtures, compiler, style, components, profile, router, form)
 handoffs/           work-package handoff + Checklist A
 .github/workflows/  CI (Node 24, npm ci, validate:schema, typecheck, npm test, conformance)
 ```
@@ -100,27 +114,59 @@ separate style/data root schema.
   `i18nPluralRules`, `diagnosticSink`; never ambient platform state, `Intl`, files or network).
   `parseExpressionText` canonicalizes the v1 text grammar to deterministic, schema-valid five-kind
   ASTs with limits (4096 UTF-16 code units, AST depth 64, lambda depth 2, parser nesting 256) and security rules.
-- `src/conformance/` - `validateManifest`, `validateFixtureWrapper`, `runConformance`. Validates
-  manifest/fixtures structurally (no fs), executes the `expressions` and `text-expressions` suites,
-  reports the other 11 contract suites explicitly as skipped, accepts all 15 `expect.kind` values
-  structurally and enforces per-suite kinds, and validates the new fixture shapes (document
-  `manifest`/`profile`, logic, render-plan, profile, action, SSR, text-expression, router, style,
-  data-source, component and codec cases). The legacy `__IGNORE__` sentinel is accepted only in
-  legacy fixtures.
+- `src/validation/` - Layer 2 semantic validator (`validateDocument`, `validateSemantics`), document
+  validation (`validateDocument` accepts additive `profile`, `profileManifest`, `manifests`,
+  `logicModules`, `rawHtmlAllowlist`), `makeDiagnostic`/`diagnosticSeverity` helpers and the
+  shared form path/name grammars. `test/helpers/semantics.mjs` is a thin wrapper over this runtime.
+- `src/components/` - `validateComponentManifest` (alias `validateManifest` from `./components`),
+  `normalizeManifest`, `BUILTIN_MANIFESTS` (15 `ui/*` types), semver parsing/range resolution,
+  `buildRegistry`, `resolveComponentVersion`, `resolveManifestDependencies`, `checkCompositeContract`
+  and the normative `sanitizeRawHtml`/`validateRawHtmlAsset`/`validateRawHtmlSrc` helpers.
+- `src/style/` - the closed style catalog (`STYLE_PROPERTY_NAMES` 49 names), capability gates,
+  `parseClassName`/`classNameToStyle`, `validateStyleNode`/`validateContainer`/`validateTransition`/
+  `validateAnimation` and `resolveStyle` (precedence merge, expression deferral/evaluation, tokens).
+- `src/profile/` - `validateProfile`, `resolveProfileManifest`, `baselineProfiles()` (six profiles),
+  capability predicates (`profileSupportsAction`, `profileSupportsEffect`, `profileSupportsRouter`,
+  `profileDescriptorsInert`, ...) and HydrationSnapshot helpers (`buildHydrationSnapshot`,
+  `validateHydrationSnapshot`, `serializeHydrationSnapshot`, `compareHydrationSnapshots`).
+- `src/router/` - `validateRouter`/`validateHead`, `compileRouter`, `resolveRoute` (first-match
+  nested matching, params/query decoding, layout slots/`$outlet`, sync/async guards with injected
+  resolver/timeout/abort, redirects/loops, head/meta merge, requirements, keep-alive, transitions,
+  error boundaries, HTTP status mapping, profile rejection). Guards fail closed: route-scope
+  expressions referencing `values`/`data`/`services` are rejected statically
+  (`EXPR_PATH_UNAUTHORIZED`, §4.1), an async guard `expr` evaluation error never calls the host
+  resolver, a malformed guard never resolves as "no guard" (compile diagnostics surface as a 500
+  outcome), and an async guard requires an injected `clock` with `setTimeout` to enforce its
+  timeout — without one resolution fails loud with `ROUTER_GUARD_ERROR` instead of hanging.
+- `src/form/` - `compileValidationRule`/`compileValidationRuleList`/`compileFormValidation`/
+  `compileFieldRules` for the 19 closed validation rule types, safe regexp subset and form path maps.
+- `src/compiler/` - `compileDocument(document, options?) -> CompiledDocument` and `renderPlan(compiled,
+  options?) -> RenderPlan` per `spec/render-plan-v1.md`: deterministic keys (main/repeat frames, slot
+  numbering, composite boundaries), five RenderPlan node kinds, effective flag inheritance, absolute
+  bindings, transitive dependency sets, deferred/inert descriptors, requirements, validation rules,
+  i18n/a11y, error nodes and limits. Compile-time validation errors are surfaced inside error nodes;
+  `compiled.diagnostics` carries warnings only.
+- `src/conformance/` - `validateManifest` (conformance manifest), `validateFixtureWrapper`,
+  `runConformance` (async). Validates manifest/fixtures structurally (no fs), executes the eight
+  implemented suites (`expressions`, `text-expressions`, `document`, `render-plan`, `profiles`,
+  `router`, `styles`, `components`; 770 cases), reports the five remaining contract suites (`logic`,
+  `actions`, `ssr`, `data-sources`, `codec`; 16 cases) explicitly as skipped, accepts all 15
+  `expect.kind` values structurally and enforces per-suite kinds, and validates all case shapes.
+  The legacy `__IGNORE__` sentinel is accepted only in legacy fixtures.
 
 ## Conformance
 
 Canonical manifest and fixtures live in [`conformance/README.md`](conformance/README.md):
-13 suites / 379 total cases. The 13 expression fixtures (214 cases; 9 legacy fixtures
+13 suites / 786 total cases. The 13 expression fixtures (214 cases; 9 legacy fixtures
 byte-identical, 9/9 sha256 parity), the 7 text-expression fixtures (133 cases: `sample.json` 3,
 `grammar.json` 30, `sugar.json` 11, `lambdas.json` 15, `errors.json` 39, `operators.json` 27,
-`limits.json` 8) plus sample fixtures for
-`logic` (3), `document` (3), `render-plan` (2), `profiles` (2), `actions` (2), `ssr` (1),
-`router` (3), `styles` (2), `data-sources` (3), `components` (4) and `codec` (7). Today the
-reference runner passes the `expressions` suite (214/214) and the `text-expressions` suite
-(133/133), and reports the 32 cases in the 11 remaining suites explicitly as skipped (never passed).
+`limits.json` 8), the WP-UJ-03 fixtures for `document` (4 files, 46 cases), `render-plan` (3 files,
+43 cases), `profiles` (3 files, 36 cases), `router` (4 files, 90 cases), `styles` (3 files, 65 cases)
+and `components` (4 files, 143 cases), plus sample fixtures for `logic` (3), `actions` (2), `ssr` (1),
+`data-sources` (3) and `codec` (7). The reference runner passes all eight implemented suites (770/770
+cases) and reports the 16 cases in the 5 remaining suites explicitly as skipped (never passed).
 
-Examples: [`examples/README.md`](examples/README.md) - 71 positive artifacts, 230 schema-negative
+Examples: [`examples/README.md`](examples/README.md) - 86 positive artifacts, 230 schema-negative
 examples and 32 semantic-negative cases per `examples/negative/semantic/` (the semantic checker is
 test-only and explicitly not a runtime validator).
 
@@ -128,10 +174,10 @@ test-only and explicitly not a runtime validator).
 
 ```bash
 npm ci                    # install pinned devDependencies (ajv 8.20.0, typescript 7.1.2; exact)
-npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 71 positives, reject 230 negatives
+npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 86 positives, reject 230 negatives
 npm run typecheck         # tsc --noEmit (strict, noEmit, src/**/*.ts)
-npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression suites
-npm run conformance       # reference runner: 214 expressions + 133 text-expressions cases pass; 32 cases in 11 remaining suites skipped explicitly
+npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression/compiler/style/components/profile/router/form suites (292 tests)
+npm run conformance       # reference runner: 770 passed, 0 failed, 16 skipped across 13 suites / 786 cases
 ```
 
 Node `>=22.18` is required (tests and the reference core are imported as TypeScript via Node's
@@ -147,15 +193,17 @@ devDependencies used only by tests/scripts/toolchain.
 | WP-UJ-02b | In-place v1 spec revision (locked contract + Amendment 1/2), new specs/schemas/examples/tests, TS toolchain | Done |
 | WP-UJ-02d | v1 completeness (Amendment 3, zero deferral): every remaining v1 feature finalized in spec/schema/examples/conformance/tests; six profiles; Q66/Q75/TS dist pinned | Done |
 | WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Done |
-| WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Planned |
+| WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Done |
 | WP-UJ-04 | Logic layer runtime (Layer P + Layer H) and logic/action conformance | Planned |
 | WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
 | WP-UJ-06 | Playground + `ui-json manifest generate|check` tooling | Planned |
 
-Only the expression reference core (including `parseExpressionText`) and conformance runner are
-exported today; document validation, logic, RenderPlan, codec and Go runtimes land in later WPs. The component
-manifest contract is final v1 (WP-UJ-02d, zero deferral); manifest `generate`/`check` CLI, npm
-scripts and the CI drift gate are delivered by WP-UJ-06 / WP-UI-18.
+The expression reference core (including `parseExpressionText`), the WP-UJ-03 static compile plane
+(validation, components, style, profile/hydration, router, form rules, compiler/RenderPlan) and the
+conformance runner are exported today; logic/action runtime, SSR HTML renderer, codecs and Go
+runtimes land in later WPs. The component manifest contract is final v1 (WP-UJ-02d, zero deferral);
+manifest `generate`/`check` CLI, npm scripts and the CI drift gate are delivered by WP-UJ-06 /
+WP-UI-18.
 
 ## License
 

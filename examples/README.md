@@ -12,7 +12,7 @@ Every example is validated by `npm run validate:schema` and `npm test`.
 | `positive/router/` (6) | `schema/v1/router.schema.json` | validate |
 | `positive/profile/` (6) | `schema/v1/profile.schema.json` | validate |
 | `positive/render-plan/` (8) | `schema/v1/render-plan.schema.json` | validate |
-| `positive/conformance/` (15) | `schema/v1/conformance.schema.json` | validate |
+| `positive/conformance/` (30) | `schema/v1/conformance.schema.json` | validate |
 | `negative/ui-json/` (70) | `schema/v1/ui-json.schema.json` | be rejected |
 | `negative/logic/` (18) | `schema/v1/logic.schema.json` | be rejected |
 | `negative/component-manifest/` (29) | `schema/v1/component-manifest.schema.json` | be rejected |
@@ -22,7 +22,7 @@ Every example is validated by `npm run validate:schema` and `npm test`.
 | `negative/conformance/` (32) | `schema/v1/conformance.schema.json` | be rejected |
 | `negative/semantic/<name>/` (32) | none (schema-valid on purpose) | trigger the expected semantic codes via the test-only checker |
 
-Totals: 71 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases.
+Totals: 86 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases.
 
 Examples are plain definition documents: they contain no `$schema`, `schema_version`,
 `specVersion` (except conformance wrappers), no profile field inside documents, and no host
@@ -66,6 +66,15 @@ references.
   `text-expressions` cases across 7 fixtures (sample 3, grammar 30, sugar 11, lambdas 15, errors 39,
   operators 27, limits 8); `profile-fixture.json` includes a
   router-only `profileCase` (`PROFILE_ROUTER_UNSUPPORTED` on `email`).
+  WP-UJ-03 adds 15 mirrored fixture wrappers (30 files total in this folder):
+  `document-valid-fixture.json`, `document-diagnostics-fixture.json`, `document-raw-html-fixture.json`,
+  `render-plan-control-flow-fixture.json`, `render-plan-elements-fixture.json`,
+  `profiles-valid-fixture.json`, `profiles-rejections-fixture.json`, `styles-catalog-fixture.json`,
+  `styles-diagnostics-fixture.json`, `router-matching-fixture.json`,
+  `router-guards-redirects-fixture.json`, `router-validation-fixture.json`,
+  `components-manifests-fixture.json`, `components-registry-fixture.json` and
+  `components-composite-contract-fixture.json`; each mirrors the cases of the same-named file under
+  `conformance/` (`document/valid.json`, `document/diagnostics.json`, ...).
 
 ## Semantic negative examples (schema-valid; test-only checker)
 
@@ -131,3 +140,8 @@ Additional lock tests:
   `conformance-text-runner.test.mjs` - expression reference-core semantics (incl. text parser/
   canonicalizer, A5/i18n/object builtins, optional paths), text-suite runner pass/fail/skip and the
   frozen legacy fixtures.
+- `test/compiler.test.mjs`, `test/style.test.mjs`, `test/components.test.mjs`,
+  `test/profile.test.mjs`, `test/router.test.mjs`, `test/form.test.mjs` - WP-UJ-03 unit suites for
+  `compileDocument`/`renderPlan`, the style engine, component manifest/registry/raw-html, profiles
+  and hydration snapshots, router validate/compile/resolve and the form validation rule compiler;
+  `test/conformance-runner.test.mjs` covers pass/fail/mismatch/skip for every implemented suite.

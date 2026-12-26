@@ -1,0 +1,1544 @@
+{
+  "specVersion": "v1",
+  "name": "routerValidation",
+  "description": "Router validation fixtures: route/document structure, head descriptors, meta, keepAlive, transition, requirements, layout, guards, redirects, profiles and resolve-time failures.",
+  "suite": "router",
+  "cases": [
+    {
+      "id": "router-validate-duplicate-name",
+      "description": "duplicate route names are rejected",
+      "router": {
+        "name": "dup-name",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "dup",
+            "to": "app/a"
+          },
+          {
+            "path": "/b",
+            "name": "dup",
+            "to": "app/b"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_DUPLICATE_ROUTE",
+        "pathPattern": "^routes\\[1\\]\\.name$"
+      }
+    },
+    {
+      "id": "router-validate-duplicate-path",
+      "description": "duplicate normalized route patterns are rejected",
+      "router": {
+        "name": "dup-path",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a1",
+            "to": "app/a"
+          },
+          {
+            "path": "/a",
+            "name": "a2",
+            "to": "app/a"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_DUPLICATE_ROUTE",
+        "pathPattern": "^routes\\[1\\]\\.path$"
+      }
+    },
+    {
+      "id": "router-validate-duplicate-param",
+      "description": "repeated :param in a route chain is rejected",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "orders",
+            "children": [
+              {
+                "path": "lines/:id",
+                "name": "line",
+                "to": "app/line"
+              }
+            ]
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_DUPLICATE_ROUTE",
+        "pathPattern": "^routes\\[0\\]\\.children\\[0\\]\\.path$"
+      }
+    },
+    {
+      "id": "router-validate-nested-absolute",
+      "description": "child route path must be relative",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/sales",
+            "name": "sales",
+            "children": [
+              {
+                "path": "/orders",
+                "name": "orders",
+                "to": "app/orders"
+              }
+            ]
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_NESTED_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.children\\[0\\]\\.path$"
+      }
+    },
+    {
+      "id": "router-validate-nested-invalid-pattern",
+      "description": "child route path must match the relative path grammar",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/sales",
+            "name": "sales",
+            "children": [
+              {
+                "path": "bad path",
+                "name": "bad",
+                "to": "app/bad"
+              }
+            ]
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_NESTED_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.children\\[0\\]\\.path$"
+      }
+    },
+    {
+      "id": "router-validate-root-path-invalid",
+      "description": "root route path must be absolute",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "no-slash",
+            "name": "a",
+            "to": "app/a"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.path$"
+      }
+    },
+    {
+      "id": "router-validate-route-requires-target",
+      "description": "route requires to, redirect or children",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/empty",
+            "name": "empty"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]$"
+      }
+    },
+    {
+      "id": "router-validate-to-invalid",
+      "description": "route to must be a component type",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "NotAType"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.to$"
+      }
+    },
+    {
+      "id": "router-validate-name-invalid",
+      "description": "route name must match the identifier grammar",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "1bad",
+            "to": "app/a"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.name$"
+      }
+    },
+    {
+      "id": "router-validate-unknown-route-field",
+      "description": "unknown route fields are rejected",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "foo": "bar"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_UNKNOWN_FIELD",
+        "pathPattern": "^routes\\[0\\]\\.foo$"
+      }
+    },
+    {
+      "id": "router-validate-unknown-root-field",
+      "description": "unknown RouterDocument fields are rejected",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a"
+          }
+        ],
+        "extra": 1
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_UNKNOWN_FIELD",
+        "pathPattern": "^extra$"
+      }
+    },
+    {
+      "id": "router-validate-missing-name",
+      "description": "RouterDocument name is required",
+      "router": {
+        "routes": [
+          {
+            "path": "/",
+            "to": "app/home"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^name$"
+      }
+    },
+    {
+      "id": "router-validate-routes-empty",
+      "description": "RouterDocument routes must be non-empty",
+      "router": {
+        "name": "empty-router",
+        "routes": []
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes$"
+      }
+    },
+    {
+      "id": "router-validate-titlekey-head-conflict",
+      "description": "route cannot declare both titleKey and head.title",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "titleKey": "a.title",
+            "head": {
+              "title": "Static"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_CONFLICT",
+        "pathPattern": "^routes\\[0\\]\\.head\\.title$"
+      }
+    },
+    {
+      "id": "router-validate-head-canonical",
+      "description": "head canonical must be an absolute http(s) URL or root-relative path",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "canonical": "ftp://example.com/a"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.canonical$"
+      }
+    },
+    {
+      "id": "router-validate-head-robots",
+      "description": "head robots must be a closed enum value",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "robots": "bogus"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.robots$"
+      }
+    },
+    {
+      "id": "router-validate-head-title-empty",
+      "description": "head title must be non-empty",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "title": ""
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.title$"
+      }
+    },
+    {
+      "id": "router-validate-head-key-grammar",
+      "description": "head text key must match the i18n key grammar",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "title": {
+                "key": "BadKey"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.title\\.key$"
+      }
+    },
+    {
+      "id": "router-validate-head-og-type",
+      "description": "openGraph type must be a closed enum value",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "openGraph": {
+                "type": "bogus"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.openGraph\\.type$"
+      }
+    },
+    {
+      "id": "router-validate-head-og-locale",
+      "description": "openGraph locale must be xx or xx-YY",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "openGraph": {
+                "locale": "english"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.openGraph\\.locale$"
+      }
+    },
+    {
+      "id": "router-validate-head-og-empty",
+      "description": "openGraph must be a non-empty object",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "openGraph": {}
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.openGraph$"
+      }
+    },
+    {
+      "id": "router-validate-head-twitter-site",
+      "description": "twitter site must match @handle",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "twitter": {
+                "site": "invalid"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.twitter\\.site$"
+      }
+    },
+    {
+      "id": "router-validate-head-jsonld-empty",
+      "description": "jsonLd array must be non-empty",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "jsonLd": []
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.jsonLd$"
+      }
+    },
+    {
+      "id": "router-validate-head-jsonld-entry",
+      "description": "jsonLd entries must be objects",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "jsonLd": [
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.jsonLd\\[0\\]$"
+      }
+    },
+    {
+      "id": "router-validate-head-lang",
+      "description": "head lang must be a BCP-47 language tag",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "lang": "x"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.lang$"
+      }
+    },
+    {
+      "id": "router-validate-head-dir",
+      "description": "head dir must be ltr or rtl",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "dir": "up"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_HEAD_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.head\\.dir$"
+      }
+    },
+    {
+      "id": "router-validate-head-unknown-field",
+      "description": "unknown head fields are rejected",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "head": {
+              "bogus": "x"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_UNKNOWN_FIELD",
+        "pathPattern": "^routes\\[0\\]\\.head\\.bogus$"
+      }
+    },
+    {
+      "id": "router-validate-meta-non-scalar",
+      "description": "route meta values must be scalars",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "meta": {
+              "nested": {
+                "a": 1
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.meta\\.nested$"
+      }
+    },
+    {
+      "id": "router-validate-meta-too-many-keys",
+      "description": "route meta allows at most 64 keys",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "meta": {
+              "k0": 0,
+              "k1": 1,
+              "k2": 2,
+              "k3": 3,
+              "k4": 4,
+              "k5": 5,
+              "k6": 6,
+              "k7": 7,
+              "k8": 8,
+              "k9": 9,
+              "k10": 10,
+              "k11": 11,
+              "k12": 12,
+              "k13": 13,
+              "k14": 14,
+              "k15": 15,
+              "k16": 16,
+              "k17": 17,
+              "k18": 18,
+              "k19": 19,
+              "k20": 20,
+              "k21": 21,
+              "k22": 22,
+              "k23": 23,
+              "k24": 24,
+              "k25": 25,
+              "k26": 26,
+              "k27": 27,
+              "k28": 28,
+              "k29": 29,
+              "k30": 30,
+              "k31": 31,
+              "k32": 32,
+              "k33": 33,
+              "k34": 34,
+              "k35": 35,
+              "k36": 36,
+              "k37": 37,
+              "k38": 38,
+              "k39": 39,
+              "k40": 40,
+              "k41": 41,
+              "k42": 42,
+              "k43": 43,
+              "k44": 44,
+              "k45": 45,
+              "k46": 46,
+              "k47": 47,
+              "k48": 48,
+              "k49": 49,
+              "k50": 50,
+              "k51": 51,
+              "k52": 52,
+              "k53": 53,
+              "k54": 54,
+              "k55": 55,
+              "k56": 56,
+              "k57": 57,
+              "k58": 58,
+              "k59": 59,
+              "k60": 60,
+              "k61": 61,
+              "k62": 62,
+              "k63": 63,
+              "k64": 64
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.meta$"
+      }
+    },
+    {
+      "id": "router-validate-keepalive-max",
+      "description": "keepAlive.max must be in 1..50",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "keepAlive": {
+              "max": 0
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_KEEP_ALIVE_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.keepAlive\\.max$"
+      }
+    },
+    {
+      "id": "router-validate-keepalive-evict",
+      "description": "keepAlive.evict must be lru or fifo",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "keepAlive": {
+              "evict": "random"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_KEEP_ALIVE_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.keepAlive\\.evict$"
+      }
+    },
+    {
+      "id": "router-validate-transition-name",
+      "description": "transition object name must be a non-none closed token",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "transition": {
+              "name": "none",
+              "duration": 200
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_TRANSITION_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.transition\\.name$"
+      }
+    },
+    {
+      "id": "router-validate-transition-duration",
+      "description": "transition duration must be in 50..2000 ms",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "transition": {
+              "name": "fade",
+              "duration": 10
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_TRANSITION_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.transition\\.duration$"
+      }
+    },
+    {
+      "id": "router-validate-transition-easing",
+      "description": "transition easing must be a closed enum value",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "transition": {
+              "name": "fade",
+              "duration": 100,
+              "easing": "bounce"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_TRANSITION_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.transition\\.easing$"
+      }
+    },
+    {
+      "id": "router-validate-transition-token",
+      "description": "transition string must be in the closed token set",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "transition": "bogus"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_TRANSITION_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.transition$"
+      }
+    },
+    {
+      "id": "router-validate-requirement-preload",
+      "description": "requirement preload must be ssr, client or both",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "requirements": {
+              "dataSources": [
+                {
+                  "key": "orders",
+                  "source": "records.list",
+                  "preload": "hydration"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_REQUIREMENT_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.requirements\\.dataSources\\[0\\]\\.preload$"
+      }
+    },
+    {
+      "id": "router-validate-requirement-empty",
+      "description": "requirements.dataSources must be a non-empty array",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "requirements": {
+              "dataSources": []
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_REQUIREMENT_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.requirements\\.dataSources$"
+      }
+    },
+    {
+      "id": "router-validate-requirement-duplicate-key",
+      "description": "requirement keys must be unique",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "requirements": {
+              "dataSources": [
+                {
+                  "key": "orders",
+                  "source": "records.list",
+                  "preload": "ssr"
+                },
+                {
+                  "key": "orders",
+                  "source": "records.show",
+                  "preload": "client"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_REQUIREMENT_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.requirements\\.dataSources\\[1\\]\\.key$"
+      }
+    },
+    {
+      "id": "router-validate-layout-invalid",
+      "description": "layout must be a component type or layout object",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "layout": 5
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_LAYOUT_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.layout$"
+      }
+    },
+    {
+      "id": "router-validate-layout-slot-collision",
+      "description": "layout slot binding name must not collide with the content slot",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "layout": {
+              "type": "app/shell",
+              "slot": "header",
+              "slots": {
+                "header": {
+                  "$outlet": "default"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_LAYOUT_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.layout\\.slots\\.header$"
+      }
+    },
+    {
+      "id": "router-validate-outlet-root-not-default",
+      "description": "root route outlet may only be default",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "outlet": "sidebar"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_NESTED_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.outlet$"
+      }
+    },
+    {
+      "id": "router-validate-outlet-invalid-name",
+      "description": "route outlet must match the slot-name grammar",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/sales",
+            "name": "a",
+            "to": "app/a",
+            "children": [
+              {
+                "path": "list",
+                "name": "list",
+                "to": "app/list",
+                "outlet": "Bad"
+              }
+            ]
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_NESTED_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.children\\[0\\]\\.outlet$"
+      }
+    },
+    {
+      "id": "router-validate-guard-invalid",
+      "description": "guard must be boolean, expression, or async guard object",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "guard": 42
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.guard$"
+      }
+    },
+    {
+      "id": "router-validate-guard-async-key",
+      "description": "async guard key must match the key grammar",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "guard": {
+              "key": "Bad Key"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.guard\\.key$"
+      }
+    },
+    {
+      "id": "router-validate-guard-async-timeout",
+      "description": "async guard timeoutMs must be in 100..60000",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "guard": {
+              "key": "canView",
+              "timeoutMs": 50
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.guard\\.timeoutMs$"
+      }
+    },
+    {
+      "id": "router-validate-redirect-invalid-shape",
+      "description": "redirect must be a string or object",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "redirect": 42
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_UNKNOWN_REDIRECT",
+        "pathPattern": "^routes\\[0\\]\\.redirect$"
+      }
+    },
+    {
+      "id": "router-validate-redirect-replace-type",
+      "description": "redirect replace must be a boolean",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "redirect": {
+              "to": "/a",
+              "replace": "yes"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_UNKNOWN_REDIRECT",
+        "pathPattern": "^routes\\[0\\]\\.redirect\\.replace$"
+      }
+    },
+    {
+      "id": "router-validate-redirect-unknown-target",
+      "description": "redirect to an undeclared route name is rejected",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "redirect": {
+              "to": "missing"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_UNKNOWN_ROUTE",
+        "pathPattern": "^routes\\[0\\]\\.redirect$"
+      }
+    },
+    {
+      "id": "router-validate-error-boundary-invalid",
+      "description": "route errorBoundary must be a component type",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "errorBoundary": "not a type"
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.errorBoundary$"
+      }
+    },
+    {
+      "id": "router-validate-children-empty",
+      "description": "route children must be non-empty",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "children": []
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.children$"
+      }
+    },
+    {
+      "id": "router-validate-not-found-invalid",
+      "description": "router notFound must be a component type",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a"
+          }
+        ],
+        "notFound": "Bad"
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^notFound$"
+      }
+    },
+    {
+      "id": "router-validate-email-profile",
+      "description": "email profile rejects RouterDocuments at compile time",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a"
+          }
+        ]
+      },
+      "profile": "email",
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_ROUTER_UNSUPPORTED"
+      }
+    },
+    {
+      "id": "router-validate-print-profile",
+      "description": "print profile rejects RouterDocuments at compile time",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a"
+          }
+        ]
+      },
+      "profile": "print",
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_ROUTER_UNSUPPORTED"
+      }
+    },
+    {
+      "id": "router-validate-slot-missing",
+      "description": "child outlet must be provided by the ancestor layout",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/sales",
+            "name": "sales",
+            "layout": {
+              "type": "app/shell",
+              "slot": "default",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "detail",
+                "name": "detail",
+                "to": "app/detail",
+                "outlet": "sidebar"
+              }
+            ]
+          }
+        ]
+      },
+      "location": {
+        "path": "/sales/detail"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_SLOT_MISSING",
+        "pathPattern": "^outlet$"
+      }
+    },
+    {
+      "id": "router-validate-requirement-when-not-boolean",
+      "description": "requirement when must evaluate to a boolean at resolve time",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "requirements": {
+              "dataSources": [
+                {
+                  "key": "orders",
+                  "source": "records.list",
+                  "preload": "ssr",
+                  "when": "1 + 1"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/a"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_REQUIREMENT_INVALID",
+        "pathPattern": "^requirements\\.orders\\.when$"
+      }
+    },
+    {
+      "id": "router-validate-malformed-location-query",
+      "description": "malformed percent-encoding in the query string reports ROUTER_UNKNOWN_ROUTE at location",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a"
+          }
+        ]
+      },
+      "location": {
+        "path": "/a?x=%zz"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_UNKNOWN_ROUTE",
+        "pathPattern": "^location$"
+      }
+    },
+    {
+      "id": "router-validate-guard-forbidden-root",
+      "description": "async guard expr referencing values outside route scope is EXPR_PATH_UNAUTHORIZED (Checklist B F1)",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "guard": {
+              "key": "check",
+              "expr": "values.admin == true"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/a"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "EXPR_PATH_UNAUTHORIZED",
+        "pathPattern": "^routes\\[0\\]\\.guard\\.expr$"
+      }
+    },
+    {
+      "id": "router-validate-malformed-guard",
+      "description": "guard object that is neither boolean, expression nor async guard is invalid and never compiles to no-guard (Checklist B F1)",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "guard": {
+              "$expr": "permissions.facts.canView"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/a"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.guard$"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1462 @@
+{
+  "specVersion": "v1",
+  "name": "renderPlanControlFlow",
+  "description": "RenderPlan control flow fixtures: $if/$elif/$else, $for items/where/empty/nested, input defaults, slot fallback/args and runtime error nodes.",
+  "suite": "render-plan",
+  "cases": [
+    {
+      "id": "plan-if-true",
+      "description": "true $if branch renders the then node",
+      "document": {
+        "name": "if-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$if": "values.show",
+            "then": {
+              "type": "ui/text",
+              "props": {
+                "text": "Visible"
+              }
+            },
+            "else": {
+              "type": "ui/text",
+              "props": {
+                "text": "Hidden"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "show": true
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:2",
+                "type": "ui/text",
+                "props": {
+                  "text": "Visible"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                }
+              }
+            ],
+            "dependencies": [
+              "values.show"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-if-else",
+      "description": "false $if branch renders the else node",
+      "document": {
+        "name": "if-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$if": "values.show",
+            "then": {
+              "type": "ui/text",
+              "props": {
+                "text": "Visible"
+              }
+            },
+            "else": {
+              "type": "ui/text",
+              "props": {
+                "text": "Hidden"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "show": false
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:3",
+                "type": "ui/text",
+                "props": {
+                  "text": "Hidden"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                }
+              }
+            ],
+            "dependencies": [
+              "values.show"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-if-elif",
+      "description": "$if elif branch renders when the first condition is false",
+      "document": {
+        "name": "elif-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$if": "values.tier > 2",
+            "then": {
+              "type": "ui/text",
+              "props": {
+                "text": "High"
+              }
+            },
+            "elif": [
+              {
+                "when": "values.tier > 0",
+                "then": {
+                  "type": "ui/text",
+                  "props": {
+                    "text": "Medium"
+                  }
+                }
+              }
+            ],
+            "else": {
+              "type": "ui/text",
+              "props": {
+                "text": "Low"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "tier": 1
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:3",
+                "type": "ui/text",
+                "props": {
+                  "text": "Medium"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                }
+              }
+            ],
+            "dependencies": [
+              "values.tier"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-if-first-branch",
+      "description": "$if first branch wins when multiple conditions are true",
+      "document": {
+        "name": "elif-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$if": "values.tier > 2",
+            "then": {
+              "type": "ui/text",
+              "props": {
+                "text": "High"
+              }
+            },
+            "elif": [
+              {
+                "when": "values.tier > 0",
+                "then": {
+                  "type": "ui/text",
+                  "props": {
+                    "text": "Medium"
+                  }
+                }
+              }
+            ],
+            "else": {
+              "type": "ui/text",
+              "props": {
+                "text": "Low"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "tier": 3
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:2",
+                "type": "ui/text",
+                "props": {
+                  "text": "High"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                }
+              }
+            ],
+            "dependencies": [
+              "values.tier"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-if-no-branch",
+      "description": "$if with no else renders nothing when false",
+      "document": {
+        "name": "if-only-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$if": "values.show",
+            "then": {
+              "type": "ui/text",
+              "props": {
+                "text": "Visible"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "show": false
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "dependencies": [
+              "values.show"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-for-items",
+      "description": "$for renders each item with key/index and rebased plan keys",
+      "document": {
+        "name": "for-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "key": "args.row.id"
+            },
+            "children": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.row.label"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "rows": [
+            {
+              "id": "a",
+              "label": "Alpha"
+            },
+            {
+              "id": "b",
+              "label": "Beta"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "repeat",
+                "key": "repeat:1",
+                "items": [
+                  {
+                    "key": "a",
+                    "index": 0,
+                    "node": {
+                      "kind": "element",
+                      "key": "ui/text:1.0.0",
+                      "type": "ui/text",
+                      "props": {
+                        "text": "Alpha"
+                      },
+                      "flags": {
+                        "disabled": false,
+                        "readOnly": false,
+                        "required": false
+                      },
+                      "dependencies": [
+                        "args.row"
+                      ]
+                    }
+                  },
+                  {
+                    "key": "b",
+                    "index": 1,
+                    "node": {
+                      "kind": "element",
+                      "key": "ui/text:1.1.0",
+                      "type": "ui/text",
+                      "props": {
+                        "text": "Beta"
+                      },
+                      "flags": {
+                        "disabled": false,
+                        "readOnly": false,
+                        "required": false
+                      },
+                      "dependencies": [
+                        "args.row"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ],
+            "dependencies": [
+              "args.row",
+              "values.rows"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-for-where",
+      "description": "$for where filters items while preserving source indices",
+      "document": {
+        "name": "for-where-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "where": "args.row.active",
+              "key": "args.row.id"
+            },
+            "children": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.row.label"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "rows": [
+            {
+              "id": "a",
+              "label": "Alpha",
+              "active": false
+            },
+            {
+              "id": "b",
+              "label": "Beta",
+              "active": true
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "repeat",
+                "key": "repeat:1",
+                "items": [
+                  {
+                    "key": "b",
+                    "index": 1,
+                    "node": {
+                      "kind": "element",
+                      "key": "ui/text:1.1.0",
+                      "type": "ui/text",
+                      "props": {
+                        "text": "Beta"
+                      },
+                      "flags": {
+                        "disabled": false,
+                        "readOnly": false,
+                        "required": false
+                      },
+                      "dependencies": [
+                        "args.row"
+                      ]
+                    }
+                  }
+                ]
+              }
+            ],
+            "dependencies": [
+              "args.row",
+              "values.rows"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-for-empty",
+      "description": "$for empty branch renders when no items are kept",
+      "document": {
+        "name": "for-empty-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "key": "args.i"
+            },
+            "children": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.row.label"
+                }
+              }
+            },
+            "empty": {
+              "type": "ui/text",
+              "props": {
+                "text": "No rows"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "rows": []
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "repeat",
+                "key": "repeat:1",
+                "items": [],
+                "empty": [
+                  {
+                    "kind": "element",
+                    "key": "ui/text:1.empty.0",
+                    "type": "ui/text",
+                    "props": {
+                      "text": "No rows"
+                    },
+                    "flags": {
+                      "disabled": false,
+                      "readOnly": false,
+                      "required": false
+                    }
+                  }
+                ]
+              }
+            ],
+            "dependencies": [
+              "args.i",
+              "args.row",
+              "values.rows"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-for-nested",
+      "description": "nested $for loops rebase inner plan keys and keep both loop scopes",
+      "document": {
+        "name": "for-nested-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "key": "args.row.label"
+            },
+            "children": {
+              "$for": {
+                "items": "args.row.tags",
+                "as": "tag",
+                "index": "j",
+                "key": "args.j"
+              },
+              "children": {
+                "type": "ui/text",
+                "props": {
+                  "text": {
+                    "$expr": "args.tag"
+                  },
+                  "params": {
+                    "row": {
+                      "$expr": "args.row.label"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "rows": [
+            {
+              "label": "A",
+              "tags": [
+                "x",
+                "y"
+              ]
+            },
+            {
+              "label": "B",
+              "tags": [
+                "z"
+              ]
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Section"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "repeat",
+                "key": "repeat:1",
+                "items": [
+                  {
+                    "key": "A",
+                    "index": 0,
+                    "node": {
+                      "kind": "repeat",
+                      "key": "repeat:1.0.0",
+                      "items": [
+                        {
+                          "key": "0",
+                          "index": 0,
+                          "node": {
+                            "kind": "element",
+                            "key": "ui/text:1.0.0.0.0",
+                            "type": "ui/text",
+                            "props": {
+                              "text": "x",
+                              "params": {
+                                "row": "A"
+                              }
+                            },
+                            "flags": {
+                              "disabled": false,
+                              "readOnly": false,
+                              "required": false
+                            },
+                            "dependencies": [
+                              "args.row",
+                              "args.tag"
+                            ]
+                          }
+                        },
+                        {
+                          "key": "1",
+                          "index": 1,
+                          "node": {
+                            "kind": "element",
+                            "key": "ui/text:1.0.0.1.0",
+                            "type": "ui/text",
+                            "props": {
+                              "text": "y",
+                              "params": {
+                                "row": "A"
+                              }
+                            },
+                            "flags": {
+                              "disabled": false,
+                              "readOnly": false,
+                              "required": false
+                            },
+                            "dependencies": [
+                              "args.row",
+                              "args.tag"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "key": "B",
+                    "index": 1,
+                    "node": {
+                      "kind": "repeat",
+                      "key": "repeat:1.1.0",
+                      "items": [
+                        {
+                          "key": "0",
+                          "index": 0,
+                          "node": {
+                            "kind": "element",
+                            "key": "ui/text:1.1.0.0.0",
+                            "type": "ui/text",
+                            "props": {
+                              "text": "z",
+                              "params": {
+                                "row": "B"
+                              }
+                            },
+                            "flags": {
+                              "disabled": false,
+                              "readOnly": false,
+                              "required": false
+                            },
+                            "dependencies": [
+                              "args.row",
+                              "args.tag"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ],
+            "dependencies": [
+              "args.j",
+              "args.row",
+              "args.tag",
+              "values.rows"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-input-default",
+      "description": "document input default is bound into args",
+      "document": {
+        "name": "input-doc",
+        "inputs": {
+          "orderId": {
+            "type": "string",
+            "default": "ORD-1"
+          }
+        },
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$expr": "args.orderId"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "args": {}
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/text:0",
+            "type": "ui/text",
+            "props": {
+              "text": "ORD-1"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "dependencies": [
+              "args.orderId"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-input-provided",
+      "description": "provided input value is used instead of the default",
+      "document": {
+        "name": "input-doc",
+        "inputs": {
+          "orderId": {
+            "type": "string",
+            "default": "ORD-1"
+          }
+        },
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$expr": "args.orderId"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "args": {
+          "orderId": "ORD-42"
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/text:0",
+            "type": "ui/text",
+            "props": {
+              "text": "ORD-42"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "dependencies": [
+              "args.orderId"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-slot-fallback",
+      "description": "$slot renders the document slot fallback when no caller content exists",
+      "document": {
+        "name": "slot-fallback-doc",
+        "slots": {
+          "header": {
+            "fallback": {
+              "type": "ui/text",
+              "props": {
+                "text": "Fallback header"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "ui/card",
+          "children": {
+            "$slot": "header"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "slot",
+                "key": "slot:header",
+                "name": "header",
+                "children": [
+                  {
+                    "kind": "element",
+                    "key": "ui/text:1",
+                    "type": "ui/text",
+                    "props": {
+                      "text": "Fallback header"
+                    },
+                    "flags": {
+                      "disabled": false,
+                      "readOnly": false,
+                      "required": false
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-slot-args",
+      "description": "$slot merges typed args with defaults and exposes them to fallback nodes",
+      "document": {
+        "name": "slot-args-doc",
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "default": "Default"
+              },
+              "count": {
+                "type": "number",
+                "default": 2
+              }
+            },
+            "fallback": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.title"
+                },
+                "params": {
+                  "count": {
+                    "$expr": "args.count"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "ui/card",
+          "children": {
+            "$slot": "header",
+            "args": {
+              "title": "Orders"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "slot",
+                "key": "slot:header",
+                "name": "header",
+                "children": [
+                  {
+                    "kind": "element",
+                    "key": "ui/text:1",
+                    "type": "ui/text",
+                    "props": {
+                      "text": "Orders",
+                      "params": {
+                        "count": 2
+                      }
+                    },
+                    "flags": {
+                      "disabled": false,
+                      "readOnly": false,
+                      "required": false
+                    },
+                    "dependencies": [
+                      "args.count",
+                      "args.title"
+                    ]
+                  }
+                ],
+                "args": {
+                  "title": "Orders",
+                  "count": 2
+                }
+              }
+            ],
+            "dependencies": [
+              "args.count",
+              "args.title"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-diagnostic-if-condition-not-boolean",
+      "description": "$if condition must evaluate to a boolean",
+      "document": {
+        "name": "if-error",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$if": "values.count",
+            "then": {
+              "type": "ui/text",
+              "props": {
+                "text": "x"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "count": 1
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_CONDITION_NOT_BOOLEAN",
+        "pathPattern": "^root\\.children\\.\\$if$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-if-path-missing",
+      "description": "missing $if path becomes an error node",
+      "document": {
+        "name": "if-error",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$if": "values.missing",
+            "then": {
+              "type": "ui/text",
+              "props": {
+                "text": "x"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "EXPR_PATH_MISSING",
+        "pathPattern": "^root\\.children\\.\\$if$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-prop-path-missing",
+      "description": "missing prop expression path becomes an error node",
+      "document": {
+        "name": "prop-error",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$expr": "values.missing"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "EXPR_PATH_MISSING",
+        "pathPattern": "^root\\.props\\.text$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-for-items-not-array",
+      "description": "$for items must evaluate to an array",
+      "document": {
+        "name": "for-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "key": "args.row.id"
+            },
+            "children": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.row.label"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "rows": "nope"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_FOR_ITEMS_NOT_ARRAY",
+        "pathPattern": "^root\\.children\\.\\$for\\.items$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-for-key-duplicate",
+      "description": "$for item keys must be unique",
+      "document": {
+        "name": "for-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "key": "args.row.id"
+            },
+            "children": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.row.label"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "rows": [
+            {
+              "id": "a",
+              "label": "A"
+            },
+            {
+              "id": "a",
+              "label": "B"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_FOR_KEY_DUPLICATE",
+        "pathPattern": "^root\\.children\\.\\$for\\.key$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-for-key-invalid",
+      "description": "$for key must resolve to a non-empty string or finite number",
+      "document": {
+        "name": "for-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "key": "args.row.id"
+            },
+            "children": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.row.label"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "rows": [
+            {
+              "id": null,
+              "label": "A"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_FOR_KEY_INVALID",
+        "pathPattern": "^root\\.children\\.\\$for\\.key$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-for-where-not-boolean",
+      "description": "$for where must evaluate to a boolean",
+      "document": {
+        "name": "for-error",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Section"
+          },
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "where": "args.row.label",
+              "key": "args.i"
+            },
+            "children": {
+              "type": "ui/text",
+              "props": {
+                "text": "x"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "rows": [
+            {
+              "label": "A"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_FOR_WHERE_NOT_BOOLEAN",
+        "pathPattern": "^root\\.children\\.\\$for\\.where$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-slot-required-missing",
+      "description": "required slot without caller content or fallback becomes an error node",
+      "document": {
+        "name": "slot-required-doc",
+        "slots": {
+          "header": {
+            "required": true
+          }
+        },
+        "root": {
+          "type": "ui/card",
+          "children": {
+            "$slot": "header"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SLOT_MISSING",
+        "pathPattern": "^root\\.children\\.\\$slot$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-input-required-missing",
+      "description": "required document input missing from scope fails the plan",
+      "document": {
+        "name": "required-input-doc",
+        "inputs": {
+          "orderId": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$expr": "args.orderId"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "args": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_INPUT_REQUIRED_MISSING",
+        "pathPattern": "^inputs\\.orderId$"
+      }
+    },
+    {
+      "id": "plan-diagnostic-input-type-mismatch",
+      "description": "document input value must match the declared type",
+      "document": {
+        "name": "required-input-doc",
+        "inputs": {
+          "orderId": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$expr": "args.orderId"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "args": {
+          "orderId": 5
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_INPUT_TYPE_MISMATCH",
+        "pathPattern": "^inputs\\.orderId$"
+      }
+    }
+  ]
+}

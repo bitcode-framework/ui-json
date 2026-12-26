@@ -58,13 +58,20 @@ test('package.json meets the pinned package contract', () => {
   }
 });
 
-test('package.json exports the reference core entry points (WP-UJ-02)', () => {
+test('package.json exports the reference core entry points (WP-UJ-02 + WP-UJ-03)', () => {
   const pkg = readJson(path.join(root, 'package.json'));
   assert.equal(pkg.types, 'src/index.ts');
   assert.deepEqual(pkg.exports, {
     '.': './src/index.ts',
     './expressions': './src/expressions/index.ts',
     './conformance': './src/conformance/index.ts',
+    './validation': './src/validation/index.ts',
+    './components': './src/components/index.ts',
+    './style': './src/style/index.ts',
+    './profile': './src/profile/index.ts',
+    './router': './src/router/index.ts',
+    './form': './src/form/index.ts',
+    './compiler': './src/compiler/index.ts',
   });
   assert.ok(pkg.files.includes('src'), 'npm files must include src');
   assert.equal(pkg.scripts.conformance, 'node scripts/run-conformance.mjs');

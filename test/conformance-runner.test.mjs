@@ -49,9 +49,9 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 214 expression cases, 133 text-expression cases and 32 explicitly skipped cases', () => {
+test('runner passes the real manifest: 8 implemented suites (770 cases) and 5 explicitly skipped suites (16 cases)', async () => {
   const { manifest, fixtures } = loadRealFixtures();
-  const report = runConformance({ manifest, fixtures });
+  const report = await runConformance({ manifest, fixtures });
 
   assert.equal(report.ok, true, JSON.stringify({ fatal: report.fatal, failures: report.failures }));
   assert.deepEqual(report.fatal, []);
@@ -103,17 +103,47 @@ test('runner passes the real manifest: 214 expression cases, 133 text-expression
   assert.equal(textExpressions.failed, 0);
   assert.deepEqual(textExpressions.skippedCases, []);
 
+  const implemented = [
+    [
+      'document',
+      ['document/sample.json', 'document/valid.json', 'document/diagnostics.json', 'document/raw-html.json'],
+      46,
+    ],
+    [
+      'render-plan',
+      ['render-plan/sample.json', 'render-plan/control-flow.json', 'render-plan/elements.json'],
+      43,
+    ],
+    ['profiles', ['profiles/sample.json', 'profiles/valid.json', 'profiles/rejections.json'], 36],
+    ['router', ['router/sample.json', 'router/matching.json', 'router/guards-redirects.json', 'router/validation.json'], 90],
+    ['styles', ['styles/sample.json', 'styles/catalog.json', 'styles/diagnostics.json'], 65],
+    [
+      'components',
+      [
+        'components/sample.json',
+        'components/manifests.json',
+        'components/registry.json',
+        'components/composite-contract.json',
+      ],
+      143,
+    ],
+  ];
+  for (const [suiteName, fixtures, cases] of implemented) {
+    const suite = report.suites.find((item) => item.suite === suiteName);
+    assert.ok(suite, `${suiteName} suite report`);
+    assert.equal(suite.status, 'implemented');
+    assert.deepEqual(suite.fixtures, fixtures);
+    assert.equal(suite.cases, cases);
+    assert.equal(suite.passed, cases);
+    assert.equal(suite.failed, 0);
+    assert.deepEqual(suite.skippedCases, []);
+  }
+
   const skipped = [
     ['logic', 'logic/sample.json', 3],
-    ['document', 'document/sample.json', 3],
-    ['render-plan', 'render-plan/sample.json', 2],
-    ['profiles', 'profiles/sample.json', 2],
     ['actions', 'actions/sample.json', 2],
     ['ssr', 'ssr/sample.json', 1],
-    ['router', 'router/sample.json', 3],
-    ['styles', 'styles/sample.json', 2],
     ['data-sources', 'data-sources/sample.json', 3],
-    ['components', 'components/sample.json', 4],
     ['codec', 'codec/sample.json', 7],
   ];
   for (const [suiteName, fixture, cases] of skipped) {
@@ -130,72 +160,72 @@ test('runner passes the real manifest: 214 expression cases, 133 text-expression
     assert.match(suite.skippedCases[0].reason, /not implemented/);
   }
 
-  assert.equal(report.totalCases, 379);
-  assert.equal(report.totalPassed, 347);
+  assert.equal(report.totalCases, 786);
+  assert.equal(report.totalPassed, 770);
   assert.equal(report.totalFailed, 0);
-  assert.equal(report.totalSkipped, 32);
+  assert.equal(report.totalSkipped, 16);
 });
 
-test('suite filter and implemented suite selection behave explicitly', () => {
+test('suite filter and implemented suite selection behave explicitly', async () => {
   const { manifest, fixtures } = loadRealFixtures();
 
-  const onlyProfiles = runConformance({ manifest, fixtures }, { suites: ['profiles'] });
+  const onlyProfiles = await runConformance({ manifest, fixtures }, { suites: ['profiles'] });
   assert.equal(onlyProfiles.ok, true);
   assert.deepEqual(onlyProfiles.suites.map((suite) => suite.suite), ['profiles']);
-  assert.equal(onlyProfiles.totalPassed, 0);
-  assert.equal(onlyProfiles.totalSkipped, 2);
+  assert.equal(onlyProfiles.totalPassed, 36);
+  assert.equal(onlyProfiles.totalSkipped, 0);
 
-  const onlyExpressions = runConformance({ manifest, fixtures }, { suites: ['expressions'] });
+  const onlyExpressions = await runConformance({ manifest, fixtures }, { suites: ['expressions'] });
   assert.equal(onlyExpressions.ok, true);
   assert.deepEqual(onlyExpressions.suites.map((suite) => suite.suite), ['expressions']);
   assert.equal(onlyExpressions.totalPassed, 214);
 
-  const onlyText = runConformance({ manifest, fixtures }, { suites: ['text-expressions'] });
+  const onlyText = await runConformance({ manifest, fixtures }, { suites: ['text-expressions'] });
   assert.equal(onlyText.ok, true);
   assert.deepEqual(onlyText.suites.map((suite) => suite.suite), ['text-expressions']);
   assert.equal(onlyText.totalPassed, 133);
   assert.equal(onlyText.totalSkipped, 0);
 
-  const textOnlyImplemented = runConformance(
+  const textOnlyImplemented = await runConformance(
     { manifest, fixtures },
     { implementedSuites: ['text-expressions'] },
   );
   assert.equal(textOnlyImplemented.ok, true);
   assert.equal(textOnlyImplemented.totalPassed, 133);
-  assert.equal(textOnlyImplemented.totalSkipped, 32 + 214);
+  assert.equal(textOnlyImplemented.totalSkipped, 653);
   assert.equal(
     textOnlyImplemented.suites.find((suite) => suite.suite === 'expressions')?.status,
     'skipped',
   );
 
-  const unsupported = runConformance({ manifest, fixtures }, { implementedSuites: ['profiles'] });
+  const unsupported = await runConformance({ manifest, fixtures }, { implementedSuites: ['logic'] });
   assert.equal(unsupported.ok, false);
-  assert.ok(unsupported.fatal.some((message) => /no executor for suite 'profiles'/.test(message)));
+  assert.ok(unsupported.fatal.some((message) => /no executor for suite 'logic'/.test(message)));
 
-  const unknownImplemented = runConformance({ manifest, fixtures }, { implementedSuites: ['bogus'] });
+  const unknownImplemented = await runConformance({ manifest, fixtures }, { implementedSuites: ['bogus'] });
   assert.equal(unknownImplemented.ok, false);
   assert.ok(unknownImplemented.fatal.some((message) => /unknown suite 'bogus'/.test(message)));
 
-  const nothingImplemented = runConformance({ manifest, fixtures }, { implementedSuites: [] });
+  const nothingImplemented = await runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 379);
+  assert.equal(nothingImplemented.totalSkipped, 786);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
-  const unknownFilter = runConformance({ manifest, fixtures }, { suites: ['bogus'] });
+  const unknownFilter = await runConformance({ manifest, fixtures }, { suites: ['bogus'] });
   assert.equal(unknownFilter.ok, false);
   assert.ok(unknownFilter.fatal.some((message) => /suites filter: unknown suite 'bogus'/.test(message)));
 
-  const duplicateFilter = runConformance({ manifest, fixtures }, { suites: ['expressions', 'expressions'] });
+  const duplicateFilter = await runConformance({ manifest, fixtures }, { suites: ['expressions', 'expressions'] });
   assert.equal(duplicateFilter.ok, false);
   assert.ok(duplicateFilter.fatal.some((message) => /duplicate suite 'expressions'/.test(message)));
 
-  const emptyFilter = runConformance({ manifest, fixtures }, { suites: [] });
+  const emptyFilter = await runConformance({ manifest, fixtures }, { suites: [] });
   assert.equal(emptyFilter.ok, false);
   assert.ok(emptyFilter.fatal.some((message) => /must not be empty/.test(message)));
 });
 
-test('manifest fatal validation stops execution before any case runs', () => {
+test('manifest fatal validation stops execution before any case runs', async () => {
   const badManifests = [
     [null, /manifest: must be a JSON object/],
     [{}, /specVersion must be 'v1'/],
@@ -246,7 +276,7 @@ test('manifest fatal validation stops execution before any case runs', () => {
     ],
   ];
   for (const [manifest, pattern] of badManifests) {
-    const report = runConformance({ manifest, fixtures: {} });
+    const report = await runConformance({ manifest, fixtures: {} });
     assert.equal(report.ok, false, JSON.stringify(manifest));
     assert.ok(
       report.fatal.some((message) => pattern.test(message)),
@@ -258,8 +288,8 @@ test('manifest fatal validation stops execution before any case runs', () => {
   }
 });
 
-test('manifest validation hook errors become fatal entries', () => {
-  const report = runConformance(
+test('manifest validation hook errors become fatal entries', async () => {
+  const report = await runConformance(
     {
       manifest: probeManifest(),
       fixtures: { 'expressions/probe.json': probeFixture([probeCase()]) },
@@ -270,9 +300,9 @@ test('manifest validation hook errors become fatal entries', () => {
   assert.ok(report.fatal.includes('manifest schema: custom manifest problem'));
 });
 
-test('fixture loading and wrapper validation failures are fatal before case execution', () => {
+test('fixture loading and wrapper validation failures are fatal before case execution', async () => {
   const manifest = probeManifest();
-  const missing = runConformance({ manifest, fixtures: {} });
+  const missing = await runConformance({ manifest, fixtures: {} });
   assert.equal(missing.ok, false);
   assert.ok(missing.fatal.includes('expressions/probe.json: fixture not loaded'));
 
@@ -303,7 +333,7 @@ test('fixture loading and wrapper validation failures are fatal before case exec
     [probeFixture([probeCase({ expect: { kind: 'value', value: 1, code: 'X' } })]), /unknown field 'code'/],
   ];
   for (const [fixture, pattern] of badFixtures) {
-    const report = runConformance({
+    const report = await runConformance({
       manifest,
       fixtures: { 'expressions/probe.json': fixture },
     });
@@ -316,8 +346,8 @@ test('fixture loading and wrapper validation failures are fatal before case exec
   }
 });
 
-test('fixture schema hook errors are additive fatal entries', () => {
-  const report = runConformance(
+test('fixture schema hook errors are additive fatal entries', async () => {
+  const report = await runConformance(
     {
       manifest: probeManifest(),
       fixtures: { 'expressions/probe.json': probeFixture([probeCase()]) },
@@ -328,8 +358,8 @@ test('fixture schema hook errors are additive fatal entries', () => {
   assert.ok(report.fatal.includes('expressions/probe.json: schema: ajv says no'));
 });
 
-test('case failures report fixture, suite, caseId, expected, actual and a message', () => {
-  const report = runProbe([probeCase({ expect: { kind: 'value', value: 2 } })]);
+test('case failures report fixture, suite, caseId, expected, actual and a message', async () => {
+  const report = await runProbe([probeCase({ expect: { kind: 'value', value: 2 } })]);
   assert.equal(report.ok, false);
   assert.equal(report.totalCases, 1);
   assert.equal(report.totalPassed, 0);
@@ -347,9 +377,9 @@ test('case failures report fixture, suite, caseId, expected, actual and a messag
   assert.match(failure.message, /expected value 2/);
 });
 
-test('error expectations compare code and pathPattern against path or nodePath', () => {
+test('error expectations compare code and pathPattern against path or nodePath', async () => {
   const wrongOp = op('xor', lit(true), lit(false));
-  const passing = runProbe([
+  const passing = await runProbe([
     probeCase({
       expr: wrongOp,
       expect: { kind: 'error', code: 'EXPR_OP_ARITY', pathPattern: '^op$' },
@@ -357,7 +387,7 @@ test('error expectations compare code and pathPattern against path or nodePath',
   ]);
   assert.equal(passing.ok, true, JSON.stringify(passing.failures));
 
-  const pathPassing = runProbe([
+  const pathPassing = await runProbe([
     probeCase({
       expr: pathNode('values.missing'),
       scope: { values: {} },
@@ -366,7 +396,7 @@ test('error expectations compare code and pathPattern against path or nodePath',
   ]);
   assert.equal(pathPassing.ok, true, JSON.stringify(pathPassing.failures));
 
-  const wrongCode = runProbe([
+  const wrongCode = await runProbe([
     probeCase({
       expr: wrongOp,
       expect: { kind: 'error', code: 'EXPR_OP_TYPE' },
@@ -376,7 +406,7 @@ test('error expectations compare code and pathPattern against path or nodePath',
   assert.equal(wrongCode.failures[0].actual.kind, 'error');
   assert.equal(wrongCode.failures[0].actual.code, 'EXPR_OP_ARITY');
 
-  const wrongPattern = runProbe([
+  const wrongPattern = await runProbe([
     probeCase({
       expr: wrongOp,
       expect: { kind: 'error', code: 'EXPR_OP_ARITY', pathPattern: '^call$' },
@@ -386,13 +416,13 @@ test('error expectations compare code and pathPattern against path or nodePath',
   assert.match(wrongPattern.failures[0].message, /path matching/);
 });
 
-test('denied expectations and unauthorized errors both match EXPR_PATH_UNAUTHORIZED', () => {
+test('denied expectations and unauthorized errors both match EXPR_PATH_UNAUTHORIZED', async () => {
   const base = {
     expr: pathNode('values.secret'),
     scope: { values: { secret: 5 } },
     permissions: { allowedValueFields: ['name'] },
   };
-  const denied = runProbe([
+  const denied = await runProbe([
     probeCase({
       ...base,
       expect: { kind: 'denied', reason: 'unauthorized-field' },
@@ -400,7 +430,7 @@ test('denied expectations and unauthorized errors both match EXPR_PATH_UNAUTHORI
   ]);
   assert.equal(denied.ok, true, JSON.stringify(denied.failures));
 
-  const asError = runProbe([
+  const asError = await runProbe([
     probeCase({
       ...base,
       expect: { kind: 'error', code: 'EXPR_PATH_UNAUTHORIZED' },
@@ -408,7 +438,7 @@ test('denied expectations and unauthorized errors both match EXPR_PATH_UNAUTHORI
   ]);
   assert.equal(asError.ok, true, JSON.stringify(asError.failures));
 
-  const service = runProbe([
+  const service = await runProbe([
     probeCase({
       expr: pathNode('services.secret'),
       scope: { services: { secret: 'x' } },
@@ -418,7 +448,7 @@ test('denied expectations and unauthorized errors both match EXPR_PATH_UNAUTHORI
   ]);
   assert.equal(service.ok, true, JSON.stringify(service.failures));
 
-  const wrongReason = runProbe([
+  const wrongReason = await runProbe([
     probeCase({
       ...base,
       expect: { kind: 'denied', reason: 'unauthorized-service' },
@@ -429,8 +459,8 @@ test('denied expectations and unauthorized errors both match EXPR_PATH_UNAUTHORI
   assert.equal(wrongReason.failures[0].actual.reason, 'unauthorized-field');
 });
 
-test('case permissions override scope permissions', () => {
-  const scopeAllowed = runProbe([
+test('case permissions override scope permissions', async () => {
+  const scopeAllowed = await runProbe([
     probeCase({
       expr: pathNode('values.secret'),
       scope: { values: { secret: 5 }, permissions: { allowedValueFields: ['secret'] } },
@@ -440,7 +470,7 @@ test('case permissions override scope permissions', () => {
   ]);
   assert.equal(scopeAllowed.ok, true, JSON.stringify(scopeAllowed.failures));
 
-  const caseAllowed = runProbe([
+  const caseAllowed = await runProbe([
     probeCase({
       expr: pathNode('values.secret'),
       scope: { values: { secret: 5 }, permissions: { allowedValueFields: [] } },
@@ -451,14 +481,14 @@ test('case permissions override scope permissions', () => {
   assert.equal(caseAllowed.ok, true, JSON.stringify(caseAllowed.failures));
 });
 
-test('legacy __IGNORE__ sentinel asserts ISO-8601 UTC and is forbidden in v1 fixtures', () => {
+test('legacy __IGNORE__ sentinel asserts ISO-8601 UTC and is forbidden in v1 fixtures', async () => {
   const legacyNow = probeFixture([
     probeCase({
       expr: call('date.now'),
       expect: { kind: 'value', value: '__IGNORE__' },
     }),
   ]);
-  const passing = runConformance(
+  const passing = await runConformance(
     {
       manifest: probeManifest(),
       fixtures: { 'expressions/probe.json': legacyNow },
@@ -470,7 +500,7 @@ test('legacy __IGNORE__ sentinel asserts ISO-8601 UTC and is forbidden in v1 fix
   const notIso = probeFixture([
     probeCase({ expr: lit('yesterday'), expect: { kind: 'value', value: '__IGNORE__' } }),
   ]);
-  const failing = runConformance({
+  const failing = await runConformance({
     manifest: probeManifest(),
     fixtures: { 'expressions/probe.json': notIso },
   });
@@ -481,7 +511,7 @@ test('legacy __IGNORE__ sentinel asserts ISO-8601 UTC and is forbidden in v1 fix
     [probeCase({ expr: lit('2020-01-01T00:00:00.000Z'), expect: { kind: 'value', value: '__IGNORE__' } })],
     { specVersion: 'v1', suite: 'expressions' },
   );
-  const forbidden = runConformance({
+  const forbidden = await runConformance({
     manifest: probeManifest(),
     fixtures: { 'expressions/probe.json': v1Forbidden },
   });
@@ -489,7 +519,7 @@ test('legacy __IGNORE__ sentinel asserts ISO-8601 UTC and is forbidden in v1 fix
   assert.ok(forbidden.fatal.some((message) => /legacy-only sentinel/.test(message)));
 });
 
-test('clock and locale options are validated and forwarded to date.now', () => {
+test('clock and locale options are validated and forwarded to date.now', async () => {
   const fixture = probeFixture(
     [
       probeCase({
@@ -502,24 +532,24 @@ test('clock and locale options are validated and forwarded to date.now', () => {
   const manifest = probeManifest();
   const fixtures = { 'expressions/probe.json': fixture };
 
-  const pass = runConformance({ manifest, fixtures }, { clock: '2020-05-06T07:08:09.123Z' });
+  const pass = await runConformance({ manifest, fixtures }, { clock: '2020-05-06T07:08:09.123Z' });
   assert.equal(pass.ok, true, JSON.stringify(pass.failures));
   assert.equal(pass.clock, '2020-05-06T07:08:09.123Z');
 
-  const fail = runConformance({ manifest, fixtures });
+  const fail = await runConformance({ manifest, fixtures });
   assert.equal(fail.ok, false);
   assert.equal(fail.clock, '2026-01-01T00:00:00.000Z');
 
-  const badClock = runConformance({ manifest, fixtures }, { clock: 'not-a-date' });
+  const badClock = await runConformance({ manifest, fixtures }, { clock: 'not-a-date' });
   assert.equal(badClock.ok, false);
   assert.ok(badClock.fatal.some((message) => /options\.clock/.test(message)));
 
-  const badLocale = runConformance({ manifest, fixtures }, { locale: '' });
+  const badLocale = await runConformance({ manifest, fixtures }, { locale: '' });
   assert.equal(badLocale.ok, false);
   assert.ok(badLocale.fatal.some((message) => /options\.locale/.test(message)));
 });
 
-test('clock must be a full ISO-8601 instant with time and Z/offset', () => {
+test('clock must be a full ISO-8601 instant with time and Z/offset', async () => {
   const manifest = probeManifest();
   const fixtures = { 'expressions/probe.json': probeFixture([probeCase()]) };
   for (const clock of [
@@ -540,7 +570,7 @@ test('clock must be a full ISO-8601 instant with time and Z/offset', () => {
     'not-a-date',
     '',
   ]) {
-    const report = runConformance({ manifest, fixtures }, { clock });
+    const report = await runConformance({ manifest, fixtures }, { clock });
     assert.equal(report.ok, false, clock);
     assert.ok(
       report.fatal.some((message) => /options\.clock/.test(message)),
@@ -558,12 +588,12 @@ test('clock must be a full ISO-8601 instant with time and Z/offset', () => {
     '2026-01-01T00:00:00-0530',
     '2026-01-01T00:00:00+23:59',
   ]) {
-    const report = runConformance({ manifest, fixtures }, { clock });
+    const report = await runConformance({ manifest, fixtures }, { clock });
     assert.equal(report.ok, true, `${clock}: ${JSON.stringify({ fatal: report.fatal, failures: report.failures })}`);
   }
 });
 
-test('permissions snapshots in fixtures must be objects with the supported snapshot fields', () => {
+test('permissions snapshots in fixtures must be objects with the supported snapshot fields', async () => {
   const badCasePermissions = [
     null,
     [],
@@ -579,7 +609,7 @@ test('permissions snapshots in fixtures must be objects with the supported snaps
     { unknownField: [] },
   ];
   for (const permissions of badCasePermissions) {
-    const report = runProbe([probeCase({ permissions })]);
+    const report = await runProbe([probeCase({ permissions })]);
     assert.equal(report.ok, false, JSON.stringify(permissions));
     assert.ok(
       report.fatal.some((message) => /permissions/.test(message)),
@@ -587,7 +617,7 @@ test('permissions snapshots in fixtures must be objects with the supported snaps
     );
     assert.deepEqual(report.suites, []);
   }
-  const badScopePermissions = runProbe([
+  const badScopePermissions = await runProbe([
     probeCase({ scope: { values: {}, permissions: 'denied' } }),
   ]);
   assert.equal(badScopePermissions.ok, false);
@@ -596,7 +626,7 @@ test('permissions snapshots in fixtures must be objects with the supported snaps
     JSON.stringify(badScopePermissions.fatal),
   );
 
-  const valid = runProbe([
+  const valid = await runProbe([
     probeCase({
       scope: {
         values: { name: 'Ada' },
@@ -614,8 +644,8 @@ test('permissions snapshots in fixtures must be objects with the supported snaps
   assert.equal(valid.ok, true, JSON.stringify({ fatal: valid.fatal, failures: valid.failures }));
 });
 
-test('expect.kind is enforced structurally per suite', () => {
-  const expressionsValid = runProbe([probeCase({ expect: { kind: 'valid' } })]);
+test('expect.kind is enforced structurally per suite', async () => {
+  const expressionsValid = await runProbe([probeCase({ expect: { kind: 'valid' } })]);
   assert.equal(expressionsValid.ok, false);
   assert.ok(
     expressionsValid.fatal.some((message) =>
@@ -623,7 +653,7 @@ test('expect.kind is enforced structurally per suite', () => {
     ),
     JSON.stringify(expressionsValid.fatal),
   );
-  const expressionsPlan = runProbe([
+  const expressionsPlan = await runProbe([
     probeCase({ expect: { kind: 'plan', plan: { root: null } } }),
   ]);
   assert.equal(expressionsPlan.ok, false);
@@ -642,9 +672,16 @@ test('expect.kind is enforced structurally per suite', () => {
     specVersion: 'v1',
     name: 'probe-profile',
     suite: 'profiles',
-    cases: [{ id: 'profile-1', manifest: { profile: 'web' }, document: { name: 'x' }, expect }],
+    cases: [
+      {
+        id: 'profile-1',
+        manifest: { profile: 'web-ssr', capabilities: { rawHtml: false, layerH: false, actions: [] } },
+        document: { name: 'x', root: { type: 'ui/raw-html', props: { html: '<p>x</p>' } } },
+        expect,
+      },
+    ],
   });
-  const wrongProfile = runConformance({
+  const wrongProfile = await runConformance({
     manifest: profilesManifest,
     fixtures: { 'profiles/probe.json': profileFixture({ kind: 'value', value: 1 }) },
   });
@@ -655,12 +692,667 @@ test('expect.kind is enforced structurally per suite', () => {
     ),
     JSON.stringify(wrongProfile.fatal),
   );
-  const diagnosticProfile = runConformance({
+  const diagnosticProfile = await runConformance({
     manifest: profilesManifest,
     fixtures: {
       'profiles/probe.json': profileFixture({ kind: 'diagnostic', code: 'PROFILE_RAWHTML_UNSUPPORTED' }),
     },
   });
   assert.equal(diagnosticProfile.ok, true, JSON.stringify(diagnosticProfile.fatal));
-  assert.equal(diagnosticProfile.totalSkipped, 1);
+  assert.equal(diagnosticProfile.totalPassed, 1);
+  assert.equal(diagnosticProfile.totalSkipped, 0);
+});
+
+const runSuiteProbe = (suite, cases, options = {}) => {
+  const fixturePath = `${suite}/probe.json`;
+  return runConformance(
+    {
+      manifest: { specVersion: 'v1', name: 'probeSuite', suites: [{ suite, fixtures: [fixturePath] }] },
+      fixtures: { [fixturePath]: { specVersion: 'v1', name: 'probe', suite, cases } },
+    },
+    options,
+  );
+};
+
+const documentValidCase = {
+  id: 'doc-1',
+  document: { name: 'home', root: { type: 'ui/text', props: { textKey: 'a.b' } } },
+  expect: { kind: 'valid' },
+};
+
+const documentInvalidCase = {
+  id: 'doc-2',
+  document: { name: 'bad', root: { type: 'ui/text', props: { bogus: 'x' } } },
+  expect: { kind: 'diagnostic', code: 'UI_PROP_UNKNOWN', pathPattern: '^root\\.props\\.bogus$' },
+};
+
+test('document suite reports valid, diagnostic and manifest-driven passes and mismatches', async () => {
+  const passing = await runSuiteProbe('document', [documentValidCase, documentInvalidCase]);
+  assert.equal(passing.ok, true, JSON.stringify(passing));
+  assert.equal(passing.totalPassed, 2);
+  assert.equal(passing.totalFailed, 0);
+  assert.equal(passing.suites[0].status, 'implemented');
+  assert.deepEqual(passing.suites[0].fixtures, ['document/probe.json']);
+  assert.deepEqual(passing.suites[0].skippedCases, []);
+
+  const validMismatch = await runSuiteProbe('document', [
+    { ...documentInvalidCase, id: 'doc-3', expect: { kind: 'valid' } },
+  ]);
+  assert.equal(validMismatch.ok, false);
+  const validFailure = validMismatch.failures[0];
+  assert.equal(validFailure.fixture, 'document/probe.json');
+  assert.equal(validFailure.suite, 'document');
+  assert.equal(validFailure.caseId, 'doc-3');
+  assert.equal(validFailure.message, 'expected valid, got errors [UI_PROP_UNKNOWN]');
+  assert.deepEqual(validFailure.expected, { kind: 'valid' });
+  assert.equal(validFailure.actual.kind, 'diagnostics');
+  assert.equal(validFailure.actual.diagnostics[0].code, 'UI_PROP_UNKNOWN');
+  assert.equal(validFailure.actual.diagnostics[0].path, 'root.props.bogus');
+
+  const wrongCode = await runSuiteProbe('document', [
+    { ...documentInvalidCase, id: 'doc-4', expect: { kind: 'diagnostic', code: 'UI_EVENT_UNKNOWN' } },
+  ]);
+  assert.equal(wrongCode.ok, false);
+  assert.equal(wrongCode.failures[0].message, 'expected diagnostic UI_EVENT_UNKNOWN, got [UI_PROP_UNKNOWN]');
+
+  const wrongPath = await runSuiteProbe('document', [
+    {
+      ...documentInvalidCase,
+      id: 'doc-5',
+      expect: { kind: 'diagnostic', code: 'UI_PROP_UNKNOWN', pathPattern: '^root\\.props\\.other$' },
+    },
+  ]);
+  assert.equal(wrongPath.ok, false);
+  assert.equal(
+    wrongPath.failures[0].message,
+    'expected diagnostic UI_PROP_UNKNOWN path matching /^root\\.props\\.other$/, got [root.props.bogus]',
+  );
+
+  const customManifests = await runSuiteProbe('document', [
+    {
+      id: 'doc-6',
+      document: { name: 'chart-page', root: { type: 'acme/chart', props: { title: 'Sales' } } },
+      manifests: {
+        'acme/chart': {
+          type: 'acme/chart',
+          version: '1.0.0',
+          tier: 'native',
+          profiles: ['web'],
+          props: { title: { type: 'string' } },
+          implementation: { web: './chart.ts' },
+        },
+      },
+      expect: { kind: 'valid' },
+    },
+  ]);
+  assert.equal(customManifests.ok, true, JSON.stringify(customManifests));
+  assert.equal(customManifests.totalPassed, 1);
+
+  const profileRejected = await runSuiteProbe('document', [
+    {
+      id: 'doc-7',
+      document: { name: 'raw', root: { type: 'ui/raw-html', props: { html: '<p>Hi</p>' } } },
+      profile: 'web-ssr',
+      expect: { kind: 'diagnostic', code: 'PROFILE_RAWHTML_UNSUPPORTED' },
+    },
+    {
+      id: 'doc-8',
+      document: { name: 'raw', root: { type: 'ui/raw-html', props: { html: '<p>Hi</p>' } } },
+      manifest: {
+        profile: 'web',
+        capabilities: { rawHtml: false, layerH: true, actions: ['local'], components: ['ui/raw-html'] },
+      },
+      expect: { kind: 'diagnostic', code: 'PROFILE_RAWHTML_UNSUPPORTED' },
+    },
+  ]);
+  assert.equal(profileRejected.ok, true, JSON.stringify(profileRejected));
+  assert.equal(profileRejected.totalPassed, 2);
+});
+
+const basePlanCase = {
+  id: 'plan-1',
+  document: { name: 'mini', root: { type: 'ui/text', props: { textKey: 'mini.text' } } },
+  profile: 'web',
+  scope: {},
+  expect: {
+    kind: 'plan',
+    diagnostics: ['UI_I18N_KEY_MISSING'],
+    plan: {
+      profile: 'web',
+      root: {
+        kind: 'element',
+        key: 'ui/text:0',
+        type: 'ui/text',
+        props: { textKey: 'mini.text' },
+        flags: { disabled: false, readOnly: false, required: false },
+      },
+    },
+  },
+};
+
+test('render-plan suite compares the resolved plan and root diagnostics exactly', async () => {
+  const passing = await runSuiteProbe('render-plan', [basePlanCase]);
+  assert.equal(passing.ok, true, JSON.stringify(passing.failures));
+  assert.equal(passing.totalPassed, 1);
+
+  const planMismatch = await runSuiteProbe('render-plan', [
+    { ...basePlanCase, id: 'plan-2', expect: { ...basePlanCase.expect, plan: { profile: 'web', root: null } } },
+  ]);
+  assert.equal(planMismatch.ok, false);
+  assert.match(planMismatch.failures[0].message, /^expected plan .*got /);
+  assert.equal(planMismatch.failures[0].actual.kind, 'plan');
+
+  const diagnosticsMismatch = await runSuiteProbe('render-plan', [
+    { ...basePlanCase, id: 'plan-3', expect: { ...basePlanCase.expect, diagnostics: [] } },
+  ]);
+  assert.equal(diagnosticsMismatch.ok, false);
+  assert.equal(
+    diagnosticsMismatch.failures[0].message,
+    'expected plan diagnostics [], got [UI_I18N_KEY_MISSING]',
+  );
+
+  const diagnosticPass = await runSuiteProbe('render-plan', [
+    {
+      id: 'plan-4',
+      document: { name: 'bad', root: { type: 'ui/text', props: { bogus: 'x' } } },
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'diagnostic', code: 'UI_PROP_UNKNOWN' },
+    },
+  ]);
+  assert.equal(diagnosticPass.ok, true, JSON.stringify(diagnosticPass.failures));
+
+  const diagnosticMismatch = await runSuiteProbe('render-plan', [
+    {
+      id: 'plan-5',
+      document: basePlanCase.document,
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'diagnostic', code: 'UI_PROP_UNKNOWN' },
+    },
+  ]);
+  assert.equal(diagnosticMismatch.ok, false);
+  assert.equal(
+    diagnosticMismatch.failures[0].message,
+    'expected diagnostic UI_PROP_UNKNOWN, got [UI_I18N_KEY_MISSING]',
+  );
+});
+
+const styleDocument = {
+  name: 'styled',
+  root: {
+    type: 'ui/card',
+    props: {},
+    className: 'p-4 bg-primary',
+    style: {
+      transition: { properties: ['padding'], duration: 150, easing: 'ease', reducedMotion: 'disable' },
+    },
+  },
+};
+
+const styleExpectation = {
+  base: { padding: { $token: 'space.4' }, backgroundColor: { $token: 'color.primary' } },
+  transition: { properties: ['padding'], duration: 150, easing: 'ease', reducedMotion: 'disable' },
+};
+
+test('styles suite resolves className/style layers, supports nested paths, and reports style bindings', async () => {
+  const passing = await runSuiteProbe('styles', [
+    {
+      id: 'style-1',
+      document: styleDocument,
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'style', style: styleExpectation, path: 'root' },
+    },
+  ]);
+  assert.equal(passing.ok, true, JSON.stringify(passing.failures));
+  assert.equal(passing.totalPassed, 1);
+
+  const mismatch = await runSuiteProbe('styles', [
+    {
+      id: 'style-2',
+      document: styleDocument,
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'style', style: { base: {} }, path: 'root' },
+    },
+  ]);
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.failures[0].message, /^expected style .*got /);
+  assert.equal(mismatch.failures[0].actual.kind, 'style');
+  assert.deepEqual(mismatch.failures[0].actual.style, styleExpectation);
+
+  const nestedPath = await runSuiteProbe('styles', [
+    {
+      id: 'style-3',
+      document: {
+        name: 'nested',
+        root: {
+          type: 'ui/card',
+          props: {},
+          children: [{ type: 'ui/text', props: { textKey: 'x.y' }, className: 'p-4' }],
+        },
+      },
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'style', path: 'root.children[0]', style: { base: { padding: { $token: 'space.4' } } } },
+    },
+  ]);
+  assert.equal(nestedPath.ok, true, JSON.stringify(nestedPath.failures));
+
+  const diagnostic = await runSuiteProbe('styles', [
+    {
+      id: 'style-4',
+      document: { name: 'bad-style', root: { type: 'ui/card', props: {}, className: 'hover:md:p-4' } },
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'diagnostic', code: 'STYLE_CLASS_UNKNOWN' },
+    },
+  ]);
+  assert.equal(diagnostic.ok, true, JSON.stringify(diagnostic.failures));
+
+  const missingPath = await runSuiteProbe('styles', [
+    {
+      id: 'style-5',
+      document: { name: 'nested', root: { type: 'ui/card', props: {} } },
+      profile: 'web',
+      scope: {},
+      expect: { kind: 'style', path: 'root.children[0]', style: {} },
+    },
+  ]);
+  assert.equal(missingPath.ok, false);
+  assert.equal(missingPath.failures[0].actual.kind, 'exception');
+  assert.match(missingPath.failures[0].message, /style target path 'root\.children\[0\]' does not resolve to a node/);
+});
+
+test('profiles suite runs document and router cases against inline capability manifests', async () => {
+  const passing = await runSuiteProbe('profiles', [
+    {
+      id: 'prof-1',
+      manifest: { profile: 'web', capabilities: { rawHtml: true, layerH: true, actions: ['local'], components: ['ui/text'] } },
+      document: { name: 'p', root: { type: 'ui/text', props: { textKey: 'x.y' } } },
+      expect: { kind: 'valid' },
+    },
+    {
+      id: 'prof-2',
+      manifest: { profile: 'web-ssr', capabilities: { rawHtml: false, layerH: false, actions: ['local'], components: ['ui/raw-html'] } },
+      document: { name: 'p', root: { type: 'ui/raw-html', props: { html: '<p>x</p>' } } },
+      expect: { kind: 'diagnostic', code: 'PROFILE_RAWHTML_UNSUPPORTED' },
+    },
+    {
+      id: 'prof-3',
+      manifest: { profile: 'email', capabilities: { rawHtml: false, layerH: false, actions: [], components: [] } },
+      router: { name: 'r', routes: [{ path: '/', name: 'home', to: 'app/home' }] },
+      expect: { kind: 'diagnostic', code: 'PROFILE_ROUTER_UNSUPPORTED' },
+    },
+    {
+      id: 'prof-4',
+      manifest: { profile: 'web', capabilities: { rawHtml: true, layerH: true, actions: [], components: [] } },
+      router: { name: 'r', routes: [{ path: '/', name: 'home', to: 'app/home' }] },
+      expect: { kind: 'valid' },
+    },
+  ]);
+  assert.equal(passing.ok, true, JSON.stringify(passing.failures));
+  assert.equal(passing.totalPassed, 4);
+
+  const validMismatch = await runSuiteProbe('profiles', [
+    {
+      id: 'prof-5',
+      manifest: { profile: 'web-ssr', capabilities: { rawHtml: false, layerH: false, actions: ['local'], components: ['ui/raw-html'] } },
+      document: { name: 'p', root: { type: 'ui/raw-html', props: { html: '<p>x</p>' } } },
+      expect: { kind: 'valid' },
+    },
+  ]);
+  assert.equal(validMismatch.ok, false);
+  assert.equal(validMismatch.failures[0].message, 'expected valid, got errors [PROFILE_RAWHTML_UNSUPPORTED]');
+  assert.equal(validMismatch.failures[0].actual.kind, 'diagnostics');
+});
+
+const routerProbe = {
+  name: 'app-router',
+  routes: [
+    {
+      path: '/sales',
+      name: 'sales',
+      layout: { type: 'app/shell', slots: { default: { $outlet: 'default' } } },
+      children: [
+        { path: '', name: 'salesIndex', to: 'sales/list' },
+        { path: 'orders/:id', name: 'orderDetail', to: 'sales/order-detail', guard: 'permissions.facts.canViewOrder' },
+      ],
+    },
+  ],
+  notFound: 'app/not-found',
+};
+
+const routerPassCase = {
+  id: 'route-1',
+  router: routerProbe,
+  scope: { permissions: { facts: { canViewOrder: true } } },
+  location: { path: '/sales/orders/42', query: { tab: 'lines' } },
+  expect: {
+    kind: 'route',
+    name: 'orderDetail',
+    path: '/sales/orders/42',
+    params: { id: '42' },
+    query: { tab: 'lines' },
+    matched: ['sales', 'orderDetail'],
+    outlet: { default: 'default' },
+    status: 200,
+    guards: ['allow'],
+  },
+};
+
+test('router suite compares resolved route fields and reports mismatched fields', async () => {
+  const passing = await runSuiteProbe('router', [routerPassCase]);
+  assert.equal(passing.ok, true, JSON.stringify(passing.failures));
+  assert.equal(passing.totalPassed, 1);
+
+  const nameMismatch = await runSuiteProbe('router', [
+    { ...routerPassCase, id: 'route-2', expect: { ...routerPassCase.expect, name: 'other' } },
+  ]);
+  assert.equal(nameMismatch.ok, false);
+  assert.equal(nameMismatch.failures[0].message, 'expected route.name "other", got "orderDetail"');
+  assert.equal(nameMismatch.failures[0].actual.kind, 'route');
+  assert.equal(nameMismatch.failures[0].actual.route.name, 'orderDetail');
+
+  const paramsMismatch = await runSuiteProbe('router', [
+    { ...routerPassCase, id: 'route-3', expect: { ...routerPassCase.expect, params: { id: '43' } } },
+  ]);
+  assert.equal(paramsMismatch.ok, false);
+  assert.equal(paramsMismatch.failures[0].message, 'expected route.params {"id":"43"}, got {"id":"42"}');
+
+  const statusMismatch = await runSuiteProbe('router', [
+    { ...routerPassCase, id: 'route-4', expect: { ...routerPassCase.expect, status: 404 } },
+  ]);
+  assert.equal(statusMismatch.ok, false);
+  assert.equal(statusMismatch.failures[0].message, 'expected route.status 404, got 200');
+
+  const redirect = await runSuiteProbe('router', [
+    {
+      id: 'route-5',
+      router: {
+        name: 'r',
+        routes: [
+          { path: '/', name: 'home', redirect: '/dashboard' },
+          { path: '/dashboard', name: 'dashboard', to: 'app/dashboard' },
+        ],
+      },
+      location: { path: '/' },
+      expect: {
+        kind: 'route',
+        name: null,
+        path: '/',
+        params: {},
+        query: {},
+        matched: [],
+        status: 302,
+        guards: [],
+        redirect: { path: '/dashboard' },
+      },
+    },
+  ]);
+  assert.equal(redirect.ok, true, JSON.stringify(redirect.failures));
+
+  const redirectMismatch = await runSuiteProbe('router', [
+    {
+      id: 'route-6',
+      router: {
+        name: 'r',
+        routes: [
+          { path: '/', name: 'home', redirect: '/dashboard' },
+          { path: '/dashboard', name: 'dashboard', to: 'app/dashboard' },
+        ],
+      },
+      location: { path: '/' },
+      expect: {
+        kind: 'route',
+        name: null,
+        path: '/',
+        params: {},
+        query: {},
+        matched: [],
+        redirect: { path: '/other' },
+      },
+    },
+  ]);
+  assert.equal(redirectMismatch.ok, false);
+  assert.equal(
+    redirectMismatch.failures[0].message,
+    'expected redirect.path "/other", got "/dashboard"',
+  );
+
+  const profileRejected = await runSuiteProbe('router', [
+    {
+      id: 'route-7',
+      router: routerProbe,
+      manifest: { profile: 'email', capabilities: { rawHtml: false, layerH: false, actions: [], components: [] } },
+      location: { path: '/sales/orders/42' },
+      expect: { kind: 'diagnostic', code: 'PROFILE_ROUTER_UNSUPPORTED' },
+    },
+  ]);
+  assert.equal(profileRejected.ok, true, JSON.stringify(profileRejected.failures));
+});
+
+const nativeChartManifest = {
+  type: 'acme/chart',
+  version: '1.0.0',
+  tier: 'native',
+  profiles: ['web'],
+  props: { title: { type: 'string' } },
+  implementation: { web: './chart.ts' },
+};
+
+test('components suite validates manifests, resolves dependencies and checks composite contracts', async () => {
+  const validManifest = await runSuiteProbe('components', [
+    { id: 'comp-1', manifest: nativeChartManifest, expect: { kind: 'valid' } },
+  ]);
+  assert.equal(validManifest.ok, true, JSON.stringify(validManifest.failures));
+
+  const invalidDiagnostic = await runSuiteProbe('components', [
+    {
+      id: 'comp-2',
+      manifest: { ...nativeChartManifest, version: 'bad' },
+      expect: { kind: 'diagnostic', code: 'UI_MANIFEST_INVALID' },
+    },
+  ]);
+  assert.equal(invalidDiagnostic.ok, true, JSON.stringify(invalidDiagnostic.failures));
+
+  const validMismatch = await runSuiteProbe('components', [
+    { id: 'comp-3', manifest: { ...nativeChartManifest, version: 'bad' }, expect: { kind: 'valid' } },
+  ]);
+  assert.equal(validMismatch.ok, false);
+  assert.equal(validMismatch.failures[0].message, 'expected valid, got errors [UI_MANIFEST_INVALID]');
+  assert.equal(validMismatch.failures[0].actual.diagnostics[0].path, 'version');
+
+  const compositeManifest = {
+    type: 'acme/report',
+    version: '1.0.0',
+    tier: 'composite',
+    source: 'report.json',
+    profiles: ['web'],
+    dataSources: { records: { source: 'props.records', kind: 'list' } },
+    dependencies: { 'acme/chart': '^1.0.0' },
+  };
+  const registryWithInvalid = {
+    'acme/chart': { '1.0.0': nativeChartManifest },
+    'acme/bad': { '1.0.0': { type: 'acme/bad', version: 'nope', tier: 'native' } },
+  };
+
+  const resolved = await runSuiteProbe('components', [
+    {
+      id: 'comp-4',
+      manifest: compositeManifest,
+      registry: { 'acme/chart': { '1.0.0': nativeChartManifest } },
+      expect: { kind: 'resolved', resolved: { type: 'acme/chart', version: '1.0.0' }, diagnostics: [] },
+    },
+    {
+      id: 'comp-5',
+      manifest: compositeManifest,
+      registry: registryWithInvalid,
+      expect: {
+        kind: 'resolved',
+        resolved: { type: 'acme/chart', version: '1.0.0' },
+        diagnostics: ['UI_MANIFEST_INVALID'],
+      },
+    },
+  ]);
+  assert.equal(resolved.ok, true, JSON.stringify(resolved.failures));
+  assert.equal(resolved.totalPassed, 2);
+
+  const resolvedMismatch = await runSuiteProbe('components', [
+    {
+      id: 'comp-6',
+      manifest: compositeManifest,
+      registry: { 'acme/chart': { '1.0.0': nativeChartManifest } },
+      expect: { kind: 'resolved', resolved: { type: 'acme/chart', version: '2.0.0' } },
+    },
+  ]);
+  assert.equal(resolvedMismatch.ok, false);
+  assert.equal(
+    resolvedMismatch.failures[0].message,
+    'expected resolved acme/chart@2.0.0, got [acme/chart@1.0.0]',
+  );
+  assert.equal(resolvedMismatch.failures[0].actual.kind, 'resolved');
+
+  const resolvedDiagnosticsMismatch = await runSuiteProbe('components', [
+    {
+      id: 'comp-7',
+      manifest: compositeManifest,
+      registry: registryWithInvalid,
+      expect: { kind: 'resolved', resolved: { type: 'acme/chart', version: '1.0.0' }, diagnostics: [] },
+    },
+  ]);
+  assert.equal(resolvedDiagnosticsMismatch.ok, false);
+  assert.equal(
+    resolvedDiagnosticsMismatch.failures[0].message,
+    'expected diagnostics [], got [UI_MANIFEST_INVALID]',
+  );
+
+  const resolvedAcceptsValidExpect = await runSuiteProbe('components', [
+    {
+      id: 'comp-8',
+      manifest: compositeManifest,
+      registry: { 'acme/chart': { '1.0.0': nativeChartManifest } },
+      expect: { kind: 'valid' },
+    },
+  ]);
+  assert.equal(resolvedAcceptsValidExpect.ok, true, JSON.stringify(resolvedAcceptsValidExpect.failures));
+
+  const compositeDocument = {
+    name: 'report',
+    dataSources: { records: { source: 'props.records' } },
+    root: { type: 'acme/chart', id: 'chart', props: { title: 'x' } },
+  };
+  const compositeValid = await runSuiteProbe('components', [
+    {
+      id: 'comp-9',
+      manifest: compositeManifest,
+      registry: { 'acme/chart': { '1.0.0': nativeChartManifest } },
+      document: compositeDocument,
+      expect: { kind: 'valid' },
+    },
+  ]);
+  assert.equal(compositeValid.ok, true, JSON.stringify(compositeValid.failures));
+
+  const contractCases = [
+    {
+      id: 'comp-10',
+      manifest: compositeManifest,
+      registry: { 'acme/chart': { '1.0.0': nativeChartManifest } },
+      document: { ...compositeDocument, name: 'wrong-name' },
+      expect: { kind: 'diagnostic', code: 'UI_MANIFEST_INVALID', pathPattern: '^doc\\.name$' },
+    },
+    {
+      id: 'comp-11',
+      manifest: {
+        ...compositeManifest,
+        commands: { export: { forward: { target: 'nope', command: 'export' } } },
+      },
+      registry: { 'acme/chart': { '1.0.0': nativeChartManifest } },
+      document: compositeDocument,
+      expect: {
+        kind: 'diagnostic',
+        code: 'UI_COMMAND_FORWARD_INVALID',
+        pathPattern: '^commands\\.export\\.forward\\.target$',
+      },
+    },
+    {
+      id: 'comp-12',
+      manifest: {
+        ...compositeManifest,
+        commands: {
+          export: { params: { format: 'string' }, forward: { target: 'chart', command: 'export' } },
+        },
+      },
+      registry: {
+        'acme/chart': {
+          '1.0.0': {
+            ...nativeChartManifest,
+            commands: { export: { params: { csvOnly: 'string' } } },
+          },
+        },
+      },
+      document: compositeDocument,
+      expect: {
+        kind: 'diagnostic',
+        code: 'UI_MANIFEST_DRIFT',
+        pathPattern: '^commands\\.export\\.params$',
+      },
+    },
+    {
+      id: 'comp-13',
+      manifest: compositeManifest,
+      registry: { 'acme/chart': { '1.0.0': nativeChartManifest } },
+      document: {
+        ...compositeDocument,
+        root: {
+          ...compositeDocument.root,
+          events: { press: { type: 'local', effects: [{ type: 'emit', event: 'saved' }] } },
+        },
+      },
+      expect: { kind: 'diagnostic', code: 'UI_EVENT_UNDECLARED', pathPattern: '^events\\.saved$' },
+    },
+    {
+      id: 'comp-14',
+      manifest: {
+        ...compositeManifest,
+        events: { saved: { payload: { id: 'string' } } },
+      },
+      registry: { 'acme/chart': { '1.0.0': nativeChartManifest } },
+      document: {
+        ...compositeDocument,
+        root: {
+          ...compositeDocument.root,
+          events: { press: { type: 'local', effects: [{ type: 'emit', event: 'saved' }] } },
+        },
+      },
+      expect: { kind: 'valid' },
+    },
+  ];
+  const contract = await runSuiteProbe('components', contractCases);
+  assert.equal(contract.ok, true, JSON.stringify(contract.failures));
+  assert.equal(contract.totalPassed, contractCases.length);
+});
+
+test('suite-specific fixture validation rejects malformed new-suite cases before execution', async () => {
+  const baseDocument = { name: 'x', root: { type: 'ui/text', props: { textKey: 'x.y' } } };
+  const invalidFixtures = [
+    ['document', { id: 'bad-1', document: { name: 'x' }, profile: 'bogus', expect: { kind: 'valid' } }, /profile must be one of/],
+    ['document', { id: 'bad-2', document: baseDocument, expect: { kind: 'style', style: {} } }, /kind 'style' is not allowed for suite 'document'/],
+    ['render-plan', { id: 'bad-3', document: baseDocument, scope: {}, expect: { kind: 'valid' } }, /profile must be one of/],
+    ['render-plan', { id: 'bad-4', document: baseDocument, profile: 'web', scope: {}, expect: { kind: 'valid' } }, /kind 'valid' is not allowed for suite 'render-plan'/],
+    ['profiles', { id: 'bad-5', manifest: { profile: 'web' }, document: baseDocument, router: { name: 'r' }, expect: { kind: 'valid' } }, /exactly one of document or router is required/],
+    ['styles', { id: 'bad-6', document: baseDocument, expect: { kind: 'style' } }, /style must be an object/],
+    ['router', { id: 'bad-7', router: { name: 'r', routes: [{ path: '/', name: 'home', to: 'app/home' }] }, expect: { kind: 'diagnostic', code: 'PROFILE_ROUTER_UNSUPPORTED' } }, /location must be an object/],
+    ['components', { id: 'bad-8', manifest: 'nope', expect: { kind: 'valid' } }, /manifest must be a non-empty object/],
+  ];
+  for (const [suite, caseValue, pattern] of invalidFixtures) {
+    const report = await runSuiteProbe(suite, [caseValue]);
+    assert.equal(report.ok, false, `${suite} ${caseValue.id}`);
+    assert.deepEqual(report.suites, []);
+    assert.ok(
+      report.fatal.some((message) => pattern.test(message)),
+      `${suite} ${caseValue.id}: ${JSON.stringify(report.fatal)} should match ${pattern}`,
+    );
+  }
 });

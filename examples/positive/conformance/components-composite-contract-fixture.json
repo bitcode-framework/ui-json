@@ -1,0 +1,1020 @@
+{
+  "specVersion": "v1",
+  "name": "componentsCompositeContract",
+  "description": "Composite contract fixtures: document name, dataSource declarations, forward command target/command/params and emitted event declarations.",
+  "suite": "components",
+  "cases": [
+    {
+      "id": "components-composite-contract-valid",
+      "description": "composite contract accepts matching doc name, dataSources, forward target/command/params and declared events",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "dataSources": {
+          "records": {
+            "source": "props.records",
+            "kind": "list",
+            "required": true
+          }
+        },
+        "events": {
+          "saved": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "export": {
+            "params": {
+              "format": "string"
+            },
+            "result": "string",
+            "forward": {
+              "target": "chart",
+              "command": "export"
+            }
+          }
+        },
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        },
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "report",
+        "dataSources": {
+          "records": {
+            "source": "props.records"
+          }
+        },
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "emit",
+                  "event": "saved",
+                  "payload": {
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "press": {
+                "payload": {
+                  "id": "string"
+                }
+              }
+            },
+            "commands": {
+              "export": {
+                "params": {
+                  "format": "string"
+                },
+                "result": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "1.2.0"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-composite-contract-builtin-root-valid",
+      "description": "composite manifest contract accepts a document rooted at a builtin component",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "report",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Report"
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "components-composite-contract-doc-name-mismatch",
+      "description": "document name must equal the last segment of the composite type",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "dataSources": {
+          "records": {
+            "source": "props.records",
+            "kind": "list",
+            "required": true
+          }
+        },
+        "events": {
+          "saved": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "export": {
+            "params": {
+              "format": "string"
+            },
+            "result": "string",
+            "forward": {
+              "target": "chart",
+              "command": "export"
+            }
+          }
+        },
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        },
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "other",
+        "dataSources": {
+          "records": {
+            "source": "props.records"
+          }
+        },
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "emit",
+                  "event": "saved",
+                  "payload": {
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "press": {
+                "payload": {
+                  "id": "string"
+                }
+              }
+            },
+            "commands": {
+              "export": {
+                "params": {
+                  "format": "string"
+                },
+                "result": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^doc\\.name$"
+      }
+    },
+    {
+      "id": "components-composite-contract-datasource-missing",
+      "description": "every declared composite dataSource must exist in the document",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "dataSources": {
+          "records": {
+            "source": "props.records",
+            "kind": "list",
+            "required": true
+          }
+        },
+        "events": {
+          "saved": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "export": {
+            "params": {
+              "format": "string"
+            },
+            "result": "string",
+            "forward": {
+              "target": "chart",
+              "command": "export"
+            }
+          }
+        },
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        },
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "report",
+        "dataSources": {},
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "emit",
+                  "event": "saved",
+                  "payload": {
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "press": {
+                "payload": {
+                  "id": "string"
+                }
+              }
+            },
+            "commands": {
+              "export": {
+                "params": {
+                  "format": "string"
+                },
+                "result": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.records$"
+      }
+    },
+    {
+      "id": "components-composite-contract-datasource-source-mismatch",
+      "description": "composite dataSource source must match the manifest descriptor",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "dataSources": {
+          "records": {
+            "source": "props.records",
+            "kind": "list",
+            "required": true
+          }
+        },
+        "events": {
+          "saved": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "export": {
+            "params": {
+              "format": "string"
+            },
+            "result": "string",
+            "forward": {
+              "target": "chart",
+              "command": "export"
+            }
+          }
+        },
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        },
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "report",
+        "dataSources": {
+          "records": {
+            "source": "props.other"
+          }
+        },
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "emit",
+                  "event": "saved",
+                  "payload": {
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "press": {
+                "payload": {
+                  "id": "string"
+                }
+              }
+            },
+            "commands": {
+              "export": {
+                "params": {
+                  "format": "string"
+                },
+                "result": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.records\\.source$"
+      }
+    },
+    {
+      "id": "components-composite-contract-forward-target-missing",
+      "description": "forward command target must be a node id in the document",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "dataSources": {
+          "records": {
+            "source": "props.records",
+            "kind": "list",
+            "required": true
+          }
+        },
+        "events": {
+          "saved": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "export": {
+            "params": {
+              "format": "string"
+            },
+            "result": "string",
+            "forward": {
+              "target": "missing",
+              "command": "export"
+            }
+          }
+        },
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        },
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "report",
+        "dataSources": {
+          "records": {
+            "source": "props.records"
+          }
+        },
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "emit",
+                  "event": "saved",
+                  "payload": {
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "press": {
+                "payload": {
+                  "id": "string"
+                }
+              }
+            },
+            "commands": {
+              "export": {
+                "params": {
+                  "format": "string"
+                },
+                "result": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_COMMAND_FORWARD_INVALID",
+        "pathPattern": "^commands\\.export\\.forward\\.target$"
+      }
+    },
+    {
+      "id": "components-composite-contract-forward-command-missing",
+      "description": "forward command must exist on the target node manifest",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "dataSources": {
+          "records": {
+            "source": "props.records",
+            "kind": "list",
+            "required": true
+          }
+        },
+        "events": {
+          "saved": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "export": {
+            "params": {
+              "format": "string"
+            },
+            "result": "string",
+            "forward": {
+              "target": "chart",
+              "command": "toCsv"
+            }
+          }
+        },
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        },
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "report",
+        "dataSources": {
+          "records": {
+            "source": "props.records"
+          }
+        },
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "emit",
+                  "event": "saved",
+                  "payload": {
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "press": {
+                "payload": {
+                  "id": "string"
+                }
+              }
+            },
+            "commands": {
+              "export": {
+                "params": {
+                  "format": "string"
+                },
+                "result": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_COMMAND_FORWARD_INVALID",
+        "pathPattern": "^commands\\.export\\.forward\\.command$"
+      }
+    },
+    {
+      "id": "components-composite-contract-forward-param-drift",
+      "description": "forward command params must match the target command params",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "dataSources": {
+          "records": {
+            "source": "props.records",
+            "kind": "list",
+            "required": true
+          }
+        },
+        "events": {
+          "saved": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "export": {
+            "params": {
+              "format": "string",
+              "encoding": "string"
+            },
+            "result": "string",
+            "forward": {
+              "target": "chart",
+              "command": "export"
+            }
+          }
+        },
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        },
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "report",
+        "dataSources": {
+          "records": {
+            "source": "props.records"
+          }
+        },
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "emit",
+                  "event": "saved",
+                  "payload": {
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "press": {
+                "payload": {
+                  "id": "string"
+                }
+              }
+            },
+            "commands": {
+              "export": {
+                "params": {
+                  "format": "string"
+                },
+                "result": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_DRIFT",
+        "pathPattern": "^commands\\.export\\.params$"
+      }
+    },
+    {
+      "id": "components-composite-contract-event-undeclared",
+      "description": "emitted events in the document must be declared by the composite manifest",
+      "manifest": {
+        "type": "acme/report",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "components/report.json",
+        "description": "Report composite over the chart.",
+        "profiles": [
+          "web"
+        ],
+        "dataSources": {
+          "records": {
+            "source": "props.records",
+            "kind": "list",
+            "required": true
+          }
+        },
+        "events": {
+          "saved": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "export": {
+            "params": {
+              "format": "string"
+            },
+            "result": "string",
+            "forward": {
+              "target": "chart",
+              "command": "export"
+            }
+          }
+        },
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        },
+        "i18n": {
+          "namespace": "acme.report",
+          "keys": [
+            "acme.report.title"
+          ]
+        },
+        "deprecated": false,
+        "inherits": [
+          "title"
+        ]
+      },
+      "document": {
+        "name": "report",
+        "dataSources": {
+          "records": {
+            "source": "props.records"
+          }
+        },
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "emit",
+                  "event": "deleted",
+                  "payload": {
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "events": {
+              "press": {
+                "payload": {
+                  "id": "string"
+                }
+              }
+            },
+            "commands": {
+              "export": {
+                "params": {
+                  "format": "string"
+                },
+                "result": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_EVENT_UNDECLARED",
+        "pathPattern": "^events\\.deleted$"
+      }
+    }
+  ]
+}

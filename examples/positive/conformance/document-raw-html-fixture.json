@@ -1,0 +1,217 @@
+{
+  "specVersion": "v1",
+  "name": "raw-html",
+  "description": "ui/raw-html source rules and normative sanitizer diagnostics: exactly one of html/asset/src, asset regex, https src without credentials/fragment, allowed markup only.",
+  "suite": "document",
+  "cases": [
+    {
+      "id": "raw-html-inline-valid",
+      "description": "inline allowlisted markup compiles cleanly",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p><strong>Trusted</strong> <a href=\"https://example.test/docs\" target=\"_blank\">docs</a></p>"
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "raw-html-asset-valid",
+      "description": "static asset reference compiles cleanly",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "asset": "diagrams/flow.svg"
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "raw-html-src-valid",
+      "description": "absolute https src without credentials or fragment compiles cleanly",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "src": "https://cdn.example.test/embed/orders"
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "raw-html-source-conflict",
+      "description": "html and asset together violate exactly-one-of source rule",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p>x</p>",
+            "asset": "a/b.svg"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_SOURCE_INVALID",
+        "pathPattern": "^root\\.props$"
+      }
+    },
+    {
+      "id": "raw-html-source-missing",
+      "description": "no source prop at all is invalid",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {}
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_SOURCE_INVALID",
+        "pathPattern": "^root\\.props$"
+      }
+    },
+    {
+      "id": "raw-html-asset-invalid",
+      "description": "asset reference must match the closed asset grammar",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "asset": "../secret.svg"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_SOURCE_INVALID",
+        "pathPattern": "^root\\.props\\.asset$"
+      }
+    },
+    {
+      "id": "raw-html-src-credentials",
+      "description": "src must not contain credentials",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "src": "https://user:pass@cdn.example.test/x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_SOURCE_INVALID",
+        "pathPattern": "^root\\.props\\.src$"
+      }
+    },
+    {
+      "id": "raw-html-src-fragment",
+      "description": "src must not contain a fragment",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "src": "https://cdn.example.test/x#frag"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_SOURCE_INVALID",
+        "pathPattern": "^root\\.props\\.src$"
+      }
+    },
+    {
+      "id": "raw-html-script-rejected",
+      "description": "script elements are forbidden by the sanitizer",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p>x</p><script>alert(1)</script>"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_INVALID",
+        "pathPattern": "^root\\.props\\.html$"
+      }
+    },
+    {
+      "id": "raw-html-event-attr-rejected",
+      "description": "event handler attributes are forbidden",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p onclick=\"x()\">x</p>"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_INVALID",
+        "pathPattern": "^root\\.props\\.html$"
+      }
+    },
+    {
+      "id": "raw-html-templating-rejected",
+      "description": "templating sequences are not allowed in raw HTML",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p>{{name}}</p>"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_INVALID",
+        "pathPattern": "^root\\.props\\.html$"
+      }
+    },
+    {
+      "id": "raw-html-unclosed-rejected",
+      "description": "unclosed elements are rejected",
+      "document": {
+        "name": "raw-html",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p>x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_RAWHTML_INVALID",
+        "pathPattern": "^root\\.props\\.html$"
+      }
+    }
+  ]
+}

@@ -1,12 +1,12 @@
 {
   "specVersion": "v1",
   "name": "routerSample",
-  "description": "Router fixtures: nested routes/index/relative paths, layout outlets, async guards, redirects, head descriptors and HTTP status mapping. Reference runner reports explicit SKIP until router execution is implemented.",
+  "description": "Router fixtures: nested routes/index/relative paths, layout outlets, guards, redirects, head descriptors and HTTP status mapping. Reference runner reports explicit SKIP until router execution is implemented.",
   "suite": "router",
   "cases": [
     {
       "id": "router-nested-async-guard",
-      "description": "nested child route resolves with params/query, named layout slot and async guard",
+      "description": "nested child route resolves with params/query, named layout slot and a scope-backed sync guard",
       "router": {
         "name": "app-router",
         "routes": [
@@ -31,11 +31,7 @@
                 "path": "orders/:id",
                 "name": "orderDetail",
                 "to": "sales/order-detail",
-                "guard": {
-                  "key": "canViewOrder",
-                  "expr": "permissions.facts.canViewOrder",
-                  "timeoutMs": 3000
-                }
+                "guard": "permissions.facts.canViewOrder"
               }
             ]
           }
@@ -48,6 +44,11 @@
           "description": {
             "key": "app.description"
           }
+        }
+      },
+      "scope": {
+        "permissions": {
+          "facts": { "canViewOrder": true }
         }
       },
       "location": {
@@ -76,6 +77,9 @@
         "head": {
           "title": {
             "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
           }
         },
         "status": 200,
@@ -99,6 +103,11 @@
           }
         ]
       },
+      "scope": {
+        "permissions": {
+          "facts": { "isAdmin": false }
+        }
+      },
       "location": {
         "path": "/admin"
       },
@@ -117,7 +126,7 @@
     },
     {
       "id": "router-redirect",
-      "description": "route redirect maps to HTTP 302 with canonical target",
+      "description": "route redirect with replace:true maps to HTTP 303 with canonical target",
       "router": {
         "name": "redirect-router",
         "routes": [
@@ -140,7 +149,7 @@
         "params": {},
         "query": {},
         "matched": [],
-        "status": 302,
+        "status": 303,
         "redirect": {
           "path": "/new",
           "replace": true

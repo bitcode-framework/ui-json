@@ -1,0 +1,757 @@
+{
+  "specVersion": "v1",
+  "name": "stylesCatalog",
+  "description": "Style catalog fixtures: className utility groups, state/breakpoint/container layers, explicit overrides, shorthand expansion, expressions, print breaks, nested paths and manifest-driven gates.",
+  "suite": "styles",
+  "cases": [
+    {
+      "id": "style-catalog-base-utilities",
+      "description": "base className utilities span layout, spacing, sizing, typography, surface and print groups",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "flex flex-col flex-wrap items-center justify-between self-stretch gap-4 px-2 py-3 mt-1 mb-2 w-full h-half min-w-4 max-w-12 text-lg font-bold leading-tight tracking-wide font-sans text-center underline uppercase text-primary bg-accent border-2 border-solid rounded-md opacity-75 overflow-hidden visible"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": {
+            "display": "flex",
+            "flexDirection": "column",
+            "flexWrap": "wrap",
+            "alignItems": "center",
+            "justifyContent": "space-between",
+            "alignSelf": "stretch",
+            "gap": {
+              "$token": "space.4"
+            },
+            "marginTop": {
+              "$token": "space.1"
+            },
+            "marginBottom": {
+              "$token": "space.2"
+            },
+            "width": "100%",
+            "height": "50%",
+            "minWidth": {
+              "$token": "space.4"
+            },
+            "maxWidth": {
+              "$token": "space.12"
+            },
+            "fontSize": 20,
+            "fontWeight": "bold",
+            "lineHeight": 1.25,
+            "letterSpacing": 0.5,
+            "fontFamily": {
+              "$token": "font.sans"
+            },
+            "textAlign": "center",
+            "textDecoration": "underline",
+            "textTransform": "uppercase",
+            "color": {
+              "$token": "color.primary"
+            },
+            "backgroundColor": {
+              "$token": "color.accent"
+            },
+            "borderWidth": 2,
+            "borderStyle": "solid",
+            "borderRadius": {
+              "$token": "radius.md"
+            },
+            "opacity": 0.75,
+            "overflow": "hidden",
+            "visibility": "visible",
+            "paddingLeft": {
+              "$token": "space.2"
+            },
+            "paddingRight": {
+              "$token": "space.2"
+            },
+            "paddingTop": {
+              "$token": "space.3"
+            },
+            "paddingBottom": {
+              "$token": "space.3"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-state-utilities",
+      "description": "state-prefixed className utilities populate each named state layer",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "hover:bg-primary focus:text-foreground focus-visible:bg-accent active:opacity-50 disabled:opacity-25 selected:border-primary invalid:border-destructive"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "states": {
+            "hover": {
+              "backgroundColor": {
+                "$token": "color.primary"
+              }
+            },
+            "focus": {
+              "color": {
+                "$token": "color.foreground"
+              }
+            },
+            "focusVisible": {
+              "backgroundColor": {
+                "$token": "color.accent"
+              }
+            },
+            "active": {
+              "opacity": 0.5
+            },
+            "disabled": {
+              "opacity": 0.25
+            },
+            "selected": {
+              "borderColor": {
+                "$token": "color.primary"
+              }
+            },
+            "invalid": {
+              "borderColor": {
+                "$token": "color.destructive"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-breakpoint-utilities",
+      "description": "breakpoint-prefixed className utilities populate sm/md/lg/xl layers",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "sm:p-1 md:p-2 lg:p-3 xl:p-4"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "breakpoints": {
+            "sm": {
+              "padding": {
+                "$token": "space.1"
+              }
+            },
+            "md": {
+              "padding": {
+                "$token": "space.2"
+              }
+            },
+            "lg": {
+              "padding": {
+                "$token": "space.3"
+              }
+            },
+            "xl": {
+              "padding": {
+                "$token": "space.4"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-container-utilities",
+      "description": "container query className utilities populate cq-sm/cq-md/cq-lg/cq-xl layers",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "cq-sm:flex cq-md:hidden cq-lg:gap-2 cq-xl:w-full"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "containerBreakpoints": {
+            "sm": {
+              "display": "flex"
+            },
+            "md": {
+              "display": "none"
+            },
+            "lg": {
+              "gap": {
+                "$token": "space.2"
+              }
+            },
+            "xl": {
+              "width": "100%"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-combined-classname-layers",
+      "description": "one className string mixes base, state, breakpoint and container query layers",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "flex p-2 hover:bg-accent md:gap-4 cq-sm:mt-1"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": {
+            "display": "flex",
+            "padding": {
+              "$token": "space.2"
+            }
+          },
+          "states": {
+            "hover": {
+              "backgroundColor": {
+                "$token": "color.accent"
+              }
+            }
+          },
+          "breakpoints": {
+            "md": {
+              "gap": {
+                "$token": "space.4"
+              }
+            }
+          },
+          "containerBreakpoints": {
+            "sm": {
+              "marginTop": {
+                "$token": "space.1"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-explicit-overrides-classname",
+      "description": "explicit style properties override className utilities while unrelated utilities remain",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "p-4 text-primary bg-background",
+          "style": {
+            "padding": {
+              "$token": "space.2"
+            },
+            "backgroundColor": {
+              "$token": "color.card"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": {
+            "padding": {
+              "$token": "space.2"
+            },
+            "color": {
+              "$token": "color.primary"
+            },
+            "backgroundColor": {
+              "$token": "color.card"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-state-merge",
+      "description": "explicit state layer merges with className state layer; explicit wins per property",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "hover:bg-accent px-4",
+          "style": {
+            "states": {
+              "hover": {
+                "color": {
+                  "$token": "color.foreground"
+                },
+                "backgroundColor": {
+                  "$token": "color.primary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": {
+            "paddingLeft": {
+              "$token": "space.4"
+            },
+            "paddingRight": {
+              "$token": "space.4"
+            }
+          },
+          "states": {
+            "hover": {
+              "backgroundColor": {
+                "$token": "color.primary"
+              },
+              "color": {
+                "$token": "color.foreground"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-full-layers",
+      "description": "explicit states, breakpoints, container, containerBreakpoints, transition and animation resolve together",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "container": {
+              "name": "card",
+              "type": "inline-size"
+            },
+            "states": {
+              "focus": {
+                "borderColor": {
+                  "$token": "color.primary"
+                }
+              }
+            },
+            "breakpoints": {
+              "md": {
+                "gap": {
+                  "$token": "space.4"
+                }
+              }
+            },
+            "containerBreakpoints": {
+              "sm": {
+                "padding": {
+                  "$token": "space.2"
+                }
+              }
+            },
+            "transition": {
+              "properties": "all",
+              "duration": 200,
+              "easing": "ease-in-out",
+              "delay": 50,
+              "reducedMotion": "disable"
+            },
+            "animation": {
+              "name": "fadeIn",
+              "duration": 300,
+              "easing": "ease-out",
+              "delay": 0,
+              "iterations": 2,
+              "direction": "alternate",
+              "reducedMotion": "ignore"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "states": {
+            "focus": {
+              "borderColor": {
+                "$token": "color.primary"
+              }
+            }
+          },
+          "breakpoints": {
+            "md": {
+              "gap": {
+                "$token": "space.4"
+              }
+            }
+          },
+          "containerBreakpoints": {
+            "sm": {
+              "padding": {
+                "$token": "space.2"
+              }
+            }
+          },
+          "container": {
+            "name": "card",
+            "type": "inline-size"
+          },
+          "transition": {
+            "properties": "all",
+            "duration": 200,
+            "easing": "ease-in-out",
+            "delay": 50,
+            "reducedMotion": "disable"
+          },
+          "animation": {
+            "name": "fadeIn",
+            "duration": 300,
+            "easing": "ease-out",
+            "delay": 0,
+            "iterations": 2,
+            "direction": "alternate",
+            "reducedMotion": "ignore"
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-shorthand-expansion",
+      "description": "paddingX/paddingY/marginX/marginY shorthands expand, explicit side properties win",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "paddingX": {
+              "$token": "space.2"
+            },
+            "paddingLeft": {
+              "$token": "space.4"
+            },
+            "marginY": {
+              "$token": "space.3"
+            },
+            "marginTop": {
+              "$token": "space.1"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": {
+            "paddingLeft": {
+              "$token": "space.4"
+            },
+            "marginTop": {
+              "$token": "space.1"
+            },
+            "paddingRight": {
+              "$token": "space.2"
+            },
+            "marginBottom": {
+              "$token": "space.3"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-expr-scope",
+      "description": "style expressions evaluate against scope values while token references stay symbolic",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "padding": {
+              "$expr": "values.gap"
+            },
+            "opacity": {
+              "$expr": "values.opacity"
+            },
+            "color": {
+              "$token": "color.primary"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "gap": 12,
+          "opacity": 0.5
+        }
+      },
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": {
+            "padding": 12,
+            "opacity": 0.5,
+            "color": {
+              "$token": "color.primary"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-print-breaks-print-profile",
+      "description": "print break utilities resolve on the print profile",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "break-before-page break-after-column break-inside-avoid"
+        }
+      },
+      "profile": "print",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": {
+            "breakBefore": "page",
+            "breakAfter": "column",
+            "breakInside": "avoid"
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-print-breaks-web-profile",
+      "description": "print break style properties resolve on the web profile too",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "breakBefore": "page",
+            "breakAfter": "column",
+            "breakInside": "avoid"
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "base": {
+            "breakBefore": "page",
+            "breakAfter": "column",
+            "breakInside": "avoid"
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-nested-node-path",
+      "description": "style target path selects a nested node and diagnostics are namespaced to that path",
+      "document": {
+        "name": "nested-style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Nested"
+          },
+          "children": [
+            {
+              "type": "ui/text",
+              "className": "p-2",
+              "style": {
+                "color": {
+                  "$token": "color.primary"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "style",
+        "path": "root.children[0]",
+        "style": {
+          "base": {
+            "padding": {
+              "$token": "space.2"
+            },
+            "color": {
+              "$token": "color.primary"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "style-catalog-manifest-gate-allows",
+      "description": "manifest-declared style capabilities enable states, breakpoints, container queries, transitions and animations",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {
+                "opacity": 0.5
+              }
+            },
+            "breakpoints": {
+              "md": {
+                "padding": {
+                  "$token": "space.4"
+                }
+              }
+            },
+            "container": {
+              "type": "inline-size"
+            },
+            "containerBreakpoints": {
+              "sm": {
+                "gap": {
+                  "$token": "space.2"
+                }
+              }
+            },
+            "transition": {
+              "properties": [
+                "opacity"
+              ],
+              "duration": 100
+            },
+            "animation": {
+              "name": "fadeIn",
+              "duration": 200
+            }
+          }
+        }
+      },
+      "profile": {
+        "profile": "web",
+        "capabilities": {
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover"
+            ],
+            "breakpoints": [
+              "md"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "style",
+        "path": "root",
+        "style": {
+          "states": {
+            "hover": {
+              "opacity": 0.5
+            }
+          },
+          "breakpoints": {
+            "md": {
+              "padding": {
+                "$token": "space.4"
+              }
+            }
+          },
+          "containerBreakpoints": {
+            "sm": {
+              "gap": {
+                "$token": "space.2"
+              }
+            }
+          },
+          "container": {
+            "type": "inline-size"
+          },
+          "transition": {
+            "properties": [
+              "opacity"
+            ],
+            "duration": 100
+          },
+          "animation": {
+            "name": "fadeIn",
+            "duration": 200
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,1383 @@
+{
+  "specVersion": "v1",
+  "name": "profilesRejections",
+  "description": "Profile fixtures: manifest shape and capability invariant rejections, plus document/router rejection for unsupported actions, effects, overlays, components and raw HTML.",
+  "suite": "profiles",
+  "cases": [
+    {
+      "id": "profile-unknown-id",
+      "description": "unknown profile id is rejected with PROFILE_UNKNOWN at profile",
+      "manifest": {
+        "profile": "desktop",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": [],
+          "components": [
+            "ui/text"
+          ]
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_UNKNOWN",
+        "pathPattern": "^profile$"
+      }
+    },
+    {
+      "id": "profile-web-ssr-rawhtml-true",
+      "description": "web-ssr manifest must declare capabilities.rawHtml: false",
+      "manifest": {
+        "profile": "web-ssr",
+        "description": "SSR HTML host: descriptors inert, no Layer H execution, rawHtml rejected.",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": false,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^capabilities\\.rawHtml$"
+      }
+    },
+    {
+      "id": "profile-print-rawhtml-true",
+      "description": "print manifest must declare capabilities.rawHtml: false",
+      "manifest": {
+        "profile": "print",
+        "description": "Static paged print/PDF host: print breaks enabled, no states/breakpoints/container queries/transitions/animations, actions inert.",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": true
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^capabilities\\.rawHtml$"
+      }
+    },
+    {
+      "id": "profile-web-ssr-layerh-true",
+      "description": "web-ssr manifest must declare capabilities.layerH: false",
+      "manifest": {
+        "profile": "web-ssr",
+        "description": "SSR HTML host: descriptors inert, no Layer H execution, rawHtml rejected.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": true,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^capabilities\\.layerH$"
+      }
+    },
+    {
+      "id": "profile-email-layerh-true",
+      "description": "email manifest must declare capabilities.layerH: false",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": true,
+          "actions": [],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^capabilities\\.layerH$"
+      }
+    },
+    {
+      "id": "profile-print-layerh-true",
+      "description": "print manifest must declare capabilities.layerH: false",
+      "manifest": {
+        "profile": "print",
+        "description": "Static paged print/PDF host: print breaks enabled, no states/breakpoints/container queries/transitions/animations, actions inert.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": true,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": true
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^capabilities\\.layerH$"
+      }
+    },
+    {
+      "id": "profile-web-ssr-handler-action-forbidden",
+      "description": "layerH: false forbids handler actions in the action capability list",
+      "manifest": {
+        "profile": "web-ssr",
+        "description": "SSR HTML host: descriptors inert, no Layer H execution, rawHtml rejected.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "operation",
+            "handler"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_LAYER_H_UNSUPPORTED",
+        "pathPattern": "^capabilities\\.actions\\[1\\]$"
+      }
+    },
+    {
+      "id": "profile-web-ssr-ref-action-forbidden",
+      "description": "layerH: false forbids ref actions in the action capability list",
+      "manifest": {
+        "profile": "web-ssr",
+        "description": "SSR HTML host: descriptors inert, no Layer H execution, rawHtml rejected.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "ref"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_LAYER_H_UNSUPPORTED",
+        "pathPattern": "^capabilities\\.actions\\[0\\]$"
+      }
+    },
+    {
+      "id": "profile-email-actions-forbidden",
+      "description": "email manifest forbids interactive actions",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_ACTION_UNSUPPORTED",
+        "pathPattern": "^capabilities\\.actions$"
+      }
+    },
+    {
+      "id": "profile-email-effects-forbidden",
+      "description": "email manifest forbids effects",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [],
+          "effects": [
+            "toast"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_EFFECT_UNSUPPORTED",
+        "pathPattern": "^capabilities\\.effects$"
+      }
+    },
+    {
+      "id": "profile-missing-actions",
+      "description": "capabilities.actions is required",
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^capabilities\\.actions$"
+      }
+    },
+    {
+      "id": "profile-actions-not-array",
+      "description": "capabilities.actions must be an array",
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": "local"
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^capabilities\\.actions$"
+      }
+    },
+    {
+      "id": "profile-email-reactive-styles-forbidden",
+      "description": "email manifest forbids reactive styles",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^capabilities\\.styles\\.reactive$"
+      }
+    },
+    {
+      "id": "profile-email-states-forbidden",
+      "description": "email manifest forbids style states",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [
+              "hover"
+            ],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^capabilities\\.styles\\.states$"
+      }
+    },
+    {
+      "id": "profile-print-transitions-forbidden",
+      "description": "print manifest forbids style transitions",
+      "manifest": {
+        "profile": "print",
+        "description": "Static paged print/PDF host: print breaks enabled, no states/breakpoints/container queries/transitions/animations, actions inert.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": true,
+            "animations": false,
+            "printBreaks": true
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^capabilities\\.styles\\.transitions$"
+      }
+    },
+    {
+      "id": "profile-print-breaks-required",
+      "description": "print manifest requires styles.printBreaks: true",
+      "manifest": {
+        "profile": "print",
+        "description": "Static paged print/PDF host: print breaks enabled, no states/breakpoints/container queries/transitions/animations, actions inert.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^capabilities\\.styles\\.printBreaks$"
+      }
+    },
+    {
+      "id": "profile-unknown-capability-field",
+      "description": "unknown capabilities field is rejected",
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": [],
+          "shadows": true
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_UNKNOWN_FIELD",
+        "pathPattern": "^capabilities\\.shadows$"
+      }
+    },
+    {
+      "id": "profile-unknown-styles-field",
+      "description": "unknown styles capability field is rejected",
+      "manifest": {
+        "profile": "web",
+        "description": "Web SPA host with rawHtml enabled and full Layer H + commands.",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "handler",
+            "ref",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "ui/raw-html",
+            "sales/order-card",
+            "acme/chart"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false,
+            "typography": true
+          }
+        }
+      },
+      "document": {
+        "name": "doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_UNKNOWN_FIELD",
+        "pathPattern": "^capabilities\\.styles\\.typography$"
+      }
+    },
+    {
+      "id": "profile-web-ssr-handler-document-action",
+      "description": "web-ssr document rejects handler actions it cannot execute",
+      "manifest": {
+        "profile": "web-ssr",
+        "description": "SSR HTML host: descriptors inert, no Layer H execution, rawHtml rejected.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "handler-doc",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "text": "Run"
+          },
+          "events": {
+            "press": {
+              "type": "handler",
+              "name": "run"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_ACTION_UNSUPPORTED",
+        "pathPattern": "^root\\.events\\.press\\.type$"
+      }
+    },
+    {
+      "id": "profile-command-action-unsupported",
+      "description": "profile without command capability rejects command actions",
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": true,
+          "actions": [
+            "local"
+          ],
+          "components": [
+            "ui/card",
+            "ui/button"
+          ]
+        }
+      },
+      "document": {
+        "name": "command-doc",
+        "root": {
+          "type": "ui/card",
+          "children": [
+            {
+              "type": "ui/button",
+              "id": "targetButton",
+              "props": {
+                "text": "Target"
+              }
+            },
+            {
+              "type": "ui/button",
+              "props": {
+                "text": "Focus target"
+              },
+              "events": {
+                "press": {
+                  "type": "command",
+                  "target": "targetButton",
+                  "command": "focus"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_COMMAND_UNSUPPORTED",
+        "pathPattern": "^root\\.children\\[1\\]\\.events\\.press\\.type$"
+      }
+    },
+    {
+      "id": "profile-effect-unsupported",
+      "description": "profile manifest with an empty effects list rejects toast effects",
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": true,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/button"
+          ]
+        }
+      },
+      "document": {
+        "name": "effect-doc",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "text": "Notify"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "toast",
+                  "message": "Saved"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_EFFECT_UNSUPPORTED",
+        "pathPattern": "^root\\.events\\.press\\.effects\\[0\\]\\.type$"
+      }
+    },
+    {
+      "id": "profile-email-overlay-unsupported",
+      "description": "email profile rejects overlays at render time",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "email-dialog",
+        "root": {
+          "type": "ui/dialog",
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "text": "Body"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_OVERLAY_UNSUPPORTED",
+        "pathPattern": "^root\\.type$"
+      }
+    },
+    {
+      "id": "profile-email-unlisted-component",
+      "description": "component not listed by the profile manifest is rejected",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [],
+          "effects": [],
+          "components": [
+            "ui/text"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "email-card",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Not listed"
+          },
+          "children": [
+            {
+              "type": "ui/text",
+              "props": {
+                "text": "Body"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_TYPE_UNSUPPORTED_PROFILE",
+        "pathPattern": "^root\\.type$"
+      }
+    },
+    {
+      "id": "profile-print-rawhtml-document",
+      "description": "print profile rejects raw HTML nodes",
+      "manifest": {
+        "profile": "print",
+        "description": "Static paged print/PDF host: print breaks enabled, no states/breakpoints/container queries/transitions/animations, actions inert.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": true
+          }
+        }
+      },
+      "document": {
+        "name": "print-raw",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p>Raw</p>"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_RAWHTML_UNSUPPORTED",
+        "pathPattern": "^root\\.type$"
+      }
+    },
+    {
+      "id": "profile-email-router-unsupported",
+      "description": "email profile rejects RouterDocuments",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "router": {
+        "name": "email-router",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home"
+          }
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_ROUTER_UNSUPPORTED"
+      }
+    },
+    {
+      "id": "profile-print-router-unsupported",
+      "description": "print profile rejects RouterDocuments",
+      "manifest": {
+        "profile": "print",
+        "description": "Static paged print/PDF host: print breaks enabled, no states/breakpoints/container queries/transitions/animations, actions inert.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": true
+          }
+        }
+      },
+      "router": {
+        "name": "print-router",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home"
+          }
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_ROUTER_UNSUPPORTED"
+      }
+    }
+  ]
+}

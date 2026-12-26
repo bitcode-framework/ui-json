@@ -71,7 +71,10 @@
               "$expr": "$self"
             },
             "index": {
-              "$expr": "$index"
+              "$expr": {
+                "kind": "path",
+                "path": "args.idx"
+              }
             }
           }
         }

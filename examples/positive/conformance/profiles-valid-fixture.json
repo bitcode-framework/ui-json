@@ -1,0 +1,704 @@
+{
+  "specVersion": "v1",
+  "name": "profilesValid",
+  "description": "Profile fixtures: accepted documents and routers for the baseline web, web-ssr, flutter, react-native, email and print manifests.",
+  "suite": "profiles",
+  "cases": [
+    {
+      "id": "profile-valid-web-document",
+      "description": "web baseline manifest accepts a document using listed components",
+      "manifest": {
+        "profile": "web",
+        "description": "Web SPA host with rawHtml enabled and full Layer H + commands.",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "handler",
+            "ref",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "ui/raw-html",
+            "sales/order-card",
+            "acme/chart"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "web-dashboard",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Dashboard"
+          },
+          "children": [
+            {
+              "type": "ui/text",
+              "props": {
+                "text": "Welcome"
+              }
+            },
+            {
+              "type": "ui/alert",
+              "props": {
+                "message": "Ready"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "profile-valid-web-ssr-inert-actions",
+      "description": "web-ssr baseline manifest accepts inert local actions and effects",
+      "manifest": {
+        "profile": "web-ssr",
+        "description": "SSR HTML host: descriptors inert, no Layer H execution, rawHtml rejected.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "ssr-button",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "text": "Refresh"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "toast",
+                  "message": "Refreshed"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "profile-valid-flutter-document",
+      "description": "flutter baseline manifest accepts form and text input",
+      "manifest": {
+        "profile": "flutter",
+        "description": "Flutter widget host (including Flutter Web); rawHtml disabled.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": true,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "handler",
+            "ref",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": false,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "flutter-form",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "titleKey": "form.title"
+          },
+          "children": [
+            {
+              "type": "ui/input-text",
+              "props": {
+                "name": "email",
+                "labelKey": "form.email"
+              }
+            },
+            {
+              "type": "ui/button",
+              "props": {
+                "text": "Send"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "profile-valid-react-native-document",
+      "description": "react-native baseline manifest accepts card/text/spinner/alert",
+      "manifest": {
+        "profile": "react-native",
+        "description": "React Native primitives host; rawHtml disabled.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": true,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "handler",
+            "ref",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit"
+          ],
+          "components": [
+            "ui/text",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/alert",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": false,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "rn-screen",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Home"
+          },
+          "children": [
+            {
+              "type": "ui/text",
+              "props": {
+                "text": "Hello"
+              }
+            },
+            {
+              "type": "ui/spinner"
+            },
+            {
+              "type": "ui/alert",
+              "props": {
+                "message": "Synced"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "profile-valid-email-document",
+      "description": "email baseline manifest accepts static components and inline token styles",
+      "manifest": {
+        "profile": "email",
+        "description": "Static HTML email host: no interactivity, inline/table-safe styles, rawHtml host opt-in (default false).",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "document": {
+        "name": "email-digest",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Weekly digest"
+          },
+          "style": {
+            "color": {
+              "$token": "color.foreground"
+            },
+            "padding": {
+              "$token": "space.4"
+            }
+          },
+          "children": [
+            {
+              "type": "ui/heading",
+              "props": {
+                "text": "Summary",
+                "headingLevel": 2
+              }
+            },
+            {
+              "type": "ui/text",
+              "props": {
+                "text": "Three orders shipped."
+              }
+            },
+            {
+              "type": "ui/badge",
+              "props": {
+                "text": "New"
+              }
+            },
+            {
+              "type": "ui/alert",
+              "props": {
+                "message": "Questions? Reply to this email."
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "profile-valid-print-document",
+      "description": "print baseline manifest accepts print break styles",
+      "manifest": {
+        "profile": "print",
+        "description": "Static paged print/PDF host: print breaks enabled, no states/breakpoints/container queries/transitions/animations, actions inert.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": true
+          }
+        }
+      },
+      "document": {
+        "name": "print-invoice",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Invoice"
+          },
+          "style": {
+            "breakBefore": "page"
+          },
+          "children": [
+            {
+              "type": "ui/text",
+              "props": {
+                "text": "Line items"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "profile-valid-web-router",
+      "description": "web baseline manifest accepts a RouterDocument",
+      "manifest": {
+        "profile": "web",
+        "description": "Web SPA host with rawHtml enabled and full Layer H + commands.",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "handler",
+            "ref",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "ui/raw-html",
+            "sales/order-card",
+            "acme/chart"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "router": {
+        "name": "profile-router",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home"
+          }
+        ]
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "profile-valid-web-ssr-router",
+      "description": "web-ssr baseline manifest accepts a RouterDocument",
+      "manifest": {
+        "profile": "web-ssr",
+        "description": "SSR HTML host: descriptors inert, no Layer H execution, rawHtml rejected.",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "operation",
+            "model",
+            "url",
+            "local",
+            "command"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/form",
+            "ui/input-text",
+            "ui/input-number",
+            "ui/input-boolean",
+            "ui/textarea",
+            "ui/select",
+            "ui/alert",
+            "ui/badge",
+            "ui/card",
+            "ui/spinner",
+            "ui/dialog",
+            "sales/order-card"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "router": {
+        "name": "profile-router",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home"
+          }
+        ]
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    }
+  ]
+}

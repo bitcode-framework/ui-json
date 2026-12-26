@@ -1,0 +1,326 @@
+{
+  "specVersion": "v1",
+  "name": "valid",
+  "description": "Document compilation valid fixtures: rich form with scoped doc slot/args, wildcard validation rules, bindings, className, a11y, events and a custom native manifest.",
+  "suite": "document",
+  "cases": [
+    {
+      "id": "document-valid-rich-form",
+      "description": "form with scoped document slot, $for where, $if/$else, $bind values, className, a11y, validation rules and local toast event compiles cleanly",
+      "document": {
+        "name": "orders-form",
+        "inputs": {
+          "orderId": {
+            "type": "string",
+            "bindable": true
+          }
+        },
+        "state": {
+          "customer": "",
+          "lines": [
+            {
+              "qty": 1
+            }
+          ],
+          "note": "",
+          "showNote": true
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "default": "Orders"
+              }
+            },
+            "fallback": {
+              "type": "ui/heading",
+              "props": {
+                "textKey": "orders.header.fallback",
+                "headingLevel": 2
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "ui/form",
+          "id": "orderForm",
+          "className": "p-4",
+          "props": {
+            "titleKey": "orders.form.title",
+            "validation": {
+              "mode": "onChange",
+              "rules": {
+                "customer": [
+                  {
+                    "type": "required",
+                    "messageKey": "orders.validation.customer"
+                  },
+                  {
+                    "type": "minLength",
+                    "value": 2
+                  },
+                  {
+                    "type": "matches",
+                    "pattern": "^[A-Za-z]+$",
+                    "message": "letters only"
+                  }
+                ],
+                "lines[*].qty": [
+                  {
+                    "type": "required"
+                  },
+                  {
+                    "type": "min",
+                    "value": 1,
+                    "messageKey": "orders.validation.qty"
+                  }
+                ]
+              }
+            }
+          },
+          "children": [
+            {
+              "type": "ui/card",
+              "props": {
+                "titleKey": "orders.card.title"
+              },
+              "slots": {
+                "header": {
+                  "type": "ui/text",
+                  "props": {
+                    "text": "Orders"
+                  }
+                }
+              },
+              "children": [
+                {
+                  "type": "ui/input-text",
+                  "props": {
+                    "name": "customer",
+                    "labelKey": "orders.customer",
+                    "value": {
+                      "$bind": "values.customer"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "maxLength",
+                        "value": 120
+                      }
+                    ]
+                  },
+                  "a11y": {
+                    "labelKey": "orders.customer.label",
+                    "descriptionKey": "orders.customer.description",
+                    "role": "textbox"
+                  }
+                },
+                {
+                  "$for": {
+                    "items": "values.lines",
+                    "as": "line",
+                    "index": "i",
+                    "where": "args.line.qty > 0",
+                    "key": "args.i"
+                  },
+                  "children": {
+                    "type": "ui/input-number",
+                    "props": {
+                      "name": "lines[0].qty",
+                      "labelKey": "orders.qty",
+                      "value": {
+                        "$bind": "values.lines[0].qty"
+                      },
+                      "rules": [
+                        {
+                          "type": "integer"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "$if": "values.showNote",
+                  "then": {
+                    "type": "ui/textarea",
+                    "props": {
+                      "name": "note",
+                      "labelKey": "orders.note",
+                      "value": {
+                        "$bind": "values.note"
+                      }
+                    }
+                  },
+                  "else": {
+                    "type": "ui/text",
+                    "props": {
+                      "textKey": "orders.note.hidden"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "$slot": "header",
+              "args": {
+                "title": "Orders"
+              }
+            },
+            {
+              "type": "ui/button",
+              "props": {
+                "textKey": "orders.submit",
+                "variant": "primary"
+              },
+              "events": {
+                "press": {
+                  "type": "local",
+                  "effects": [
+                    {
+                      "type": "toast",
+                      "messageKey": "orders.saved"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "document-valid-scoped-slot-call",
+      "description": "$slot call supplies typed args matching accept, with defaulted args and fallback rendered when no caller content exists",
+      "document": {
+        "name": "slot-call",
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              },
+              "count": {
+                "type": "number",
+                "default": 0
+              }
+            },
+            "fallback": {
+              "type": "ui/heading",
+              "props": {
+                "text": "Fallback"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "ui/card",
+          "children": [
+            {
+              "$slot": "header",
+              "args": {
+                "title": "Orders",
+                "count": {
+                  "$expr": "2"
+                }
+              }
+            },
+            {
+              "type": "ui/text",
+              "props": {
+                "textKey": "slot.body"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "document-valid-custom-manifest",
+      "description": "document-local component manifest satisfies a custom component type",
+      "manifests": {
+        "acme/chart": {
+          "type": "acme/chart",
+          "version": "1.0.0",
+          "tier": "native",
+          "profiles": [
+            "web"
+          ],
+          "props": {
+            "title": {
+              "type": "string",
+              "required": true
+            }
+          },
+          "implementation": {
+            "web": "./chart.ts"
+          }
+        }
+      },
+      "document": {
+        "name": "custom-chart",
+        "root": {
+          "type": "acme/chart",
+          "props": {
+            "title": "Revenue"
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "document-valid-state-and-logic",
+      "description": "inline computed logic + state initialization with $for where compiles cleanly",
+      "document": {
+        "name": "logic-doc",
+        "state": {
+          "rows": [
+            {
+              "active": true
+            }
+          ]
+        },
+        "logic": {
+          "computed": {
+            "positive": {
+              "params": [
+                "input"
+              ],
+              "expr": "args.input > 0"
+            }
+          }
+        },
+        "root": {
+          "type": "ui/card",
+          "children": {
+            "$for": {
+              "items": "values.rows",
+              "as": "row",
+              "index": "i",
+              "where": "args.row.active",
+              "key": "args.i"
+            },
+            "children": {
+              "type": "ui/text",
+              "props": {
+                "textKey": "rows.label"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    }
+  ]
+}

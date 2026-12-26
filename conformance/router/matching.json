@@ -1,0 +1,2597 @@
+{
+  "specVersion": "v1",
+  "name": "routerMatching",
+  "description": "Router matching fixtures: nested params/query parsing, wildcards, index routes, first-match pre-order, transitions/keepAlive defaults, explicit/default notFound, redirects and malformed locations.",
+  "suite": "router",
+  "cases": [
+    {
+      "id": "router-match-nested-detail",
+      "description": "nested detail route resolves params from the URL, query from the query string, layout outlets, merged head/meta, keepAlive, transition, errorBoundary, inputs and requirements",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/sales/orders/42/lines/7?tab=lines&q=a+b"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "orderLine",
+        "path": "/sales/orders/42/lines/7",
+        "params": {
+          "id": "42",
+          "lineId": "7"
+        },
+        "query": {
+          "tab": "lines",
+          "q": "a b"
+        },
+        "matched": [
+          "sales",
+          "orderDetail",
+          "orderLine"
+        ],
+        "meta": {
+          "app": "erp",
+          "version": 1,
+          "section": "sales",
+          "priority": "high"
+        },
+        "outlet": {
+          "default": "default"
+        },
+        "head": {
+          "title": {
+            "key": "sales.order.title"
+          },
+          "description": {
+            "key": "sales.order.desc"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            },
+            "title": {
+              "key": "sales.order.og"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "status": 200,
+        "guards": [],
+        "keepAlive": [
+          "orderDetail"
+        ],
+        "transition": {
+          "name": "slide-left",
+          "duration": 120,
+          "easing": "ease-in-out",
+          "reducedMotion": "ignore"
+        }
+      }
+    },
+    {
+      "id": "router-match-detail-inputs",
+      "description": "leaf route inputs are evaluated against the route snapshot and params",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/sales/orders/42"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "orderDetail",
+        "path": "/sales/orders/42",
+        "params": {
+          "id": "42"
+        },
+        "query": {},
+        "matched": [
+          "sales",
+          "orderDetail"
+        ],
+        "meta": {
+          "app": "erp",
+          "version": 1,
+          "section": "sales",
+          "priority": "high"
+        },
+        "outlet": {
+          "default": "default"
+        },
+        "head": {
+          "title": {
+            "key": "sales.order.title"
+          },
+          "description": {
+            "key": "sales.order.desc"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            },
+            "title": {
+              "key": "sales.order.og"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "status": 200,
+        "guards": [],
+        "keepAlive": [
+          "orderDetail"
+        ],
+        "transition": {
+          "name": "slide-left",
+          "duration": 120,
+          "easing": "ease-in-out",
+          "reducedMotion": "ignore"
+        }
+      }
+    },
+    {
+      "id": "router-match-query-object",
+      "description": "explicit location query object values are stringified",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/items/42",
+        "query": {
+          "tab": "general",
+          "page": 2,
+          "active": true
+        }
+      },
+      "expect": {
+        "kind": "route",
+        "name": "item",
+        "path": "/items/42",
+        "params": {
+          "id": "42"
+        },
+        "query": {
+          "tab": "general",
+          "page": "2",
+          "active": "true"
+        },
+        "matched": [
+          "item"
+        ],
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "outlet": {},
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "status": 200,
+        "guards": [],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-match-trailing-slash-index",
+      "description": "trailing slash matches the index child route",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/sales/"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "salesIndex",
+        "path": "/sales",
+        "params": {},
+        "query": {},
+        "matched": [
+          "sales",
+          "salesIndex"
+        ],
+        "meta": {
+          "app": "erp",
+          "version": 1,
+          "section": "sales"
+        },
+        "outlet": {
+          "default": "default"
+        },
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "status": 200,
+        "guards": [],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-match-wildcard-decoded",
+      "description": "wildcard captures the remaining path segments decoded",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/files/a/b%20c"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "files",
+        "path": "/files/a/b%20c",
+        "params": {
+          "*": "a/b c"
+        },
+        "query": {},
+        "matched": [
+          "files"
+        ],
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "outlet": {},
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "status": 200,
+        "guards": [],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-match-param-decoded",
+      "description": "route params are percent-decoded",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/sales/orders/a%20b"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "orderDetail",
+        "path": "/sales/orders/a%20b",
+        "params": {
+          "id": "a b"
+        },
+        "query": {},
+        "matched": [
+          "sales",
+          "orderDetail"
+        ],
+        "meta": {
+          "app": "erp",
+          "version": 1,
+          "section": "sales",
+          "priority": "high"
+        },
+        "outlet": {
+          "default": "default"
+        },
+        "head": {
+          "title": {
+            "key": "sales.order.title"
+          },
+          "description": {
+            "key": "sales.order.desc"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            },
+            "title": {
+              "key": "sales.order.og"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "status": 200,
+        "guards": [],
+        "keepAlive": [
+          "orderDetail"
+        ],
+        "transition": {
+          "name": "slide-left",
+          "duration": 120,
+          "easing": "ease-in-out",
+          "reducedMotion": "ignore"
+        }
+      }
+    },
+    {
+      "id": "router-match-first-match-preorder",
+      "description": "routes are matched in declaration order, so /items/:id wins over /items/new",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/items/new"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "item",
+        "path": "/items/new",
+        "params": {
+          "id": "new"
+        },
+        "query": {},
+        "matched": [
+          "item"
+        ],
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "outlet": {},
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "status": 200,
+        "guards": [],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-match-root-transition-defaults",
+      "description": "transition token uses default duration/easing/reducedMotion and keepAlive true uses defaults",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "home",
+        "path": "/",
+        "params": {},
+        "query": {},
+        "matched": [
+          "home"
+        ],
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "outlet": {},
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "status": 200,
+        "guards": [],
+        "keepAlive": [
+          "home"
+        ],
+        "transition": {
+          "name": "fade",
+          "duration": 200,
+          "easing": "ease",
+          "reducedMotion": "disable"
+        }
+      }
+    },
+    {
+      "id": "router-match-explicit-not-found",
+      "description": "unmatched path uses the explicit notFound document with 404 and no diagnostic",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/missing"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/missing",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 404,
+        "guards": [],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-match-redirect-path-replace",
+      "description": "path redirect with replace maps to 303 and keeps the origin path",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/docs"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/docs",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 303,
+        "redirect": {
+          "path": "/files/all",
+          "replace": true
+        },
+        "guards": [],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-match-redirect-named-param-query",
+      "description": "named redirect evaluates params and appends query; status is 302 without replace",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/old-detail/42"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/old-detail/42",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 302,
+        "redirect": {
+          "name": "orderDetail",
+          "path": "/sales/orders/42?tab=info",
+          "replace": false
+        },
+        "guards": [],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-match-default-not-found-diagnostic",
+      "description": "router without notFound falls back to 404 with ROUTER_UNKNOWN_ROUTE",
+      "router": {
+        "name": "no-not-found-router",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home"
+          }
+        ]
+      },
+      "location": {
+        "path": "/missing"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_UNKNOWN_ROUTE",
+        "pathPattern": "^routes$"
+      }
+    },
+    {
+      "id": "router-match-malformed-percent-encoding",
+      "description": "malformed percent-encoding in the location fails with 404 and ROUTER_UNKNOWN_ROUTE at location",
+      "router": {
+        "name": "app-router",
+        "head": {
+          "title": {
+            "key": "app.title"
+          },
+          "description": {
+            "key": "app.description"
+          },
+          "robots": "index,follow",
+          "openGraph": {
+            "type": "website",
+            "siteName": {
+              "key": "app.site"
+            }
+          },
+          "twitter": {
+            "card": "summary",
+            "site": "@bitcode"
+          },
+          "lang": "en",
+          "dir": "ltr"
+        },
+        "meta": {
+          "app": "erp",
+          "version": 1
+        },
+        "errorBoundary": "app/error",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/",
+            "name": "home",
+            "to": "app/home",
+            "transition": "fade",
+            "keepAlive": true
+          },
+          {
+            "path": "/sales",
+            "name": "sales",
+            "meta": {
+              "section": "sales"
+            },
+            "layout": {
+              "type": "app/shell",
+              "slots": {
+                "default": {
+                  "$outlet": "default"
+                },
+                "sidebar": {
+                  "component": "app/sidebar",
+                  "inputs": {
+                    "title": "Sales"
+                  }
+                }
+              }
+            },
+            "children": [
+              {
+                "path": "",
+                "name": "salesIndex",
+                "to": "sales/list"
+              },
+              {
+                "path": "orders/:id",
+                "name": "orderDetail",
+                "to": "sales/order-detail",
+                "titleKey": "sales.order.title",
+                "meta": {
+                  "priority": "high"
+                },
+                "head": {
+                  "description": {
+                    "key": "sales.order.desc"
+                  },
+                  "openGraph": {
+                    "title": {
+                      "key": "sales.order.og"
+                    }
+                  }
+                },
+                "keepAlive": {
+                  "max": 5,
+                  "evict": "fifo",
+                  "scope": "outlet"
+                },
+                "transition": {
+                  "name": "slide-left",
+                  "duration": 120,
+                  "easing": "ease-in-out",
+                  "reducedMotion": "ignore"
+                },
+                "errorBoundary": "app/order-error",
+                "inputs": {
+                  "orderId": {
+                    "$expr": "args.route.params.id"
+                  }
+                },
+                "requirements": {
+                  "dataSources": [
+                    {
+                      "key": "orders",
+                      "source": "records.list",
+                      "preload": "ssr"
+                    },
+                    {
+                      "key": "order",
+                      "source": "records.show",
+                      "preload": "both",
+                      "params": {
+                        "id": {
+                          "$expr": "args.route.params.id"
+                        }
+                      },
+                      "when": true
+                    }
+                  ]
+                },
+                "children": [
+                  {
+                    "path": "lines/:lineId",
+                    "name": "orderLine",
+                    "to": "sales/order-line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "path": "/items/:id",
+            "name": "item",
+            "to": "app/item"
+          },
+          {
+            "path": "/items/new",
+            "name": "itemNew",
+            "to": "app/item-new"
+          },
+          {
+            "path": "/files/*",
+            "name": "files",
+            "to": "app/files"
+          },
+          {
+            "path": "/docs",
+            "name": "docs",
+            "redirect": {
+              "to": "/files/all",
+              "replace": true
+            }
+          },
+          {
+            "path": "/old-detail/:id",
+            "name": "oldDetail",
+            "redirect": {
+              "to": "orderDetail",
+              "params": {
+                "id": {
+                  "$expr": "args.route.params.id"
+                }
+              },
+              "query": {
+                "tab": "info"
+              }
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/sales/orders/42?x=%zz"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_UNKNOWN_ROUTE",
+        "pathPattern": "^location$"
+      }
+    }
+  ]
+}

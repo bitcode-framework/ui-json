@@ -69,7 +69,7 @@ test('positive examples validate against their schema', () => {
       count += 1;
     }
   }
-  assert.equal(count, 71, 'expected 71 positive examples across the 7 schemas');
+  assert.equal(count, 86, 'expected 86 positive examples across the 7 schemas');
 });
 
 test('schema-negative examples are rejected', () => {

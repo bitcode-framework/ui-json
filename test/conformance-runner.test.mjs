@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 12 implemented suites (855 cases) and 1 explicitly skipped suite (7 cases)', async () => {
+test('runner passes the real manifest: 12 implemented suites (857 cases) and 1 explicitly skipped suite (7 cases)', async () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = await runConformance({ manifest, fixtures });
 
@@ -119,7 +119,7 @@ test('runner passes the real manifest: 12 implemented suites (855 cases) and 1 e
     ['styles', ['styles/sample.json', 'styles/catalog.json', 'styles/diagnostics.json'], 65],
     ['logic', ['logic/sample.json'], 37],
     ['actions', ['actions/sample.json'], 18],
-    ['ssr', ['ssr/sample.json'], 19],
+    ['ssr', ['ssr/sample.json'], 21],
     ['data-sources', ['data-sources/sample.json'], 11],
     [
       'components',
@@ -160,8 +160,8 @@ test('runner passes the real manifest: 12 implemented suites (855 cases) and 1 e
     assert.match(suite.skippedCases[0].reason, /not implemented/);
   }
 
-  assert.equal(report.totalCases, 862);
-  assert.equal(report.totalPassed, 855);
+  assert.equal(report.totalCases, 864);
+  assert.equal(report.totalPassed, 857);
   assert.equal(report.totalFailed, 0);
   assert.equal(report.totalSkipped, 7);
 });
@@ -192,7 +192,7 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   );
   assert.equal(textOnlyImplemented.ok, true);
   assert.equal(textOnlyImplemented.totalPassed, 133);
-  assert.equal(textOnlyImplemented.totalSkipped, 729);
+  assert.equal(textOnlyImplemented.totalSkipped, 731);
   assert.equal(
     textOnlyImplemented.suites.find((suite) => suite.suite === 'expressions')?.status,
     'skipped',
@@ -209,7 +209,7 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   const nothingImplemented = await runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 862);
+  assert.equal(nothingImplemented.totalSkipped, 864);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = await runConformance({ manifest, fixtures }, { suites: ['bogus'] });
@@ -1402,7 +1402,7 @@ test('ssr suite exposes the full skeleton, head, status and redirect without str
     permissions: {},
   };
   const head = { title: { text: 'Probe Title' } };
-  const expectedHtml = '<html lang="en" dir="ltr"><head><title>Probe Title</title></head><body><div data-bc="ui/text">probe.text</div><script type="application/json" data-bc-hydration>{"values":{},"data":{},"meta":{"mode":"view","locale":"en","dir":"ltr","errors":{},"touched":{},"pending":{},"data":{},"dirty":{}},"permissions":{},"locale":"en","dir":"ltr","clock":1767225600000,"diagnostics":[]}</script></body></html>';
+  const expectedHtml = '<html lang="en" dir="ltr"><head><title>Probe Title</title></head><body><div data-bc="ui/text" data-ui-key="ui/text:0">probe.text</div><script type="application/json" data-bc-hydration>{"values":{},"data":{},"meta":{"mode":"view","locale":"en","dir":"ltr","errors":{},"touched":{},"pending":{},"data":{},"dirty":{}},"permissions":{},"locale":"en","dir":"ltr","clock":1767225600000,"diagnostics":[]}</script></body></html>';
   const ssrManifest = readJson('conformance/ssr/sample.json').cases[0].manifest;
   const report = await runSuiteProbe('ssr', [
     {

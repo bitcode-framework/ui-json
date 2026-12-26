@@ -89,7 +89,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">mini.text</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">mini.text</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "plan": {
           "profile": "web-ssr",
           "root": {
@@ -228,7 +228,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\" id=\"card&quot;1\"><h2 data-bc=\"ui/heading\" data-heading-level=\"2\">Hello &lt;World&gt; &amp; &quot;all&quot;</h2><span data-bc=\"ui/badge\">Orders &amp; &#39;More&#39; &lt;b&gt;</span><input data-bc=\"ui/input-text\" id=\"inp&quot;1\" name=\"customer&amp;&quot;x&quot;\" value=\"A&quot;B&lt;C&gt;&amp;&#39;D\" aria-label=\"f.&lt;c&gt;\"></div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"customer\":\"A\\\"B\\u003cC\\u003e\\u0026'D\"},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\" id=\"card&quot;1\"><h2 data-bc=\"ui/heading\" data-ui-key=\"ui/heading:1\" data-heading-level=\"2\">Hello &lt;World&gt; &amp; &quot;all&quot;</h2><span data-bc=\"ui/badge\" data-ui-key=\"ui/badge:2\">Orders &amp; &#39;More&#39; &lt;b&gt;</span><input data-bc=\"ui/input-text\" data-ui-key=\"ui/input-text:3\" id=\"inp&quot;1\" name=\"customer&amp;&quot;x&quot;\" value=\"A&quot;B&lt;C&gt;&amp;&#39;D\" aria-label=\"f.&lt;c&gt;\"></div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"customer\":\"A\\\"B\\u003cC\\u003e\\u0026'D\"},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "status": 200,
         "snapshot": {
           "values": {
@@ -410,7 +410,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\"><h3 data-bc=\"ui/heading\" data-heading-level=\"3\">Shown</h3><div data-bc=\"ui/text\">Alpha</div><div data-bc=\"ui/text\">Orders</div><div data-bc=\"ui/text\">Footer fallback</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"show\":true},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\"><h3 data-bc=\"ui/heading\" data-ui-key=\"ui/heading:2\" data-heading-level=\"3\">Shown</h3><div data-bc=\"ui/text\" data-ui-key=\"ui/text:4.0.0\">Alpha</div><div data-bc=\"ui/text\" data-ui-key=\"ui/text:5\">Orders</div><div data-bc=\"ui/text\" data-ui-key=\"ui/text:6\">Footer fallback</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"show\":true},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "plan": {
           "profile": "web-ssr",
           "root": {
@@ -541,7 +541,7 @@
     },
     {
       "id": "ssr-style-base-css",
-      "description": "base style resolves (className + explicit) and is emitted as inline CSS; states stay out of inline style",
+      "description": "base style resolves (className + explicit) and is emitted as inline CSS; states are emitted in the data-ui-key stylesheet, not inline",
       "document": {
         "name": "styled",
         "root": {
@@ -639,7 +639,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\" style=\"padding:16;gap:8\"><div data-bc=\"ui/text\">styled</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><style data-bc-styles>[data-ui-key=\"ui/card:0\"]:hover{padding:24}</style></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\" style=\"padding:16;gap:8\"><div data-bc=\"ui/text\" data-ui-key=\"ui/text:1\">styled</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "plan": {
           "profile": "web-ssr",
           "root": {
@@ -794,7 +794,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\"><button data-bc=\"ui/button\" id=\"save\" type=\"button\">actions.save</button></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\"><button data-bc=\"ui/button\" data-ui-key=\"ui/button:1\" id=\"save\" type=\"button\">actions.save</button></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "plan": {
           "profile": "web-ssr",
           "root": {
@@ -956,7 +956,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Title &lt;&amp;&gt;</title><meta name=\"description\" content=\"Desc &quot;quoted&quot; &amp; &lt;tag&gt;\"><link rel=\"canonical\" href=\"https://example.com/a?b=1&amp;c=2\"><meta name=\"robots\" content=\"noindex\"><meta property=\"og:title\" content=\"OG &lt;T&gt;\"><meta property=\"og:description\" content=\"OG desc\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:title\" content=\"Tw\"><script type=\"application/ld+json\">{\"@type\":\"Thing\",\"name\":\"\\u003c/script>\\u003cscript>alert(1)\\u003c/script>\",\"line\":\"a\\u2028b\"}</script></head><body><div data-bc=\"ui/text\">Hi</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Title &lt;&amp;&gt;</title><meta name=\"description\" content=\"Desc &quot;quoted&quot; &amp; &lt;tag&gt;\"><link rel=\"canonical\" href=\"https://example.com/a?b=1&amp;c=2\"><meta name=\"robots\" content=\"noindex\"><meta property=\"og:title\" content=\"OG &lt;T&gt;\"><meta property=\"og:description\" content=\"OG desc\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:title\" content=\"Tw\"><script type=\"application/ld+json\">{\"@type\":\"Thing\",\"name\":\"\\u003c/script>\\u003cscript>alert(1)\\u003c/script>\",\"line\":\"a\\u2028b\"}</script></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Hi</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "head": {
           "title": {
             "text": "Title <&>"
@@ -1085,7 +1085,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Route Title</title><meta name=\"description\" content=\"Route desc\"></head><body><div data-bc=\"ui/text\">Route head</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Route Title</title><meta name=\"description\" content=\"Route desc\"></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Route head</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "head": {
           "title": {
             "text": "Route Title"
@@ -1201,7 +1201,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Explicit</title></head><body><div data-bc=\"ui/text\">Override</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Explicit</title></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Override</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "head": {
           "title": {
             "text": "Explicit"
@@ -1504,7 +1504,7 @@
       "forbidden": true,
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">Forbidden</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Forbidden</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "status": 403,
         "snapshot": {
           "values": {},
@@ -1601,7 +1601,7 @@
       "notFound": true,
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">Not found</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Not found</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "status": 404,
         "snapshot": {
           "values": {},
@@ -1698,7 +1698,7 @@
       "error": true,
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">Error</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Error</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "status": 500,
         "snapshot": {
           "values": {},
@@ -1795,7 +1795,7 @@
       "guardTimeout": true,
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">Unavailable</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Unavailable</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "status": 503,
         "snapshot": {
           "values": {},
@@ -1999,7 +1999,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">Island</div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"note\":\"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\",\"sep\":\"a\\u2028b\"},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Island</div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"note\":\"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\",\"sep\":\"a\\u2028b\"},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "status": 200,
         "snapshot": {
           "values": {
@@ -2101,7 +2101,7 @@
       "maxSnapshotBytes": 100,
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">Big</div><script type=\"application/json\" data-bc-hydration></script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Big</div><script type=\"application/json\" data-bc-hydration></script></body></html>",
         "status": 200,
         "snapshot": {
           "values": {
@@ -2251,7 +2251,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">Ada</div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"id\":\"u1\"},\"data\":{\"draft\":null,\"profile\":{\"name\":\"Ada\"}},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{\"draft\":{\"status\":\"idle\",\"error\":null,\"requestId\":null},\"profile\":{\"status\":\"success\",\"error\":null,\"requestId\":1}},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Ada</div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"id\":\"u1\"},\"data\":{\"draft\":null,\"profile\":{\"name\":\"Ada\"}},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{\"draft\":{\"status\":\"idle\",\"error\":null,\"requestId\":null},\"profile\":{\"status\":\"success\",\"error\":null,\"requestId\":1}},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "plan": {
           "profile": "web-ssr",
           "root": {
@@ -2413,7 +2413,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\">Preload</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{\"detail\":null},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{\"detail\":{\"status\":\"error\",\"error\":{\"code\":\"DATA_SOURCE_FAILED\",\"message\":\"down\"},\"requestId\":1}},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[{\"code\":\"DATA_SOURCE_FAILED\",\"message\":\"down\",\"severity\":\"error\",\"source\":\"language\",\"path\":\"detail\"}]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Preload</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{\"detail\":null},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{\"detail\":{\"status\":\"error\",\"error\":{\"code\":\"DATA_SOURCE_FAILED\",\"message\":\"down\"},\"requestId\":1}},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[{\"code\":\"DATA_SOURCE_FAILED\",\"message\":\"down\",\"severity\":\"error\",\"source\":\"language\",\"path\":\"detail\"}]}</script></body></html>",
         "status": 200,
         "snapshot": {
           "values": {},
@@ -2444,6 +2444,348 @@
         },
         "diagnostics": [
           "DATA_SOURCE_FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ssr-style-layers-css",
+      "description": "SSR emits deterministic CSS for states, breakpoints, container queries, transition, animation keyframes and prefers-reduced-motion; base stays inline",
+      "document": {
+        "name": "all-layers",
+        "root": {
+          "type": "ui/card",
+          "id": "card",
+          "style": {
+            "padding": 16,
+            "container": {
+              "name": "card",
+              "type": "inline-size"
+            },
+            "states": {
+              "hover": {
+                "padding": 24
+              }
+            },
+            "breakpoints": {
+              "sm": {
+                "padding": 20
+              },
+              "md": {
+                "padding": 32
+              }
+            },
+            "containerBreakpoints": {
+              "sm": {
+                "padding": 20
+              }
+            },
+            "transition": {
+              "properties": [
+                "padding"
+              ],
+              "duration": 200,
+              "easing": "ease",
+              "reducedMotion": "disable"
+            },
+            "animation": {
+              "name": "fadeIn",
+              "duration": 300,
+              "reducedMotion": "disable"
+            }
+          },
+          "children": [
+            {
+              "type": "ui/text",
+              "props": {
+                "text": "x"
+              },
+              "style": {
+                "states": {
+                  "focus": {
+                    "gap": 4
+                  }
+                },
+                "animation": {
+                  "name": "spin",
+                  "duration": 100,
+                  "iterations": "infinite",
+                  "reducedMotion": "ignore"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><style data-bc-styles>@keyframes ui-fadeIn{from{opacity:0}to{opacity:1}}@keyframes ui-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}[data-ui-key=\"ui/card:0\"]:hover{padding:24}@container card (min-width: 640px){[data-ui-key=\"ui/card:0\"]{padding:20}}@media (min-width: 640px){[data-ui-key=\"ui/card:0\"]{padding:20}}@media (min-width: 768px){[data-ui-key=\"ui/card:0\"]{padding:32}}@media (prefers-reduced-motion: no-preference){[data-ui-key=\"ui/card:0\"]{transition-property:padding;transition-duration:200ms;transition-timing-function:ease;transition-delay:0ms}}@media (prefers-reduced-motion: no-preference){[data-ui-key=\"ui/card:0\"]{animation:ui-fadeIn 300ms ease 0ms 1 normal}}[data-ui-key=\"ui/text:1\"]:focus{gap:4}[data-ui-key=\"ui/text:1\"]{animation:ui-spin 100ms ease 0ms infinite normal}</style></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\" id=\"card\" style=\"padding:16;container-type:inline-size;container-name:card\"><div data-bc=\"ui/text\" data-ui-key=\"ui/text:1\">x</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "status": 200,
+        "plan": {
+          "profile": "web-ssr",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "id": "card",
+            "style": {
+              "base": {
+                "padding": 16
+              },
+              "states": {
+                "hover": {
+                  "padding": 24
+                }
+              },
+              "breakpoints": {
+                "sm": {
+                  "padding": 20
+                },
+                "md": {
+                  "padding": 32
+                }
+              },
+              "containerBreakpoints": {
+                "sm": {
+                  "padding": 20
+                }
+              },
+              "container": {
+                "name": "card",
+                "type": "inline-size"
+              },
+              "transition": {
+                "properties": [
+                  "padding"
+                ],
+                "duration": 200,
+                "easing": "ease",
+                "reducedMotion": "disable"
+              },
+              "animation": {
+                "name": "fadeIn",
+                "duration": 300,
+                "reducedMotion": "disable"
+              }
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:1",
+                "type": "ui/text",
+                "props": {
+                  "text": "x"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                },
+                "style": {
+                  "states": {
+                    "focus": {
+                      "gap": 4
+                    }
+                  },
+                  "animation": {
+                    "name": "spin",
+                    "duration": 100,
+                    "iterations": "infinite",
+                    "reducedMotion": "ignore"
+                  }
+                },
+                "inert": true
+              }
+            ],
+            "inert": true
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-preload-permission-denied",
+      "description": "SSR preload enforces permissions.allowedDataKeys: denied key never reaches the loader, writes EXPR_PATH_UNAUTHORIZED error meta/diagnostic and leaks no payload",
+      "document": {
+        "name": "preload-denied",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Denied"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {
+          "allowedDataKeys": []
+        }
+      },
+      "routeRequirements": {
+        "dataSources": [
+          {
+            "key": "detail",
+            "source": "route.detail",
+            "preload": "ssr"
+          }
+        ]
+      },
+      "preload": {
+        "responses": {
+          "detail": {
+            "name": "secret"
+          }
+        }
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Denied</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{\"detail\":null},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{\"detail\":{\"status\":\"error\",\"error\":{\"code\":\"EXPR_PATH_UNAUTHORIZED\",\"message\":\"Data source 'detail' is not permitted.\"},\"requestId\":1}},\"dirty\":{}},\"permissions\":{\"allowedDataKeys\":[]},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[{\"code\":\"EXPR_PATH_UNAUTHORIZED\",\"message\":\"Data source 'detail' is not permitted.\",\"severity\":\"error\",\"source\":\"expression\",\"path\":\"detail\"}]}</script></body></html>",
+        "status": 200,
+        "diagnostics": [
+          "EXPR_PATH_UNAUTHORIZED"
         ]
       }
     }

@@ -2,8 +2,10 @@
 
 Status: **normative v1 specification (locked contract + Amendment 1 + Amendment 2 + Amendment 3),
 complete for edition v1 with zero feature deferral (WP-UJ-02d), + TypeScript reference core for
-expressions (WP-UJ-02/02b/02c) and the static compile plane (WP-UJ-03: document validation,
-components, style, profiles/hydration, router, form rules, compiler/RenderPlan)**. The v1 spec covers Style AST + `className` utility sugar, expression
+expressions (WP-UJ-02/02b/02c), the static compile plane (WP-UJ-03: document validation,
+components, style, profiles/hydration, router, form rules, compiler/RenderPlan) and the runtime
+reference (WP-UJ-04: logic, actions/effects, dataSources, form runtime, overlays, SSR renderer)**.
+The v1 spec covers Style AST + `className` utility sugar, expression
 text grammar + nested lambdas, component manifest + typed commands + scoped slots + version pin,
 router (nested routes/`$outlet`/layout slots/async guards/keep-alive/transitions/route data/head +
 standalone document head), data/meta/forms/validation, runtime (race-safe dataSources, concurrency/
@@ -11,8 +13,8 @@ pending/cancellation, `onStart`/`onSettled`, effects `focus`/`scrollTo`/`measure
 manager, hydration/SSR errors), six output profiles (`web`, `web-ssr`, `flutter`, `react-native`,
 `email`, `print`), codecs (JSONC, YAML 1.2 + opt-in tags, typed UI-XML v1), version/deprecation
 policy and tooling/package contracts (Q66/Q75/TS dist). Every v1 capability has normative spec +
-schema + examples + fixtures; runtime implementations without a shipped engine yet report explicit
-`SKIP` in the reference conformance runner (see [roadmap](#roadmap)).
+schema + examples + fixtures; the one suite without a reference implementation yet (`codec`)
+reports an explicit `SKIP` in the reference conformance runner (see [roadmap](#roadmap)).
 
 ## Normative language
 
@@ -133,7 +135,7 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 | WP-UJ-02d | v1 completeness (Amendment 3, zero deferral): every remaining v1 feature finalized in spec/schema/examples/conformance/tests; six profiles; Q66/Q75/TS dist pinned | Done (this WP) |
 | WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Done (this WP) |
 | WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Done (this WP) |
-| WP-UJ-04 | Logic layer runtime (Layer P + Layer H) and logic/action conformance | Planned |
+| WP-UJ-04 | Runtime reference v1 (logic Layer P/H, actions/effects, dataSources, forms, overlays, SSR) and logic/actions/data-sources/ssr conformance | Done (this WP) |
 | WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
 | WP-UJ-06 | Playground + manifest generator tooling | Planned |
 
@@ -144,7 +146,7 @@ no host/Node access), `src/validation/`, `src/components/`, `src/style/`, `src/p
 runtime, overlays, SSR renderer), and `src/conformance/` is the pure conformance runner module;
 `scripts/` and `test/` remain non-production checks. The v1 contract (spec, schema, examples,
 conformance cases) is complete for every edition-v1 feature; the reference runner executes 12 of
-13 suites (792 cases) and reports the remaining suite explicitly as `SKIP` (codec, 7 cases) until
+13 suites (855 cases) and reports the remaining suite explicitly as `SKIP` (codec, 7 cases) until
 its runtime WP lands (Go module WP-UJ-05, playground/codecs/manifest generator WP-UJ-06).
 Permanent non-goals are recorded per spec (no raw method bag,
 hidden overlay registry, `$fragment`, raw CSS/SCSS, CEL cost model, unbounded loops, Compose/

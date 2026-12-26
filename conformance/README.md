@@ -7,13 +7,13 @@ wrapper schema is [`../schema/v1/conformance.schema.json`](../schema/v1/conforma
 ## Fixtures
 
 - `manifest.json` - the v1 manifest (`specVersion: "v1"`) registering all 13 suites and their fixture
-  paths relative to this folder (799 cases total).
+  paths relative to this folder (862 cases total).
 - `expressions/aggregation.json`, `comparisons.json`, `dates.json`, `errors.json`, `functions.json`, `null-propagation.json`, `paths.json`, `permission-denial.json`, `strings-lists.json` - the 9 legacy expression fixtures migrated byte-identically from `@bitcode/ui-schema` (122 cases total, 9/9 sha256 parity locked by `test/fixtures-legacy.test.mjs`). They omit `specVersion`/`suite` (implicitly v1 and `expressions`). These files are frozen and MUST NOT be modified.
 - `expressions/sample.json` - sample expression fixture using the existing `GoldenFixture`/`GoldenCase` shape (3 cases).
 - `expressions/core-edge.json` - 45 new v1 edge cases: validation node paths, short-circuiting, budgets, path grammar, and permission modes.
 - `expressions/core-lambda.json` - 31 new v1 lambda cases: AST values in `args.fn`, `$self`/`$index`/`$parent`/`$root`/`args` bindings, strict predicates, comparator strictness and stability, shared step budget, and eager call-boundary validation for empty/single-element arrays.
 - `expressions/core-format.json` - 13 new v1 date/format cases pinning `yyyy` year formatting: 4-digit zero padding for `0001`/`0099`/`0999`/`1000`/`2026`, astronomical year `0000` (`yyyy` `0000`, `yy` `00`) via `date.format` and `format.date`, `yy` two digits (`abs(year) mod 100`), literal lone `y`, and timezone-offset year boundaries that format as ISO expanded years `-000001` and `+010000`, matching `date.toISO`.
-- `logic/sample.json` - 8 cases: bounded `for`/`forEach`, `switch`/`match` steps, cross-module computed calls, empty-branch and arity failure.
+- `logic/sample.json` - 37 cases: computed expr/steps, all pure steps (`if`/`let`/`forEach`/`for`/`switch`/`match`), handler `callAction` delegation (operation/ref/local, loops), result normalization, plain-string returns, uses version/sha256 pins, and fail-loud error cases (arity, unresolved ref, pin mismatch, cycle, loop limit, step budget, non-array `forEach`, invalid range, non-boolean condition, forbidden `while`, `callAction` in computed, `command` in `callAction`, shadowed alias, duplicate `let`).
 - `document/sample.json` - 3 cases: `className` utility sugar, scoped slot `accept`/`UI_SLOT_ARG_UNKNOWN` and `$for` `where` (`UI_FOR_WHERE_NOT_BOOLEAN`).
 - `document/valid.json` - 4 cases: rich form document, scoped `$slot` call with typed args, document-local custom manifest and inline computed logic + state initialization.
 - `document/diagnostics.json` - 27 cases: unknown props/events/commands/bindings/inputs, i18n/a11y/style/validation-rule diagnostics, duplicate ids, composite contract and profile rejection codes.
@@ -24,8 +24,8 @@ wrapper schema is [`../schema/v1/conformance.schema.json`](../schema/v1/conforma
 - `profiles/sample.json` - 2 profile capability cases: `web-ssr` rawHtml diagnostic and a minimal `web` manifest valid document.
 - `profiles/valid.json` - 8 cases: all six baseline profile manifests with valid documents plus web-ssr/router coverage.
 - `profiles/rejections.json` - 26 cases: `PROFILE_*` rejections (rawHtml, actions, effects, commands, styles, overlay, router, layerH, components) and profile manifest invariant errors.
-- `actions/sample.json` - 6 cases: local action effects traces, operation timeout (`ACTION_TIMEOUT`), failed-list stop, operation success and conditional branch selection.
-- `ssr/sample.json` - 3 `web-ssr` cases: HTML skeleton with inert plan parity, safe error fallback and escaping/bound-input rendering (`expect.kind: "ssr"`).
+- `actions/sample.json` - 18 cases: sequential/stop-on-failure lists, lazy conditionals, hook order and failure semantics, manual-clock timeout with hooks, unmount cancellation, node+trigger dedup, server error mapping, handler/command profiles (`web` dispatch, `web-ssr` inert, `email` rejection) and `ref` handler input arity (`A6`).
+- `ssr/sample.json` - 19 `web-ssr` cases: full HTML skeleton and escaping (text/attribute/URL/JSON-LD/island), nested control, style CSS, route head merge/override, status mapping (200/302/303/403/404/500/503), safe render-error fallback, snapshot oversize and escaping, SSR preload policies (`ssr`/`both`/`client`) and error diagnostics (`expect.kind: "ssr"`).
 - `text-expressions/sample.json` - 3 expression-text grammar cases: two canonical AST expectations (`expect.kind: "canonical"`) and one `EXPR_TEXT_SYNTAX` error.
 - `text-expressions/grammar.json` - 30 expression-text grammar cases: precedence/associativity, literals, paths/optional access, call forms, unknown call canonical node and operator mapping.
 - `text-expressions/sugar.json` - 11 A5 text sugar cases: `== null`/`!= null` canonicalization, boolean/coalesce chains and optional paths.
@@ -40,21 +40,21 @@ wrapper schema is [`../schema/v1/conformance.schema.json`](../schema/v1/conforma
 - `styles/sample.json` - 2 cases: `className` + transition canonical style resolution and email profile style rejection (`PROFILE_STYLE_UNSUPPORTED`).
 - `styles/catalog.json` - 14 cases: className utility catalog (spacing, color, typography, layout, states, breakpoints, container queries, transitions/animations, print breaks) and precedence/merging.
 - `styles/diagnostics.json` - 49 cases: `STYLE_*`/`PROFILE_STYLE_UNSUPPORTED` diagnostics across properties, tokens, values, states, breakpoints, container queries, transitions, animations, print breaks and profile gating.
-- `data-sources/sample.json` - 5 cases: race/stale discard trace, `when` false idle trace, manifest `kind` mismatch (`DATA_SOURCE_KIND_INVALID`), same-params dedup and rejection error status.
+- `data-sources/sample.json` - 11 cases: mount/load transitions and hook order, reactive params refetch, stale race discard, in-flight/after-success same-params dedup, manual refresh supersede, `when` toggling, manifest `kind` mismatch and unknown `kind` (`DATA_SOURCE_KIND_INVALID`), rejection error status, `allowedDataKeys` permission denial and hydration seeding without refetch.
 - `components/sample.json` - 4 cases: manifest validity (i18n/dataSources/deprecated/slot accept), semver version resolution, deprecation diagnostic (`UI_VERSION_DEPRECATED`) and scoped slot arg diagnostic (`UI_SLOT_ARG_UNKNOWN`).
 - `components/manifests.json` - 111 cases: manifest validation (native/composite tiers, metadata, props, slots/accept, events, commands/forward, a11y, i18n, dataSources, dependencies, deprecated, inherits) and node version pin/semver resolution (`resolved`).
 - `components/registry.json` - 19 cases: registry construction, duplicate/reserved namespace/i18n owner conflicts, dependency cycles, transitive/range resolution, unresolved/incompatible/deprecated versions and expect kinds.
 - `components/composite-contract.json` - 9 cases: composite contract valid + mismatch diagnostics (`doc.name`, `dataSources`, forward target/command/params drift, emitted events) with registry.
 - `codec/sample.json` - 7 cases: JSONC comments/trailing-comma error, YAML tag decode/unsupported-tag error and typed UI-XML v1 decode/XXE rejection/canonical encode (`decoded`/`encoded`/`diagnostic`).
 
-Manifest totals: 13 suites / 799 cases. `expressions` has 214 cases across 13 fixtures (122 legacy +
+Manifest totals: 13 suites / 862 cases. `expressions` has 214 cases across 13 fixtures (122 legacy +
 3 sample + 45 core-edge + 31 core-lambda + 13 core-format); `text-expressions` has 133 cases across 7
 fixtures (3 sample + 30 grammar + 11 sugar + 15 lambdas + 39 errors + 27 operators + 8 limits);
 `document` 46 (3 sample + 4 valid + 27 diagnostics + 12 raw-html); `render-plan` 43 (2 sample + 23
 control-flow + 18 elements); `profiles` 36 (2 sample + 8 valid + 26 rejections); `router` 90 (3 sample
 + 13 matching + 16 guards-redirects + 58 validation); `styles` 65 (2 sample + 14 catalog + 49
 diagnostics); `components` 143 (4 sample + 111 manifests + 19 registry + 9 composite-contract);
-`logic` 8; `actions` 6; `ssr` 3; `data-sources` 5; `codec` 7. The `expressions` fixture directory
+`logic` 37; `actions` 18; `ssr` 19; `data-sources` 11; `codec` 7. The `expressions` fixture directory
 contains exactly the 13 fixtures registered in `manifest.json`.
 
 The contract defines thirteen suites (`expressions`, `logic`, `document`, `render-plan`, `profiles`,
@@ -70,8 +70,8 @@ fixtures, validates wrappers with Ajv, executes the twelve implemented suites (`
 `styles`, `data-sources`, `components`) through the TypeScript reference core (`src/`), injects the
 fixed clock `2026-01-01T00:00:00.000Z` and locale `en`, reports the one unimplemented suite
 (`codec`) explicitly as skipped (never passed), and exits non-zero on any fatal or failing case. It
-also supports `--suite <name>` and `--manifest <path>`. Current output: 792 passed, 0 failed, 7
-skipped across 13 suites / 799 cases. Runtime execution for the remaining suite is owned by a later
+also supports `--suite <name>` and `--manifest <path>`. Current output: 855 passed, 0 failed, 7
+skipped across 13 suites / 862 cases. Runtime execution for the remaining suite is owned by a later
 WP (WP-UJ-06 for codecs); its contract fixtures and expected outcomes are final v1 now.
 
 ## Wrapper rules (v1)

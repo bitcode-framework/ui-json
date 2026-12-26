@@ -47,7 +47,7 @@ remains a later WP and reports an explicit `SKIP` in the reference runner.
 ```
 spec/               normative v1 specification (14 normative documents + index; 15 Markdown files; see spec/README.md)
 schema/v1/          7 JSON Schema draft 2020-12 files (self-contained, local $refs, Ajv-validated)
-conformance/        canonical manifest (13 suites / 862 cases): expressions 214, text-expressions 133, document 46, render-plan 43, profiles 36, router 90, styles 65, components 143, logic 37, actions 18, ssr 19, data-sources 11, plus 7 cases in the 1 skipped suite (codec)
+conformance/        canonical manifest (13 suites / 864 cases): expressions 214, text-expressions 133, document 46, render-plan 43, profiles 36, router 90, styles 65, components 143, logic 37, actions 18, ssr 21, data-sources 11, plus 7 cases in the 1 skipped suite (codec)
 examples/           86 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases
 src/expressions/    TypeScript reference core: AST, operators, paths, permissions, 77 builtins, expression text parser/canonicalizer, validator, evaluator, serializer, legacy envelope
 src/validation/     Layer 2 semantic validator, document validation, diagnostics helpers, form path/name grammars
@@ -156,12 +156,15 @@ separate style/data root schema.
   node+trigger dedup), `DataSourceRuntime` (attempt ids, stale discard, kind checks), `FormRuntime`
   (§7.4 validation modes), `OverlayManager` (LIFO) and `KeepAliveCache`, all external side effects
   behind injected host adapters (missing adapter fails loud, never a silent no-op), the reference
-  SSR renderer (`renderSsrDocument`, escaped HTML + hydration island, client-plan parity), and the
-  `DocumentRuntime` facade (`mount`/`unmount`/`dispatchEvent`/`submitForm`).
+  SSR renderer (`renderSsrDocument`, escaped HTML, `data-ui-key` stylesheet for style layers,
+  hydration island, client-plan parity), and the `DocumentRuntime` facade
+  (`mount`/`unmount`/`dispatchEvent`/`submitForm`; `ui/form` submit routes through one validated
+  pipeline; id-less `ui/form` and rule-bearing documents without a form use deterministic form ids
+  `ui/form:<n>` / `$document` (`DOCUMENT_FORM_ID`)).
 - `src/conformance/` - `validateManifest` (conformance manifest), `validateFixtureWrapper`,
   `runConformance` (async). Validates manifest/fixtures structurally (no fs), executes the twelve
   implemented suites (`expressions`, `text-expressions`, `logic`, `document`, `render-plan`,
-  `profiles`, `actions`, `ssr`, `router`, `styles`, `data-sources`, `components`; 855 cases),
+  `profiles`, `actions`, `ssr`, `router`, `styles`, `data-sources`, `components`; 857 cases),
   reports the remaining contract suite (`codec`; 7 cases) explicitly as skipped, accepts all 15
   `expect.kind` values structurally and enforces per-suite kinds, and validates all case shapes.
   The legacy `__IGNORE__` sentinel is accepted only in legacy fixtures.
@@ -169,14 +172,14 @@ separate style/data root schema.
 ## Conformance
 
 Canonical manifest and fixtures live in [`conformance/README.md`](conformance/README.md):
-13 suites / 862 total cases. The 13 expression fixtures (214 cases; 9 legacy fixtures
+13 suites / 864 total cases. The 13 expression fixtures (214 cases; 9 legacy fixtures
 byte-identical, 9/9 sha256 parity), the 7 text-expression fixtures (133 cases: `sample.json` 3,
 `grammar.json` 30, `sugar.json` 11, `lambdas.json` 15, `errors.json` 39, `operators.json` 27,
 `limits.json` 8), the WP-UJ-03 fixtures for `document` (4 files, 46 cases), `render-plan` (3 files,
 43 cases), `profiles` (3 files, 36 cases), `router` (4 files, 90 cases), `styles` (3 files, 65 cases)
 and `components` (4 files, 143 cases), and the WP-UJ-04 runtime fixtures for `logic` (37), `actions`
-(18), `ssr` (19) and `data-sources` (11), plus `codec` (7). The reference runner passes all twelve
-implemented suites (855/855 cases) and reports the 7 cases in the remaining suite explicitly as
+(18), `ssr` (21) and `data-sources` (11), plus `codec` (7). The reference runner passes all twelve
+implemented suites (857/857 cases) and reports the 7 cases in the remaining suite explicitly as
 skipped (never passed).
 
 Examples: [`examples/README.md`](examples/README.md) - 86 positive artifacts, 230 schema-negative
@@ -189,8 +192,8 @@ test-only and explicitly not a runtime validator).
 npm ci                    # install pinned devDependencies (ajv 8.20.0, typescript 7.1.2; exact)
 npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 86 positives, reject 230 negatives
 npm run typecheck         # tsc --noEmit (strict, noEmit, src/**/*.ts)
-npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression/compiler/style/components/profile/router/form/runtime suites (365 tests)
-npm run conformance       # reference runner: 855 passed, 0 failed, 7 skipped across 13 suites / 862 cases
+npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression/compiler/style/components/profile/router/form/runtime suites (376 tests)
+npm run conformance       # reference runner: 857 passed, 0 failed, 7 skipped across 13 suites / 864 cases
 ```
 
 Node `>=22.18` is required (tests and the reference core are imported as TypeScript via Node's

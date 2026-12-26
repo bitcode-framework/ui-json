@@ -146,7 +146,7 @@ no host/Node access), `src/validation/`, `src/components/`, `src/style/`, `src/p
 runtime, overlays, SSR renderer), and `src/conformance/` is the pure conformance runner module;
 `scripts/` and `test/` remain non-production checks. The v1 contract (spec, schema, examples,
 conformance cases) is complete for every edition-v1 feature; the reference runner executes 12 of
-13 suites (855 cases) and reports the remaining suite explicitly as `SKIP` (codec, 7 cases) until
+13 suites (857 cases) and reports the remaining suite explicitly as `SKIP` (codec, 7 cases) until
 its runtime WP lands (Go module WP-UJ-05, playground/codecs/manifest generator WP-UJ-06).
 Permanent non-goals are recorded per spec (no raw method bag,
 hidden overlay registry, `$fragment`, raw CSS/SCSS, CEL cost model, unbounded loops, Compose/

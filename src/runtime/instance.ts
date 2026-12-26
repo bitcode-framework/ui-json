@@ -214,7 +214,6 @@ function resolveLoopRulePattern(raw: string, frame: LoopPatternFrame | null): st
     if (next === '*' || next === '$index' || /^\d+$/.test(next)) {
       return formatRulePattern([...arrayPattern, '*', ...rawSegments.slice(arrayPattern.length + 1)]);
     }
-    return raw;
   }
   return formatRulePattern([...itemPattern, ...rawSegments]);
 }

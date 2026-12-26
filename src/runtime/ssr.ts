@@ -5,7 +5,8 @@ import { buildHydrationSnapshot, serializeHydrationSnapshot, compareHydrationSna
 import { cloneJsonValue } from './json.ts';
 import { RuntimeError } from './errors.ts';
 import type { Diagnostic } from '../expressions/errors.ts';
-import type { EvaluateHost, ExpressionScope } from '../expressions/types.ts';
+import type { EvaluateHost, ExpressionScope, PermissionSnapshot } from '../expressions/types.ts';
+import { authorizePathAccess } from '../expressions/permission.ts';
 import { DataSourceRuntime, type DataSourceDeclaration } from './data-sources.ts';
 import type { RuntimeHost } from './types.ts';
 
@@ -79,22 +80,187 @@ function kebabCase(name: string): string {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
 }
 
-function styleToCss(style: Record<string, unknown>): string {
+const BREAKPOINT_MIN_WIDTH: Readonly<Record<string, number>> = {
+  sm: 640,
+  md: 768,
+  lg: 1024,
+  xl: 1280,
+};
+const BREAKPOINT_ORDER: readonly string[] = ['sm', 'md', 'lg', 'xl'];
+
+/** style-v1 §5 closed state set -> web/web-ssr selector suffixes. */
+const STATE_SELECTORS: Readonly<Record<string, readonly string[]>> = {
+  hover: [':hover'],
+  focus: [':focus'],
+  focusVisible: [':focus-visible'],
+  active: [':active'],
+  disabled: ['[disabled]', ':disabled', '[aria-disabled="true"]'],
+  selected: ['[aria-selected="true"]', '[data-state="selected"]'],
+  invalid: ['[aria-invalid="true"]', ':invalid'],
+};
+const STATE_ORDER: readonly string[] = ['hover', 'focus', 'focusVisible', 'active', 'disabled', 'selected', 'invalid'];
+
+/** style-v1 §7.2 normative keyframes (`ui-<name>`). */
+const ANIMATION_KEYFRAMES: Readonly<Record<string, string>> = {
+  fadeIn: 'from{opacity:0}to{opacity:1}',
+  fadeOut: 'from{opacity:1}to{opacity:0}',
+  slideInUp: 'from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}',
+  slideInDown: 'from{transform:translateY(-100%);opacity:0}to{transform:translateY(0);opacity:1}',
+  slideInLeft: 'from{transform:translateX(-100%);opacity:0}to{transform:translateX(0);opacity:1}',
+  slideInRight: 'from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}',
+  scaleIn: 'from{transform:scale(0.95);opacity:0}to{transform:scale(1);opacity:1}',
+  pulse: '0%{opacity:1}50%{opacity:0.5}100%{opacity:1}',
+  spin: 'from{transform:rotate(0deg)}to{transform:rotate(360deg)}',
+};
+
+function cssValue(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (isPlainObject(value) && typeof value.$token === 'string') {
+    const token = value.$token as string;
+    return `var(--ui-${token.split('.').map((segment) => kebabCase(segment)).join('-')})`;
+  }
+  return null;
+}
+
+/** Serializes one closed-catalog style layer (property -> scalar/token) to CSS declarations. */
+function layerToCss(layer: Record<string, unknown>): string {
   const declarations: string[] = [];
-  const walk = (value: unknown, prefix: string): void => {
-    if (isPlainObject(value)) {
-      for (const [key, child] of Object.entries(value)) {
-        const cssProperty = prefix === '' ? kebabCase(key) : `${prefix}-${kebabCase(key)}`;
-        if (typeof child === 'string' || typeof child === 'number') {
-          declarations.push(`${cssProperty}:${String(child)}`);
-        } else if (isPlainObject(child)) {
-          walk(child, cssProperty);
+  for (const [key, value] of Object.entries(layer)) {
+    const css = cssValue(value);
+    if (css === null) continue;
+    declarations.push(`${kebabCase(key)}:${css}`);
+  }
+  return declarations.join(';');
+}
+
+function containerDeclarations(container: unknown): string[] {
+  if (!isPlainObject(container)) return [];
+  const out: string[] = [];
+  const type = typeof container.type === 'string' && container.type !== '' ? container.type : 'inline-size';
+  out.push(`container-type:${type}`);
+  if (typeof container.name === 'string' && container.name !== '') out.push(`container-name:${container.name}`);
+  return out;
+}
+
+function cssAttrValue(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/</g, '\\3c ');
+}
+
+function cssKeySelector(key: string): string {
+  return `[data-ui-key="${cssAttrValue(key)}"]`;
+}
+
+/**
+ * Deterministic SSR stylesheet for style layers (spec/style-v1.md §5-§7, profiles-v1.md §3.1):
+ * states (`[data-ui-key]` pseudo/attribute selectors), `@container` + breakpoint `@media` rules
+ * (ascending sm->md->lg->xl), transitions and `@keyframes ui-<name>` animations wrapped in
+ * `@media (prefers-reduced-motion: no-preference)` unless `reducedMotion: "ignore"`.
+ * The base layer stays inline on the element (plus `container-type`/`container-name`).
+ */
+function collectSsrCss(root: unknown): string {
+  const rules: string[] = [];
+  const keyframes: string[] = [];
+  const seenKeyframes = new Set<string>();
+  const addKeyframes = (name: string): void => {
+    if (seenKeyframes.has(name)) return;
+    const frames = ANIMATION_KEYFRAMES[name];
+    if (frames === undefined) return;
+    seenKeyframes.add(name);
+    keyframes.push(`@keyframes ui-${name}{${frames}}`);
+  };
+  const reducedMotionWrap = (rule: string, setting: unknown): string =>
+    setting === 'ignore' ? rule : `@media (prefers-reduced-motion: no-preference){${rule}}`;
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    const record = node as JsonRecord;
+    if (record.kind === 'element' && typeof record.key === 'string' && record.key !== '' && isPlainObject(record.style)) {
+      const style = record.style as JsonRecord;
+      const selector = cssKeySelector(record.key as string);
+      if (isPlainObject(style.states)) {
+        const states = style.states as Record<string, unknown>;
+        for (const state of STATE_ORDER) {
+          if (!Object.hasOwn(states, state)) continue;
+          const layer = states[state];
+          if (!isPlainObject(layer)) continue;
+          const decls = layerToCss(layer as Record<string, unknown>);
+          if (decls === '') continue;
+          const suffixes = STATE_SELECTORS[state] ?? [];
+          if (suffixes.length === 0) continue;
+          rules.push(`${suffixes.map((suffix) => `${selector}${suffix}`).join(',')}{${decls}}`);
+        }
+      }
+      if (isPlainObject(style.containerBreakpoints)) {
+        const layers = style.containerBreakpoints as Record<string, unknown>;
+        const container = isPlainObject(style.container) ? (style.container as JsonRecord) : undefined;
+        const name = typeof container?.name === 'string' && container.name !== '' ? `${container.name} ` : '';
+        for (const bp of BREAKPOINT_ORDER) {
+          if (!Object.hasOwn(layers, bp)) continue;
+          const layer = layers[bp];
+          if (!isPlainObject(layer)) continue;
+          const decls = layerToCss(layer as Record<string, unknown>);
+          if (decls === '') continue;
+          rules.push(`@container ${name}(min-width: ${BREAKPOINT_MIN_WIDTH[bp]}px){${selector}{${decls}}}`);
+        }
+      }
+      if (isPlainObject(style.breakpoints)) {
+        const layers = style.breakpoints as Record<string, unknown>;
+        for (const bp of BREAKPOINT_ORDER) {
+          if (!Object.hasOwn(layers, bp)) continue;
+          const layer = layers[bp];
+          if (!isPlainObject(layer)) continue;
+          const decls = layerToCss(layer as Record<string, unknown>);
+          if (decls === '') continue;
+          rules.push(`@media (min-width: ${BREAKPOINT_MIN_WIDTH[bp]}px){${selector}{${decls}}}`);
+        }
+      }
+      if (isPlainObject(style.transition)) {
+        const transition = style.transition as JsonRecord;
+        const rawProps = Array.isArray(transition.properties) ? transition.properties : [];
+        const properties = rawProps
+          .filter((prop): prop is string => typeof prop === 'string')
+          .map((prop) => (prop === 'all' ? 'all' : kebabCase(prop)))
+          .join(',');
+        if (properties !== '') {
+          const duration = typeof transition.duration === 'number' ? transition.duration : 0;
+          const easing = typeof transition.easing === 'string' ? transition.easing : 'ease';
+          const delay = typeof transition.delay === 'number' ? transition.delay : 0;
+          const decls = `transition-property:${properties};transition-duration:${duration}ms;transition-timing-function:${easing};transition-delay:${delay}ms`;
+          rules.push(reducedMotionWrap(`${selector}{${decls}}`, transition.reducedMotion));
+        }
+      }
+      if (isPlainObject(style.animation)) {
+        const animation = style.animation as JsonRecord;
+        const name = typeof animation.name === 'string' ? animation.name : '';
+        if (name !== '' && Object.hasOwn(ANIMATION_KEYFRAMES, name)) {
+          addKeyframes(name);
+          const duration = typeof animation.duration === 'number' ? animation.duration : 0;
+          const easing = typeof animation.easing === 'string' ? animation.easing : 'ease';
+          const delay = typeof animation.delay === 'number' ? animation.delay : 0;
+          const iterations = typeof animation.iterations === 'number' || animation.iterations === 'infinite'
+            ? String(animation.iterations)
+            : '1';
+          const direction = typeof animation.direction === 'string' ? animation.direction : 'normal';
+          const decls = `animation:ui-${name} ${duration}ms ${easing} ${delay}ms ${iterations} ${direction}`;
+          rules.push(reducedMotionWrap(`${selector}{${decls}}`, animation.reducedMotion));
         }
       }
     }
+    for (const field of ['children', 'items', 'fallback']) {
+      const child = record[field];
+      if (Array.isArray(child)) {
+        for (const item of child) walk(item);
+      }
+    }
+    if (record.node !== undefined) walk(record.node);
   };
-  walk(style, '');
-  return declarations.join(';');
+  walk(root);
+  if (rules.length === 0) return '';
+  return `${keyframes.join('')}${rules.join('')}`.replace(/</g, '\\3c ');
 }
 
 function textContentFor(node: JsonRecord): string | null {
@@ -213,6 +379,9 @@ function renderAttributes(node: JsonRecord, scope: ExpressionScope): string {
   const type = typeof node.type === 'string' ? node.type : '';
   const props = isPlainObject(node.props) ? (node.props as JsonRecord) : {};
   const attrs: string[] = [`data-bc="${escapeHtmlAttribute(type)}"`];
+  if (typeof node.key === 'string' && node.key !== '') {
+    attrs.push(`data-ui-key="${escapeAttrValue(node.key)}"`);
+  }
   if (typeof node.id === 'string') attrs.push(`id="${escapeAttrValue(node.id)}"`);
   if (typeof node.key === 'string' && node.key.includes('#')) {
     attrs.push(`data-bc-key="${escapeAttrValue(node.key)}"`);
@@ -251,10 +420,15 @@ function renderAttributes(node: JsonRecord, scope: ExpressionScope): string {
   }
   const style = node.style;
   if (isPlainObject(style)) {
-    const base = isPlainObject((style as JsonRecord).base)
-      ? ((style as JsonRecord).base as Record<string, unknown>)
-      : (style as Record<string, unknown>);
-    const css = styleToCss(base);
+    const styleRecord = style as JsonRecord;
+    // Inline style carries the base layer + container declaration only; state/breakpoint/
+    // container/transition/animation layers live in the deterministic SSR stylesheet.
+    const base = isPlainObject(styleRecord.base) ? (styleRecord.base as Record<string, unknown>) : {};
+    const declarations: string[] = [];
+    const baseCss = layerToCss(base);
+    if (baseCss !== '') declarations.push(baseCss);
+    declarations.push(...containerDeclarations(styleRecord.container));
+    const css = declarations.join(';');
     if (css !== '') attrs.push(`style="${escapeHtmlAttribute(css)}"`);
   }
   return attrs.join(' ');
@@ -458,11 +632,16 @@ export async function preloadSsrDataSources(
     }
     active.push(declaration);
   }
+  const permissionSnapshot = state.permissions as PermissionSnapshot;
+  const canLoadSource = (source: string, key: string): boolean => {
+    if (options.canLoadSource !== undefined && !options.canLoadSource(source, key)) return false;
+    return authorizePathAccess('data', { kind: 'property', name: key }, permissionSnapshot).allowed;
+  };
   const runtime = new DataSourceRuntime({
     host: { dataSources: options.loader },
     state,
     evaluateHost: options.evaluateHost ?? {},
-    canLoadSource: options.canLoadSource,
+    canLoadSource,
     hooksInert: true,
   });
   runtime.registerAll(active);
@@ -554,6 +733,8 @@ export function renderSsrDocument(compiled: CompiledDocument, options: SsrRender
 
   const bodyHtml = renderNodeToHtml(plan.root, scope);
   const headHtml = buildHeadHtml(options.head ?? null, locale, dir);
+  const styleCss = collectSsrCss(plan.root);
+  const styleBlock = styleCss === '' ? '' : `<style data-bc-styles>${styleCss}</style>`;
   const snapshotIsland = `<script type="application/json" data-bc-hydration>${escapeJsonIsland(serialized.text)}</script>`;
 
   // SSR HTTP status mapping (spec/router-v1.md §10, spec/profiles-v1.md §3.1):
@@ -587,7 +768,7 @@ export function renderSsrDocument(compiled: CompiledDocument, options: SsrRender
   // Redirect responses carry an empty body + Location header (router-v1 §10).
   const html = status === 302 || status === 303
     ? ''
-    : `<html lang="${escapeHtmlAttribute(locale)}" dir="${dir}"><head>${headHtml}</head><body>${bodyHtml}${snapshotIsland}</body></html>`;
+    : `<html lang="${escapeHtmlAttribute(locale)}" dir="${dir}"><head>${headHtml}${styleBlock}</head><body>${bodyHtml}${snapshotIsland}</body></html>`;
   return {
     html,
     plan,

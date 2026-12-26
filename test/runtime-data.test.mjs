@@ -146,7 +146,7 @@ test('ssr: escaping, heading level, bound input value and error fallback', async
     clock: 0,
   });
   assert.equal(rendered.status, 200);
-  assert.ok(rendered.html.includes('<h2 data-bc="ui/heading" data-heading-level="2">h.t</h2>'));
+  assert.ok(rendered.html.includes('<h2 data-bc="ui/heading" data-ui-key="ui/heading:1" data-heading-level="2">h.t</h2>'));
   assert.ok(rendered.html.includes('Hello &lt;World&gt; &amp; &quot;all&quot;'));
   assert.ok(rendered.html.includes('value="A&quot;B&lt;C&gt;"'));
   assert.ok(rendered.html.includes('data-bc-hydration'));

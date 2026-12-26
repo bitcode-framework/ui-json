@@ -541,7 +541,7 @@
     },
     {
       "id": "ssr-style-base-css",
-      "description": "base style resolves (className + explicit) and is emitted as inline CSS; states are emitted in the data-ui-key stylesheet, not inline",
+      "description": "base style resolves (className + explicit) and is emitted in the layered data-ui-key stylesheet (not inline); states are emitted in the state layer",
       "document": {
         "name": "styled",
         "root": {
@@ -639,7 +639,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head><style data-bc-styles>[data-ui-key=\"ui/card:0\"]:hover{padding:24}</style></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\" style=\"padding:16;gap:8\"><div data-bc=\"ui/text\" data-ui-key=\"ui/text:1\">styled</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><style data-bc-styles>@layer ui-base, ui-state, ui-container, ui-breakpoint;@layer ui-base{[data-ui-key=\"ui/card:0\"]{padding:16px;gap:8px}}@layer ui-state{[data-ui-key=\"ui/card:0\"]:hover{padding:24px}}</style></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\"><div data-bc=\"ui/text\" data-ui-key=\"ui/text:1\">styled</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "plan": {
           "profile": "web-ssr",
           "root": {
@@ -2449,7 +2449,7 @@
     },
     {
       "id": "ssr-style-layers-css",
-      "description": "SSR emits deterministic CSS for states, breakpoints, container queries, transition, animation keyframes and prefers-reduced-motion; base stays inline",
+      "description": "SSR emits deterministic layered CSS for base, states, ancestor container queries, breakpoints, transition, animation keyframes and prefers-reduced-motion; base is not inline",
       "document": {
         "name": "all-layers",
         "root": {
@@ -2472,11 +2472,6 @@
               },
               "md": {
                 "padding": 32
-              }
-            },
-            "containerBreakpoints": {
-              "sm": {
-                "padding": 20
               }
             },
             "transition": {
@@ -2510,6 +2505,11 @@
                   "duration": 100,
                   "iterations": "infinite",
                   "reducedMotion": "ignore"
+                },
+                "containerBreakpoints": {
+                  "sm": {
+                    "padding": 20
+                  }
                 }
               }
             }
@@ -2589,7 +2589,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<html lang=\"en\" dir=\"ltr\"><head><style data-bc-styles>@keyframes ui-fadeIn{from{opacity:0}to{opacity:1}}@keyframes ui-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}[data-ui-key=\"ui/card:0\"]:hover{padding:24}@container card (min-width: 640px){[data-ui-key=\"ui/card:0\"]{padding:20}}@media (min-width: 640px){[data-ui-key=\"ui/card:0\"]{padding:20}}@media (min-width: 768px){[data-ui-key=\"ui/card:0\"]{padding:32}}@media (prefers-reduced-motion: no-preference){[data-ui-key=\"ui/card:0\"]{transition-property:padding;transition-duration:200ms;transition-timing-function:ease;transition-delay:0ms}}@media (prefers-reduced-motion: no-preference){[data-ui-key=\"ui/card:0\"]{animation:ui-fadeIn 300ms ease 0ms 1 normal}}[data-ui-key=\"ui/text:1\"]:focus{gap:4}[data-ui-key=\"ui/text:1\"]{animation:ui-spin 100ms ease 0ms infinite normal}</style></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\" id=\"card\" style=\"padding:16;container-type:inline-size;container-name:card\"><div data-bc=\"ui/text\" data-ui-key=\"ui/text:1\">x</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><style data-bc-styles>@keyframes ui-fadeIn{from{opacity:0}to{opacity:1}}@keyframes ui-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}@layer ui-base, ui-state, ui-container, ui-breakpoint;@layer ui-base{[data-ui-key=\"ui/card:0\"]{padding:16px;container-type:inline-size;container-name:card}}@layer ui-state{[data-ui-key=\"ui/card:0\"]:hover{padding:24px}[data-ui-key=\"ui/text:1\"]:focus{gap:4px}}@layer ui-container{@container card (min-width: 640px){[data-ui-key=\"ui/text:1\"]{padding:20px}}}@layer ui-breakpoint{@media (min-width: 640px){[data-ui-key=\"ui/card:0\"]{padding:20px}}@media (min-width: 768px){[data-ui-key=\"ui/card:0\"]{padding:32px}}}@media (prefers-reduced-motion: no-preference){[data-ui-key=\"ui/card:0\"]{transition-property:padding;transition-duration:200ms;transition-timing-function:ease;transition-delay:0ms}}@media (prefers-reduced-motion: no-preference){[data-ui-key=\"ui/card:0\"]{animation:ui-fadeIn 300ms ease 0ms 1 normal}}[data-ui-key=\"ui/text:1\"]{animation:ui-spin 100ms ease 0ms infinite normal}</style></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\" id=\"card\"><div data-bc=\"ui/text\" data-ui-key=\"ui/text:1\">x</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "status": 200,
         "plan": {
           "profile": "web-ssr",
@@ -2619,11 +2619,6 @@
                 },
                 "md": {
                   "padding": 32
-                }
-              },
-              "containerBreakpoints": {
-                "sm": {
-                  "padding": 20
                 }
               },
               "container": {
@@ -2661,6 +2656,11 @@
                   "states": {
                     "focus": {
                       "gap": 4
+                    }
+                  },
+                  "containerBreakpoints": {
+                    "sm": {
+                      "padding": 20
                     }
                   },
                   "animation": {

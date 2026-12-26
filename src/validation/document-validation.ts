@@ -1594,7 +1594,9 @@ export function validateDocument(
       const declaresContainer =
         isPlainObject(node.style) && isPlainObject(node.style.container);
       if (node.style !== undefined) {
-        checkStyle(node.style, `${p}.style`, ctx.hasAncestorContainer || declaresContainer);
+        // style-v1 §6.1: containerBreakpoints measures the nearest ANCESTOR container; a node's
+        // own `container` declaration never satisfies its own containerBreakpoints.
+        checkStyle(node.style, `${p}.style`, ctx.hasAncestorContainer);
       }
       if (node.className !== undefined) {
         checkClassName(node.className, `${p}.className`);

@@ -1,5 +1,6 @@
 import { renderPlan } from '../compiler/render-plan.ts';
 import type { CompiledDocument, RenderPlanResult } from '../compiler/types.ts';
+import { PERCENT_VALUE_RE, STYLE_PROPERTIES } from '../style/catalog.ts';
 import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
 import { buildHydrationSnapshot, serializeHydrationSnapshot, compareHydrationSnapshots, validateHydrationSnapshot, type HydrationSnapshot } from '../profile/hydration.ts';
 import { cloneJsonValue } from './json.ts';
@@ -113,12 +114,44 @@ const ANIMATION_KEYFRAMES: Readonly<Record<string, string>> = {
   spin: 'from{transform:rotate(0deg)}to{transform:rotate(360deg)}',
 };
 
-function cssValue(value: unknown): string | null {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  if (isPlainObject(value) && typeof value.$token === 'string') {
-    const token = value.$token as string;
-    return `var(--ui-${token.split('.').map((segment) => kebabCase(segment)).join('-')})`;
+/** style-v1 §2: props whose logical number stays a bare CSS number (0.5, 1.5). */
+const UNITLESS_STYLE_PROPERTIES: ReadonlySet<string> = new Set(['opacity', 'lineHeight']);
+/** style-v1 §2.4: fontWeight enum -> CSS numeric weight. */
+const FONT_WEIGHT_CSS: Readonly<Record<string, string>> = {
+  normal: '400',
+  medium: '500',
+  semibold: '600',
+  bold: '700',
+};
+
+function cssTokenRef(token: string): string {
+  return `var(--ui-${token.split('.').map((segment) => kebabCase(segment)).join('-')})`;
+}
+
+/**
+ * style-v1 §2 value mapping for web/web-ssr: lengths map 1 logical unit -> 1px, sizing accepts
+ * bounded percentages, `opacity`/`lineHeight` stay unitless, `fontWeight` maps to 400..700,
+ * tokens map to `var(--ui-...)`. Values outside the catalog mapping are skipped.
+ */
+function cssValueForProperty(prop: string, value: unknown): string | null {
+  const spec = STYLE_PROPERTIES[prop];
+  if (spec === undefined) return null;
+  if (isPlainObject(value) && typeof value.$token === 'string' && Object.keys(value).length === 1) {
+    return cssTokenRef(value.$token as string);
+  }
+  if (spec.kind === 'sizing') {
+    if (typeof value === 'number' && Number.isFinite(value)) return `${value}px`;
+    if (typeof value === 'string' && PERCENT_VALUE_RE.test(value)) return value;
+    return null;
+  }
+  if (spec.kind === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+    return UNITLESS_STYLE_PROPERTIES.has(prop) ? String(value) : `${value}px`;
+  }
+  if (spec.kind === 'enum') {
+    if (typeof value !== 'string') return null;
+    if (prop === 'fontWeight') return FONT_WEIGHT_CSS[value] ?? null;
+    return spec.values?.includes(value) === true ? value : null;
   }
   return null;
 }
@@ -126,8 +159,13 @@ function cssValue(value: unknown): string | null {
 /** Serializes one closed-catalog style layer (property -> scalar/token) to CSS declarations. */
 function layerToCss(layer: Record<string, unknown>): string {
   const declarations: string[] = [];
-  for (const [key, value] of Object.entries(layer)) {
-    const css = cssValue(value);
+  const entries = Object.entries(layer);
+  // style-v1 §2.3: sizing properties always mean border-box.
+  if (entries.some(([key]) => STYLE_PROPERTIES[key]?.kind === 'sizing')) {
+    declarations.push('box-sizing:border-box');
+  }
+  for (const [key, value] of entries) {
+    const css = cssValueForProperty(key, value);
     if (css === null) continue;
     declarations.push(`${kebabCase(key)}:${css}`);
   }
@@ -143,6 +181,11 @@ function containerDeclarations(container: unknown): string[] {
   return out;
 }
 
+/** Nearest ancestor container for §6.1 containerBreakpoints (`name: null` = anonymous). */
+interface AncestorContainer {
+  name: string | null;
+}
+
 function cssAttrValue(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/</g, '\\3c ');
 }
@@ -151,15 +194,27 @@ function cssKeySelector(key: string): string {
   return `[data-ui-key="${cssAttrValue(key)}"]`;
 }
 
+/** style-v1 §8 layer order: base < state < containerBreakpoints < breakpoint. */
+const CSS_LAYER_ORDER: readonly string[] = ['ui-base', 'ui-state', 'ui-container', 'ui-breakpoint'];
+
 /**
- * Deterministic SSR stylesheet for style layers (spec/style-v1.md §5-§7, profiles-v1.md §3.1):
- * states (`[data-ui-key]` pseudo/attribute selectors), `@container` + breakpoint `@media` rules
- * (ascending sm->md->lg->xl), transitions and `@keyframes ui-<name>` animations wrapped in
+ * Deterministic SSR stylesheet for style layers (spec/style-v1.md §5-§8, profiles-v1.md §3.1):
+ * `@keyframes ui-<name>` first, then layered rules in §8 order (`@layer ui-base, ui-state,
+ * ui-container, ui-breakpoint;`): base (`[data-ui-key]` declarations + container declarations),
+ * states (`[data-ui-key]` pseudo/attribute selectors), `@container` rules targeting the nearest
+ * ANCESTOR container (anonymous when unnamed; no rule when none), breakpoint `@media` rules
+ * (ascending sm->md->lg->xl), then transitions/animations wrapped in
  * `@media (prefers-reduced-motion: no-preference)` unless `reducedMotion: "ignore"`.
- * The base layer stays inline on the element (plus `container-type`/`container-name`).
+ * No base declarations are emitted inline on the element.
  */
 function collectSsrCss(root: unknown): string {
-  const rules: string[] = [];
+  const layered: Record<'base' | 'state' | 'container' | 'breakpoint', string[]> = {
+    base: [],
+    state: [],
+    container: [],
+    breakpoint: [],
+  };
+  const motion: string[] = [];
   const keyframes: string[] = [];
   const seenKeyframes = new Set<string>();
   const addKeyframes = (name: string): void => {
@@ -171,96 +226,126 @@ function collectSsrCss(root: unknown): string {
   };
   const reducedMotionWrap = (rule: string, setting: unknown): string =>
     setting === 'ignore' ? rule : `@media (prefers-reduced-motion: no-preference){${rule}}`;
-  const walk = (node: unknown): void => {
+  const walk = (node: unknown, ancestor: AncestorContainer | null): void => {
     if (Array.isArray(node)) {
-      for (const item of node) walk(item);
+      for (const item of node) walk(item, ancestor);
       return;
     }
     if (!isPlainObject(node)) return;
     const record = node as JsonRecord;
-    if (record.kind === 'element' && typeof record.key === 'string' && record.key !== '' && isPlainObject(record.style)) {
+    let childAncestor = ancestor;
+    if (record.kind === 'element' && isPlainObject(record.style)) {
       const style = record.style as JsonRecord;
-      const selector = cssKeySelector(record.key as string);
-      if (isPlainObject(style.states)) {
-        const states = style.states as Record<string, unknown>;
-        for (const state of STATE_ORDER) {
-          if (!Object.hasOwn(states, state)) continue;
-          const layer = states[state];
-          if (!isPlainObject(layer)) continue;
-          const decls = layerToCss(layer as Record<string, unknown>);
-          if (decls === '') continue;
-          const suffixes = STATE_SELECTORS[state] ?? [];
-          if (suffixes.length === 0) continue;
-          rules.push(`${suffixes.map((suffix) => `${selector}${suffix}`).join(',')}{${decls}}`);
-        }
+      if (isPlainObject(style.container)) {
+        const container = style.container as JsonRecord;
+        childAncestor = {
+          name: typeof container.name === 'string' && container.name !== '' ? container.name : null,
+        };
       }
-      if (isPlainObject(style.containerBreakpoints)) {
-        const layers = style.containerBreakpoints as Record<string, unknown>;
-        const container = isPlainObject(style.container) ? (style.container as JsonRecord) : undefined;
-        const name = typeof container?.name === 'string' && container.name !== '' ? `${container.name} ` : '';
-        for (const bp of BREAKPOINT_ORDER) {
-          if (!Object.hasOwn(layers, bp)) continue;
-          const layer = layers[bp];
-          if (!isPlainObject(layer)) continue;
-          const decls = layerToCss(layer as Record<string, unknown>);
-          if (decls === '') continue;
-          rules.push(`@container ${name}(min-width: ${BREAKPOINT_MIN_WIDTH[bp]}px){${selector}{${decls}}}`);
+      if (typeof record.key === 'string' && record.key !== '') {
+        const selector = cssKeySelector(record.key as string);
+        const baseLayer = isPlainObject(style.base) ? (style.base as Record<string, unknown>) : {};
+        const baseParts: string[] = [];
+        const baseCss = layerToCss(baseLayer);
+        if (baseCss !== '') baseParts.push(baseCss);
+        const containerCss = containerDeclarations(style.container);
+        if (containerCss.length > 0) baseParts.push(containerCss.join(';'));
+        if (baseParts.length > 0) layered.base.push(`${selector}{${baseParts.join(';')}}`);
+        if (isPlainObject(style.states)) {
+          const states = style.states as Record<string, unknown>;
+          for (const state of STATE_ORDER) {
+            if (!Object.hasOwn(states, state)) continue;
+            const layer = states[state];
+            if (!isPlainObject(layer)) continue;
+            const decls = layerToCss(layer as Record<string, unknown>);
+            if (decls === '') continue;
+            const suffixes = STATE_SELECTORS[state] ?? [];
+            if (suffixes.length === 0) continue;
+            layered.state.push(`${suffixes.map((suffix) => `${selector}${suffix}`).join(',')}{${decls}}`);
+          }
         }
-      }
-      if (isPlainObject(style.breakpoints)) {
-        const layers = style.breakpoints as Record<string, unknown>;
-        for (const bp of BREAKPOINT_ORDER) {
-          if (!Object.hasOwn(layers, bp)) continue;
-          const layer = layers[bp];
-          if (!isPlainObject(layer)) continue;
-          const decls = layerToCss(layer as Record<string, unknown>);
-          if (decls === '') continue;
-          rules.push(`@media (min-width: ${BREAKPOINT_MIN_WIDTH[bp]}px){${selector}{${decls}}}`);
+        // §6.1: containerBreakpoints measures the nearest ANCESTOR container (never itself).
+        if (ancestor !== null && isPlainObject(style.containerBreakpoints)) {
+          const layers = style.containerBreakpoints as Record<string, unknown>;
+          const name = ancestor.name !== null ? `${ancestor.name} ` : '';
+          for (const bp of BREAKPOINT_ORDER) {
+            if (!Object.hasOwn(layers, bp)) continue;
+            const layer = layers[bp];
+            if (!isPlainObject(layer)) continue;
+            const decls = layerToCss(layer as Record<string, unknown>);
+            if (decls === '') continue;
+            layered.container.push(`@container ${name}(min-width: ${BREAKPOINT_MIN_WIDTH[bp]}px){${selector}{${decls}}}`);
+          }
         }
-      }
-      if (isPlainObject(style.transition)) {
-        const transition = style.transition as JsonRecord;
-        const rawProps = Array.isArray(transition.properties) ? transition.properties : [];
-        const properties = rawProps
-          .filter((prop): prop is string => typeof prop === 'string')
-          .map((prop) => (prop === 'all' ? 'all' : kebabCase(prop)))
-          .join(',');
-        if (properties !== '') {
-          const duration = typeof transition.duration === 'number' ? transition.duration : 0;
-          const easing = typeof transition.easing === 'string' ? transition.easing : 'ease';
-          const delay = typeof transition.delay === 'number' ? transition.delay : 0;
-          const decls = `transition-property:${properties};transition-duration:${duration}ms;transition-timing-function:${easing};transition-delay:${delay}ms`;
-          rules.push(reducedMotionWrap(`${selector}{${decls}}`, transition.reducedMotion));
+        if (isPlainObject(style.breakpoints)) {
+          const layers = style.breakpoints as Record<string, unknown>;
+          for (const bp of BREAKPOINT_ORDER) {
+            if (!Object.hasOwn(layers, bp)) continue;
+            const layer = layers[bp];
+            if (!isPlainObject(layer)) continue;
+            const decls = layerToCss(layer as Record<string, unknown>);
+            if (decls === '') continue;
+            layered.breakpoint.push(`@media (min-width: ${BREAKPOINT_MIN_WIDTH[bp]}px){${selector}{${decls}}}`);
+          }
         }
-      }
-      if (isPlainObject(style.animation)) {
-        const animation = style.animation as JsonRecord;
-        const name = typeof animation.name === 'string' ? animation.name : '';
-        if (name !== '' && Object.hasOwn(ANIMATION_KEYFRAMES, name)) {
-          addKeyframes(name);
-          const duration = typeof animation.duration === 'number' ? animation.duration : 0;
-          const easing = typeof animation.easing === 'string' ? animation.easing : 'ease';
-          const delay = typeof animation.delay === 'number' ? animation.delay : 0;
-          const iterations = typeof animation.iterations === 'number' || animation.iterations === 'infinite'
-            ? String(animation.iterations)
-            : '1';
-          const direction = typeof animation.direction === 'string' ? animation.direction : 'normal';
-          const decls = `animation:ui-${name} ${duration}ms ${easing} ${delay}ms ${iterations} ${direction}`;
-          rules.push(reducedMotionWrap(`${selector}{${decls}}`, animation.reducedMotion));
+        if (isPlainObject(style.transition)) {
+          const transition = style.transition as JsonRecord;
+          const rawProps = Array.isArray(transition.properties) ? transition.properties : [];
+          const properties = rawProps
+            .filter((prop): prop is string => typeof prop === 'string')
+            .map((prop) => (prop === 'all' ? 'all' : kebabCase(prop)))
+            .join(',');
+          if (properties !== '') {
+            const duration = typeof transition.duration === 'number' ? transition.duration : 0;
+            const easing = typeof transition.easing === 'string' ? transition.easing : 'ease';
+            const delay = typeof transition.delay === 'number' ? transition.delay : 0;
+            const decls = `transition-property:${properties};transition-duration:${duration}ms;transition-timing-function:${easing};transition-delay:${delay}ms`;
+            motion.push(reducedMotionWrap(`${selector}{${decls}}`, transition.reducedMotion));
+          }
+        }
+        if (isPlainObject(style.animation)) {
+          const animation = style.animation as JsonRecord;
+          const name = typeof animation.name === 'string' ? animation.name : '';
+          if (name !== '' && Object.hasOwn(ANIMATION_KEYFRAMES, name)) {
+            addKeyframes(name);
+            const duration = typeof animation.duration === 'number' ? animation.duration : 0;
+            const easing = typeof animation.easing === 'string' ? animation.easing : 'ease';
+            const delay = typeof animation.delay === 'number' ? animation.delay : 0;
+            const iterations = typeof animation.iterations === 'number' || animation.iterations === 'infinite'
+              ? String(animation.iterations)
+              : '1';
+            const direction = typeof animation.direction === 'string' ? animation.direction : 'normal';
+            const decls = `animation:ui-${name} ${duration}ms ${easing} ${delay}ms ${iterations} ${direction}`;
+            motion.push(reducedMotionWrap(`${selector}{${decls}}`, animation.reducedMotion));
+          }
         }
       }
     }
-    for (const field of ['children', 'items', 'fallback']) {
+    for (const field of ['children', 'items', 'fallback', 'empty']) {
       const child = record[field];
       if (Array.isArray(child)) {
-        for (const item of child) walk(item);
+        for (const item of child) walk(item, childAncestor);
       }
     }
-    if (record.node !== undefined) walk(record.node);
+    if (record.node !== undefined) walk(record.node, childAncestor);
   };
-  walk(root);
-  if (rules.length === 0) return '';
-  return `${keyframes.join('')}${rules.join('')}`.replace(/</g, '\\3c ');
+  walk(root, null);
+  const hasLayered =
+    layered.base.length > 0 ||
+    layered.state.length > 0 ||
+    layered.container.length > 0 ||
+    layered.breakpoint.length > 0;
+  if (!hasLayered && motion.length === 0 && keyframes.length === 0) return '';
+  const parts: string[] = [...keyframes];
+  if (hasLayered) {
+    parts.push(`@layer ${CSS_LAYER_ORDER.join(', ')};`);
+    if (layered.base.length > 0) parts.push(`@layer ui-base{${layered.base.join('')}}`);
+    if (layered.state.length > 0) parts.push(`@layer ui-state{${layered.state.join('')}}`);
+    if (layered.container.length > 0) parts.push(`@layer ui-container{${layered.container.join('')}}`);
+    if (layered.breakpoint.length > 0) parts.push(`@layer ui-breakpoint{${layered.breakpoint.join('')}}`);
+  }
+  parts.push(...motion);
+  return parts.join('').replace(/</g, '\\3c ');
 }
 
 function textContentFor(node: JsonRecord): string | null {
@@ -418,19 +503,8 @@ function renderAttributes(node: JsonRecord, scope: ExpressionScope): string {
     if (typeof props.href === 'string') attrs.push(`href="${escapeAttrValue(props.href)}"`);
     else if (typeof props.to === 'string') attrs.push(`href="${escapeAttrValue(props.to.startsWith('/') ? props.to : `/${props.to}`)}"`);
   }
-  const style = node.style;
-  if (isPlainObject(style)) {
-    const styleRecord = style as JsonRecord;
-    // Inline style carries the base layer + container declaration only; state/breakpoint/
-    // container/transition/animation layers live in the deterministic SSR stylesheet.
-    const base = isPlainObject(styleRecord.base) ? (styleRecord.base as Record<string, unknown>) : {};
-    const declarations: string[] = [];
-    const baseCss = layerToCss(base);
-    if (baseCss !== '') declarations.push(baseCss);
-    declarations.push(...containerDeclarations(styleRecord.container));
-    const css = declarations.join(';');
-    if (css !== '') attrs.push(`style="${escapeHtmlAttribute(css)}"`);
-  }
+  // No inline style: every style layer (base included) is emitted in the deterministic
+  // `[data-ui-key]` stylesheet so §8 precedence holds in the browser cascade.
   return attrs.join(' ');
 }
 

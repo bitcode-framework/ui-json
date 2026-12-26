@@ -7,7 +7,7 @@ wrapper schema is [`../schema/v1/conformance.schema.json`](../schema/v1/conforma
 ## Fixtures
 
 - `manifest.json` - the v1 manifest (`specVersion: "v1"`) registering all 13 suites and their fixture
-  paths relative to this folder (783 cases total).
+  paths relative to this folder (786 cases total).
 - `expressions/aggregation.json`, `comparisons.json`, `dates.json`, `errors.json`, `functions.json`, `null-propagation.json`, `paths.json`, `permission-denial.json`, `strings-lists.json` - the 9 legacy expression fixtures migrated byte-identically from `@bitcode/ui-schema` (122 cases total, 9/9 sha256 parity locked by `test/fixtures-legacy.test.mjs`). They omit `specVersion`/`suite` (implicitly v1 and `expressions`). These files are frozen and MUST NOT be modified.
 - `expressions/sample.json` - sample expression fixture using the existing `GoldenFixture`/`GoldenCase` shape (3 cases).
 - `expressions/core-edge.json` - 45 new v1 edge cases: validation node paths, short-circuiting, budgets, path grammar, and permission modes.
@@ -47,12 +47,12 @@ wrapper schema is [`../schema/v1/conformance.schema.json`](../schema/v1/conforma
 - `components/composite-contract.json` - 9 cases: composite contract valid + mismatch diagnostics (`doc.name`, `dataSources`, forward target/command/params drift, emitted events) with registry.
 - `codec/sample.json` - 7 cases: JSONC comments/trailing-comma error, YAML tag decode/unsupported-tag error and typed UI-XML v1 decode/XXE rejection/canonical encode (`decoded`/`encoded`/`diagnostic`).
 
-Manifest totals: 13 suites / 783 cases. `expressions` has 214 cases across 13 fixtures (122 legacy +
+Manifest totals: 13 suites / 786 cases. `expressions` has 214 cases across 13 fixtures (122 legacy +
 3 sample + 45 core-edge + 31 core-lambda + 13 core-format); `text-expressions` has 133 cases across 7
 fixtures (3 sample + 30 grammar + 11 sugar + 15 lambdas + 39 errors + 27 operators + 8 limits);
 `document` 46 (3 sample + 4 valid + 27 diagnostics + 12 raw-html); `render-plan` 43 (2 sample + 23
-control-flow + 18 elements); `profiles` 36 (2 sample + 8 valid + 26 rejections); `router` 87 (3 sample
-+ 13 matching + 15 guards-redirects + 56 validation); `styles` 65 (2 sample + 14 catalog + 49
+control-flow + 18 elements); `profiles` 36 (2 sample + 8 valid + 26 rejections); `router` 90 (3 sample
++ 13 matching + 16 guards-redirects + 58 validation); `styles` 65 (2 sample + 14 catalog + 49
 diagnostics); `components` 143 (4 sample + 111 manifests + 19 registry + 9 composite-contract);
 `logic` 3; `actions` 2; `ssr` 1; `data-sources` 3; `codec` 7. The `expressions` fixture directory
 contains exactly the 13 fixtures registered in `manifest.json`.
@@ -70,8 +70,8 @@ fixtures, validates wrappers with Ajv, executes the eight implemented suites (`e
 through the TypeScript reference core (`src/`), injects the fixed clock `2026-01-01T00:00:00.000Z`
 and locale `en`, reports the five unimplemented suites (`logic`, `actions`, `ssr`, `data-sources`,
 `codec`) explicitly as skipped (never passed), and exits non-zero on any fatal or failing case. It
-also supports `--suite <name>` and `--manifest <path>`. Current output: 767 passed, 0 failed, 16
-skipped across 13 suites / 783 cases. Runtime execution for the remaining suites is owned by later
+also supports `--suite <name>` and `--manifest <path>`. Current output: 770 passed, 0 failed, 16
+skipped across 13 suites / 786 cases. Runtime execution for the remaining suites is owned by later
 WPs (WP-UJ-04 for logic/actions/data-sources/SSR, WP-UJ-06 for codecs); their contract fixtures and
 expected outcomes are final v1 now.
 

@@ -142,7 +142,7 @@ no host/Node access), `src/validation/`, `src/components/`, `src/style/`, `src/p
 `src/router/`, `src/form/` and `src/compiler/` are the WP-UJ-03 static compile plane, and
 `src/conformance/` is the pure conformance runner module; `scripts/` and `test/` remain
 non-production checks. The v1 contract (spec, schema, examples, conformance cases) is complete for
-every edition-v1 feature; the reference runner executes 8 of 13 suites (767 cases) and reports the
+every edition-v1 feature; the reference runner executes 8 of 13 suites (770 cases) and reports the
 remaining suites explicitly as `SKIP` (logic/actions/data-sources/ssr/codec, 16 cases) until their
 runtime WPs land (logic/action runtime WP-UJ-04, Go module WP-UJ-05, playground/codecs/manifest
 generator WP-UJ-06). Permanent non-goals are recorded per spec (no raw method bag,

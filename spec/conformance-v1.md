@@ -298,8 +298,8 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `text-expressions/limits.json` | `text-expressions` | 8 (executed) |
 | `router/sample.json` | `router` | 3 (executed) |
 | `router/matching.json` | `router` | 13 (executed) |
-| `router/guards-redirects.json` | `router` | 15 (executed) |
-| `router/validation.json` | `router` | 56 (executed) |
+| `router/guards-redirects.json` | `router` | 16 (executed) |
+| `router/validation.json` | `router` | 58 (executed) |
 | `styles/sample.json` | `styles` | 2 (executed) |
 | `styles/catalog.json` | `styles` | 14 (executed) |
 | `styles/diagnostics.json` | `styles` | 49 (executed) |
@@ -310,7 +310,7 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `components/composite-contract.json` | `components` | 9 (executed) |
 | `codec/sample.json` | `codec` | 7 (schema-valid, SKIP) |
 
-Totals: 13 suites / 783 cases (767 executed and passing, 16 skipped in 5 suites).
+Totals: 13 suites / 786 cases (770 executed and passing, 16 skipped in 5 suites).
 
 ## 7. Versioning
 

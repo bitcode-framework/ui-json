@@ -44,7 +44,7 @@ explicit `SKIP` in the reference runner.
 ```
 spec/               normative v1 specification (14 normative documents + index; 15 Markdown files; see spec/README.md)
 schema/v1/          7 JSON Schema draft 2020-12 files (self-contained, local $refs, Ajv-validated)
-conformance/        canonical manifest (13 suites / 783 cases): expressions 214, text-expressions 133, document 46, render-plan 43, profiles 36, router 87, styles 65, components 143, plus 16 cases in the 5 skipped suites (logic, actions, ssr, data-sources, codec)
+conformance/        canonical manifest (13 suites / 786 cases): expressions 214, text-expressions 133, document 46, render-plan 43, profiles 36, router 90, styles 65, components 143, plus 16 cases in the 5 skipped suites (logic, actions, ssr, data-sources, codec)
 examples/           86 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases
 src/expressions/    TypeScript reference core: AST, operators, paths, permissions, 77 builtins, expression text parser/canonicalizer, validator, evaluator, serializer, legacy envelope
 src/validation/     Layer 2 semantic validator, document validation, diagnostics helpers, form path/name grammars
@@ -132,7 +132,12 @@ separate style/data root schema.
 - `src/router/` - `validateRouter`/`validateHead`, `compileRouter`, `resolveRoute` (first-match
   nested matching, params/query decoding, layout slots/`$outlet`, sync/async guards with injected
   resolver/timeout/abort, redirects/loops, head/meta merge, requirements, keep-alive, transitions,
-  error boundaries, HTTP status mapping, profile rejection).
+  error boundaries, HTTP status mapping, profile rejection). Guards fail closed: route-scope
+  expressions referencing `values`/`data`/`services` are rejected statically
+  (`EXPR_PATH_UNAUTHORIZED`, §4.1), an async guard `expr` evaluation error never calls the host
+  resolver, a malformed guard never resolves as "no guard" (compile diagnostics surface as a 500
+  outcome), and an async guard requires an injected `clock` with `setTimeout` to enforce its
+  timeout — without one resolution fails loud with `ROUTER_GUARD_ERROR` instead of hanging.
 - `src/form/` - `compileValidationRule`/`compileValidationRuleList`/`compileFormValidation`/
   `compileFieldRules` for the 19 closed validation rule types, safe regexp subset and form path maps.
 - `src/compiler/` - `compileDocument(document, options?) -> CompiledDocument` and `renderPlan(compiled,
@@ -144,7 +149,7 @@ separate style/data root schema.
 - `src/conformance/` - `validateManifest` (conformance manifest), `validateFixtureWrapper`,
   `runConformance` (async). Validates manifest/fixtures structurally (no fs), executes the eight
   implemented suites (`expressions`, `text-expressions`, `document`, `render-plan`, `profiles`,
-  `router`, `styles`, `components`; 767 cases), reports the five remaining contract suites (`logic`,
+  `router`, `styles`, `components`; 770 cases), reports the five remaining contract suites (`logic`,
   `actions`, `ssr`, `data-sources`, `codec`; 16 cases) explicitly as skipped, accepts all 15
   `expect.kind` values structurally and enforces per-suite kinds, and validates all case shapes.
   The legacy `__IGNORE__` sentinel is accepted only in legacy fixtures.
@@ -152,13 +157,13 @@ separate style/data root schema.
 ## Conformance
 
 Canonical manifest and fixtures live in [`conformance/README.md`](conformance/README.md):
-13 suites / 783 total cases. The 13 expression fixtures (214 cases; 9 legacy fixtures
+13 suites / 786 total cases. The 13 expression fixtures (214 cases; 9 legacy fixtures
 byte-identical, 9/9 sha256 parity), the 7 text-expression fixtures (133 cases: `sample.json` 3,
 `grammar.json` 30, `sugar.json` 11, `lambdas.json` 15, `errors.json` 39, `operators.json` 27,
 `limits.json` 8), the WP-UJ-03 fixtures for `document` (4 files, 46 cases), `render-plan` (3 files,
-43 cases), `profiles` (3 files, 36 cases), `router` (4 files, 87 cases), `styles` (3 files, 65 cases)
+43 cases), `profiles` (3 files, 36 cases), `router` (4 files, 90 cases), `styles` (3 files, 65 cases)
 and `components` (4 files, 143 cases), plus sample fixtures for `logic` (3), `actions` (2), `ssr` (1),
-`data-sources` (3) and `codec` (7). The reference runner passes all eight implemented suites (767/767
+`data-sources` (3) and `codec` (7). The reference runner passes all eight implemented suites (770/770
 cases) and reports the 16 cases in the 5 remaining suites explicitly as skipped (never passed).
 
 Examples: [`examples/README.md`](examples/README.md) - 86 positive artifacts, 230 schema-negative
@@ -171,8 +176,8 @@ test-only and explicitly not a runtime validator).
 npm ci                    # install pinned devDependencies (ajv 8.20.0, typescript 7.1.2; exact)
 npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 86 positives, reject 230 negatives
 npm run typecheck         # tsc --noEmit (strict, noEmit, src/**/*.ts)
-npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression/compiler/style/components/profile/router/form suites (288 tests)
-npm run conformance       # reference runner: 767 passed, 0 failed, 16 skipped across 13 suites / 783 cases
+npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression/compiler/style/components/profile/router/form suites (292 tests)
+npm run conformance       # reference runner: 770 passed, 0 failed, 16 skipped across 13 suites / 786 cases
 ```
 
 Node `>=22.18` is required (tests and the reference core are imported as TypeScript via Node's

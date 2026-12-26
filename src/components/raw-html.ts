@@ -126,7 +126,7 @@ const VOID_ELEMENTS: ReadonlySet<string> = new Set(['br', 'hr', 'img']);
 const ASSET_RE = /^[a-z0-9][a-z0-9/_.-]*$/;
 const TEMPLATING_RE = /\{\{|\}\}|<%=?|%>/;
 
-interface RawIssue {
+export interface RawIssue {
   code: string;
   message: string;
 }

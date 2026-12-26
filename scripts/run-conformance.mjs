@@ -39,7 +39,7 @@ function loadJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-function main() {
+async function main() {
   const args = parseArgs(process.argv.slice(2));
   const manifestPath = resolve(repoRoot, args.manifest);
   const manifestDir = dirname(manifestPath);
@@ -71,7 +71,7 @@ function main() {
     }
   }
 
-  const report = runConformance(
+  const report = await runConformance(
     { manifest, fixtures },
     {
       suites: args.suites,
@@ -121,4 +121,7 @@ function main() {
   if (!report.ok) process.exit(1);
 }
 
-main();
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+});

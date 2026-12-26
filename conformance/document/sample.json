@@ -22,29 +22,30 @@
       "description": "caller slot content referencing an undeclared args name is a semantic diagnostic",
       "document": {
         "name": "slot-doc",
-        "slots": {
-          "row": {
-            "accept": { "item": { "type": "object", "required": true } }
-          }
-        },
         "root": {
           "type": "ui/card",
           "slots": {
-            "row": {
+            "header": {
               "type": "ui/text",
               "props": { "text": { "$expr": "args.missing" } }
             }
           }
         }
       },
-      "expect": { "kind": "diagnostic", "code": "UI_SLOT_ARG_UNKNOWN" }
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SLOT_ARG_UNKNOWN",
+        "pathPattern": "root\\.slots\\.header"
+      }
     },
     {
       "id": "document-for-where",
-      "description": "$for accepts a where predicate and emits UI_FOR_WHERE_NOT_BOOLEAN for non-boolean predicates",
+      "description": "$for where accepts a runtime boolean expression string and stays statically valid",
       "document": {
         "name": "filtered",
-        "state": { "rows": [] },
+        "state": {
+          "rows": []
+        },
         "root": {
           "$for": {
             "items": "values.rows",
@@ -52,7 +53,12 @@
             "index": "i",
             "where": "args.row.active"
           },
-          "children": { "type": "ui/text", "props": { "textKey": "row.label" } }
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "textKey": "row.label"
+            }
+          }
         }
       },
       "expect": { "kind": "valid" }

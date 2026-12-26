@@ -29,7 +29,10 @@
         "kind": "style",
         "path": "root",
         "style": {
-          "base": { "padding": { "$token": "space.4" } },
+          "base": {
+            "padding": { "$token": "space.4" },
+            "backgroundColor": { "$token": "color.primary" }
+          },
           "transition": {
             "properties": ["padding"],
             "duration": 150,

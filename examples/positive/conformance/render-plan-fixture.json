@@ -20,6 +20,7 @@
       "scope": {},
       "expect": {
         "kind": "plan",
+        "diagnostics": ["UI_I18N_KEY_MISSING"],
         "plan": {
           "profile": "web",
           "root": {

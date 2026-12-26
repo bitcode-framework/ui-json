@@ -5,8 +5,9 @@ import { parsePath } from '../expressions/path.ts';
 import { parseExpressionText } from '../expressions/text.ts';
 import { BUILTIN_MANIFESTS, INTERACTIVE_REQUIRES_LABEL } from '../components/builtin.ts';
 import { VALUE_TYPE_NAME_SET, matchesDeclaredType, type ValueTypeName } from '../components/manifest.ts';
-import { sanitizeRawHtml } from '../components/raw-html.ts';
+import { sanitizeRawHtml, validateRawHtmlSource, type RawHtmlAllowlist } from '../components/raw-html.ts';
 import { compileFieldRules, compileFormValidation } from '../form/rules.ts';
+import { resolveProfileManifest } from '../profile/manifest.ts';
 import {
   type JsonRecord,
   diagnosticSeverity,
@@ -426,11 +427,16 @@ function compositeDocumentRawInfo(
 
 export interface ValidateDocumentOptions {
   manifest?: unknown;
+  /** Profile id or capability manifest used for profile capability checks. */
+  profile?: unknown;
+  /** Capability manifest (overrides `profile`/`manifest` when provided). */
+  profileManifest?: unknown;
   modules?: Record<string, unknown>;
   logicModules?: Record<string, unknown>;
   manifests?: Record<string, unknown>;
   documents?: Record<string, unknown>;
   tokens?: readonly string[] | ReadonlySet<string>;
+  rawHtmlAllowlist?: RawHtmlAllowlist;
   /** True when validating a standalone logic module (`doc.logic` is the module root). */
   logicModule?: boolean;
 }
@@ -457,7 +463,13 @@ export function validateDocument(
 
   if (!isPlainObject(doc)) return findings;
 
-  const { manifest = null, manifests = {}, documents = {}, tokens = null } = options;
+  const { manifests = {}, documents = {}, tokens = null } = options;
+  const manifestInput = options.profileManifest ?? options.manifest ?? null;
+  const manifest =
+    manifestInput === null && options.profile !== undefined
+      ? resolveProfileManifest(options.profile).manifest
+      : manifestInput;
+  const rawHtmlAllowlist = options.rawHtmlAllowlist;
   const modules = options.modules ?? options.logicModules ?? {};
   const tokenSet = tokens === null ? DEFAULT_TOKENS : tokens instanceof Set ? tokens : new Set(tokens);
   const profileCaps =
@@ -1543,13 +1555,23 @@ export function validateDocument(
         const rawProps = isPlainObject(node.props) ? node.props : {};
         const rawSources = ['html', 'asset', 'src'].filter((key) => Object.hasOwn(rawProps, key));
         if (rawSources.length !== 1) add('UI_RAWHTML_SOURCE_INVALID', `${p}.props`);
-        for (const key of ['asset', 'src']) {
-          if (Object.hasOwn(rawProps, key) && typeof rawProps[key] !== 'string') {
+        for (const key of ['asset', 'src'] as const) {
+          if (!Object.hasOwn(rawProps, key)) continue;
+          const value = rawProps[key];
+          if (typeof value !== 'string') {
             add('UI_RAWHTML_SOURCE_INVALID', `${p}.props.${key}`);
+            continue;
+          }
+          for (const issue of validateRawHtmlSource(key, value, { allowlist: rawHtmlAllowlist })) {
+            add(issue.code, `${p}.props.${key}`, issue.message);
           }
         }
         if (typeof rawProps.html === 'string') {
-          const sanitized = sanitizeRawHtml(rawProps.html, { path: `${p}.props.html`, mode: 'html' });
+          const sanitized = sanitizeRawHtml(rawProps.html, {
+            allowlist: rawHtmlAllowlist,
+            path: `${p}.props.html`,
+            mode: 'html',
+          });
           if (!sanitized.ok) {
             for (const diagnostic of sanitized.diagnostics) {
               add(diagnostic.code, diagnostic.path ?? `${p}.props.html`, diagnostic.message);

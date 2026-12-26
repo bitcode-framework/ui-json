@@ -212,8 +212,9 @@ function compileRequirements(raw: unknown): CompiledRequirement[] {
     if (Object.hasOwn(entry, 'when')) {
       if (typeof entry.when === 'boolean') requirement.when = { kind: 'literal', value: entry.when };
       else {
-        const compiled = compileValue(entry.when, `${entry.key}.when`);
-        requirement.when = compiled.value;
+        const compiled = canonicalizeExpression(entry.when, `${entry.key}.when`);
+        requirement.when =
+          compiled.ast === null ? { kind: 'literal', value: null } : { kind: 'expr', ast: compiled.ast };
       }
     }
     out.push(requirement);

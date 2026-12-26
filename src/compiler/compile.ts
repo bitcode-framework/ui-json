@@ -1120,6 +1120,7 @@ export function compileDocument(
       documents,
       modules,
       tokens: options.tokens,
+      rawHtmlAllowlist: options.rawHtmlAllowlist,
     }),
   ];
 

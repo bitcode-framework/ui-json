@@ -25,8 +25,8 @@ function runTextProbe(cases, options = {}) {
   );
 }
 
-test('text-expressions runner passes canonical and error expectations', () => {
-  const report = runTextProbe([
+test('text-expressions runner passes canonical and error expectations', async () => {
+  const report = await runTextProbe([
     {
       id: 'canonical-1',
       text: '1 + 2',
@@ -90,8 +90,8 @@ test('text-expressions runner passes canonical and error expectations', () => {
   assert.equal(report.suites[0].cases, 5);
 });
 
-test('text-expressions runner reports canonical and error mismatches', () => {
-  const report = runTextProbe([
+test('text-expressions runner reports canonical and error mismatches', async () => {
+  const report = await runTextProbe([
     {
       id: 'canonical-mismatch',
       text: '1 + 2',
@@ -136,8 +136,8 @@ test('text-expressions runner reports canonical and error mismatches', () => {
   assert.equal(report.failures[0].fixture, 'text-expressions/probe.json');
 });
 
-test('text-expressions cases are explicitly skipped unless the suite is implemented', () => {
-  const skipped = runTextProbe(
+test('text-expressions cases are explicitly skipped unless the suite is implemented', async () => {
+  const skipped = await runTextProbe(
     [
       {
         id: 'skip-1',
@@ -161,7 +161,7 @@ test('text-expressions cases are explicitly skipped unless the suite is implemen
   assert.equal(skipped.suites[0].skippedCases[0].caseId, 'skip-1');
   assert.match(skipped.suites[0].skippedCases[0].reason, /not implemented/);
 
-  const implemented = runTextProbe(
+  const implemented = await runTextProbe(
     [
       {
         id: 'impl-1',
@@ -177,8 +177,8 @@ test('text-expressions cases are explicitly skipped unless the suite is implemen
   assert.equal(implemented.suites[0].skippedCases.length, 0);
 });
 
-test('text-expressions runner rejects malformed fixtures before running cases', () => {
-  const missingText = runConformance({
+test('text-expressions runner rejects malformed fixtures before running cases', async () => {
+  const missingText = await runConformance({
     manifest: textManifest(),
     fixtures: {
       'text-expressions/probe.json': textFixture([
@@ -189,7 +189,7 @@ test('text-expressions runner rejects malformed fixtures before running cases', 
   assert.equal(missingText.ok, false);
   assert.ok(missingText.fatal.some((message) => /text must be a non-empty string/.test(message)));
 
-  const unsupportedExpect = runConformance({
+  const unsupportedExpect = await runConformance({
     manifest: textManifest(),
     fixtures: {
       'text-expressions/probe.json': textFixture([
@@ -200,7 +200,7 @@ test('text-expressions runner rejects malformed fixtures before running cases', 
   assert.equal(unsupportedExpect.ok, false);
   assert.ok(unsupportedExpect.fatal.length > 0);
 
-  const wrongSuite = runConformance({
+  const wrongSuite = await runConformance({
     manifest: textManifest(),
     fixtures: {
       'text-expressions/probe.json': {

@@ -193,7 +193,7 @@ test-only and explicitly not a runtime validator).
 npm ci                    # install pinned devDependencies (ajv 8.20.0, typescript 7.1.2; exact)
 npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 86 positives, reject 230 negatives
 npm run typecheck         # tsc --noEmit (strict, noEmit, src/**/*.ts)
-npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression/compiler/style/components/profile/router/form/runtime suites (394 tests)
+npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression/compiler/style/components/profile/router/form/runtime suites (395 tests)
 npm run conformance       # reference runner: 857 passed, 0 failed, 7 skipped across 13 suites / 864 cases
 ```
 

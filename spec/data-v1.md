@@ -465,13 +465,14 @@ re-run steps 1–3/state initializers or seed fields; preloaded dataSources foll
   (`lines[0].qty`, `lines[*].qty`, `lines[$index].qty`) is rebased to the current item's source
   index; any other concrete values-relative path (`qty`) is relative to the item
   (`lines[0].qty`, `lines[1].qty`), including a name equal to the loop array path itself
-  (`lines` -> `lines[0].lines`). `$expr` names are evaluated per item; the loop `items`
+  (`lines` -> `lines[0].lines`) or an array-prefixed property path (`lines.qty` ->
+  `lines[0].lines.qty`). `$expr` names are evaluated per item; the loop `items`
   expression must resolve to a values path (`values.…`, `args.<loopVar>.<path>`, `$self.<path>`)
   for per-item resolution - unknown/non-values expressions stay conservative (treated as mounted,
   path unrebased). Field-level `props.rules` inside `$for` follow the same per-item mapping
   (rebased to wildcard patterns such as `lines[*].qty`), including nested loops whose `items`
   come from `args.<outer>.<path>` or `$self.<path>`. The `$for` `empty` branch is evaluated in
-  the parent scope (`spec/language-v1.md` §2.2 `$for`): field names there are not item-relative
+  the parent scope (`spec/language-v1.md` §2.2 ControlNode, `$for`): field names there are not item-relative
   and are never rebased onto the loop array path. `$for where`-excluded items and untaken `$if`
   branches are unmounted for that item path: their rules are not validated and their
   `touched`/`errors` entries are not created, while previously stored entries are retained.

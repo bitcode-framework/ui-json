@@ -4,7 +4,8 @@ import { isExpressionKind } from '../expressions/ast.ts';
 import { PROFILE_ID_SET } from '../components/manifest.ts';
 import { canonicalizeExpression, isJsonValue, isValueWrapper, wrapperKeys } from '../compiler/value.ts';
 import { utf8ByteLength } from '../profile/hydration.ts';
-import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
+import type { Expression } from '../expressions/types.ts';
+import { isPlainObject, makeDiagnostic, parsePathRoot, type JsonRecord } from '../validation/common.ts';
 import {
   ABS_URL_RE,
   ASYNC_GUARD_KEY_RE,
@@ -332,15 +333,56 @@ function checkRouteMeta(value: unknown, path: string, add: AddDiagnostic): void 
   }
 }
 
+// Route scope (spec/router-v1.md §4.1) exposes only `args.route`, `permissions` and `meta`.
+// `values`/`data` are explicitly not in route scope (no document state/data exists before the
+// route document is mounted); `services` is likewise unavailable before mount. Referencing
+// them statically is `EXPR_PATH_UNAUTHORIZED` — the path root exists in the expression
+// language but is not authorized in this scope.
+const ROUTE_SCOPE_FORBIDDEN_ROOTS: ReadonlySet<string> = new Set(['values', 'data', 'services']);
+
+function collectForbiddenRouteScopePaths(node: Expression, found: string[]): void {
+  switch (node.kind) {
+    case 'literal':
+      return;
+    case 'path': {
+      const root = parsePathRoot(node.path);
+      if (root !== null && ROUTE_SCOPE_FORBIDDEN_ROOTS.has(root)) found.push(node.path);
+      return;
+    }
+    case 'op':
+    case 'call':
+      for (const arg of node.args) collectForbiddenRouteScopePaths(arg, found);
+      return;
+    case 'if':
+      collectForbiddenRouteScopePaths(node.test, found);
+      collectForbiddenRouteScopePaths(node.then, found);
+      collectForbiddenRouteScopePaths(node.else, found);
+      return;
+  }
+}
+
+function checkRouteScopeExpression(value: unknown, path: string, collector: DiagnosticCollector): void {
+  const result = canonicalizeExpression(value, path);
+  for (const diagnostic of result.diagnostics) collector.push(diagnostic);
+  if (result.ast === null) return;
+  const found: string[] = [];
+  collectForbiddenRouteScopePaths(result.ast, found);
+  for (const forbiddenPath of found) {
+    collector.add(
+      'EXPR_PATH_UNAUTHORIZED',
+      path,
+      `Path '${forbiddenPath}' is not available in route scope (only args.route, permissions and meta are).`,
+    );
+  }
+}
+
 function checkExpressionTyped(value: unknown, path: string, collector: DiagnosticCollector): void {
   if (typeof value === 'string') {
-    const result = canonicalizeExpression(value, path);
-    for (const diagnostic of result.diagnostics) collector.push(diagnostic);
+    checkRouteScopeExpression(value, path, collector);
     return;
   }
   if (isPlainObject(value) && isExpressionKind(value.kind)) {
-    const result = canonicalizeExpression(value, path);
-    for (const diagnostic of result.diagnostics) collector.push(diagnostic);
+    checkRouteScopeExpression(value, path, collector);
     return;
   }
   collector.add('UI_SCHEMA_INVALID', path, 'Expected an expression (text or canonical AST).');

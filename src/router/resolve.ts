@@ -551,7 +551,10 @@ async function runAsyncGuard(
           };
         }
         if (!result.value) return { outcome: 'deny', diagnostic: null };
-      } else if (!isMissingPathError(result.error)) {
+      } else {
+        // spec/router-v1.md §4.1: the async guard `expr` is evaluated synchronously first in
+        // route scope. Any evaluation error (including missing/unauthorized paths such as
+        // `values.*`) is a guard error — the host resolver must NOT be called (fail closed).
         return {
           outcome: 'error',
           diagnostic: makeDiagnostic('ROUTER_GUARD_ERROR', 'guard', result.error.message),
@@ -572,6 +575,19 @@ async function runAsyncGuard(
     return {
       outcome: 'error',
       diagnostic: makeDiagnostic('ROUTER_GUARD_ERROR', 'guard', `No guard resolver is registered for '${guard.key}'.`),
+    };
+  }
+  // spec/router-v1.md §4.1/§10: an async guard must settle within `timeoutMs`. Without an
+  // injected clock providing `setTimeout` the timeout can never fire and a never-settling
+  // resolver would hang navigation forever — fail loud instead of hanging.
+  if (ctx.clock?.setTimeout === undefined) {
+    return {
+      outcome: 'error',
+      diagnostic: makeDiagnostic(
+        'ROUTER_GUARD_ERROR',
+        'guard',
+        `Async guard '${guard.key}' requires an injected clock with setTimeout to enforce its ${guard.timeoutMs} ms timeout.`,
+      ),
     };
   }
   return invokeResolver(resolver, { key: guard.key, input, route: snapshot }, guard.timeoutMs, ctx);
@@ -1005,6 +1021,22 @@ async function resolveAttempt(
   return resolution;
 }
 
+const GUARD_COMPILE_PATH_RE = /^routes\[\d+\](\.children\[\d+\])*.guard(?:\.|$)/;
+
+/**
+ * Fail-loud guard gate: a guard that failed to compile (its compiled form is `null`, i.e.
+ * "no guard" only because compilation dropped it) must never be silently treated as absent.
+ * Returns the error-severity guard diagnostics carried by the compiled router, if any.
+ */
+function guardCompileErrors(compiled: CompiledRouter): Diagnostic[] {
+  return compiled.diagnostics.filter(
+    (diagnostic) =>
+      diagnostic.severity === 'error' &&
+      diagnostic.path !== undefined &&
+      GUARD_COMPILE_PATH_RE.test(diagnostic.path),
+  );
+}
+
 /**
  * Resolves a location through a RouterDocument (or compiled router plan): first-match pre-order
  * routing, guard order/evaluation, redirects, head/meta merge, outlets, keepAlive/transition and
@@ -1032,5 +1064,14 @@ export async function resolveRoute(
     );
   }
   if (options.signal?.aborted === true) return null;
+  const guardErrors = guardCompileErrors(compiled);
+  if (guardErrors.length > 0) {
+    // A malformed guard must fail loud: never fall through to an unguarded 200. Surface the
+    // compile diagnostics on a 500 outcome (nearest errorBoundary applies, §4.2/§10).
+    const parsed = parseLocation(location);
+    const resolution = failureResolution(ctx, parsed, [], [], 500, null);
+    resolution.diagnostics = guardErrors;
+    return resolution;
+  }
   return resolveAttempt(ctx, location, 0);
 }

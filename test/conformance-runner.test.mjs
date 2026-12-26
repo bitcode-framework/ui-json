@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 12 implemented suites (792 cases) and 1 explicitly skipped suite (7 cases)', async () => {
+test('runner passes the real manifest: 12 implemented suites (855 cases) and 1 explicitly skipped suite (7 cases)', async () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = await runConformance({ manifest, fixtures });
 
@@ -117,10 +117,10 @@ test('runner passes the real manifest: 12 implemented suites (792 cases) and 1 e
     ['profiles', ['profiles/sample.json', 'profiles/valid.json', 'profiles/rejections.json'], 36],
     ['router', ['router/sample.json', 'router/matching.json', 'router/guards-redirects.json', 'router/validation.json'], 90],
     ['styles', ['styles/sample.json', 'styles/catalog.json', 'styles/diagnostics.json'], 65],
-    ['logic', ['logic/sample.json'], 8],
-    ['actions', ['actions/sample.json'], 6],
-    ['ssr', ['ssr/sample.json'], 3],
-    ['data-sources', ['data-sources/sample.json'], 5],
+    ['logic', ['logic/sample.json'], 37],
+    ['actions', ['actions/sample.json'], 18],
+    ['ssr', ['ssr/sample.json'], 19],
+    ['data-sources', ['data-sources/sample.json'], 11],
     [
       'components',
       [
@@ -160,8 +160,8 @@ test('runner passes the real manifest: 12 implemented suites (792 cases) and 1 e
     assert.match(suite.skippedCases[0].reason, /not implemented/);
   }
 
-  assert.equal(report.totalCases, 799);
-  assert.equal(report.totalPassed, 792);
+  assert.equal(report.totalCases, 862);
+  assert.equal(report.totalPassed, 855);
   assert.equal(report.totalFailed, 0);
   assert.equal(report.totalSkipped, 7);
 });
@@ -192,7 +192,7 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   );
   assert.equal(textOnlyImplemented.ok, true);
   assert.equal(textOnlyImplemented.totalPassed, 133);
-  assert.equal(textOnlyImplemented.totalSkipped, 666);
+  assert.equal(textOnlyImplemented.totalSkipped, 729);
   assert.equal(
     textOnlyImplemented.suites.find((suite) => suite.suite === 'expressions')?.status,
     'skipped',
@@ -209,7 +209,7 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   const nothingImplemented = await runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 799);
+  assert.equal(nothingImplemented.totalSkipped, 862);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = await runConformance({ manifest, fixtures }, { suites: ['bogus'] });
@@ -1355,4 +1355,133 @@ test('suite-specific fixture validation rejects malformed new-suite cases before
       `${suite} ${caseValue.id}: ${JSON.stringify(report.fatal)} should match ${pattern}`,
     );
   }
+});
+
+test('logic suite executes handler exports through executeHandler (M21)', async () => {
+  const handlerCase = {
+    id: 'probe-logic-handler',
+    target: 'logic/actions.json',
+    modules: {
+      'logic/actions': {
+        version: '1.0.0',
+        handlers: {
+          save: {
+            params: ['payload'],
+            steps: [
+              { callAction: { type: 'operation', name: 'records.save', input: { $expr: 'args.payload' } }, result: 'saved' },
+              { return: { $expr: 'args.saved.data.id' } },
+            ],
+          },
+        },
+      },
+    },
+    export: 'save',
+    args: [{ name: 'A' }],
+    callActions: { 'records.save': { ok: true, data: { id: 7 }, errors: {}, errorList: [] } },
+    expect: { kind: 'value', value: { ok: true, data: 7 } },
+  };
+  const report = await runSuiteProbe('logic', [handlerCase]);
+  assert.equal(report.ok, true, JSON.stringify({ fatal: report.fatal, failures: report.failures }));
+  assert.equal(report.totalPassed, 1);
+  assert.equal(report.totalFailed, 0);
+
+  const mismatch = await runSuiteProbe('logic', [
+    { ...handlerCase, id: 'probe-logic-handler-mismatch', expect: { kind: 'value', value: { ok: true, data: 999 } } },
+  ]);
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.totalFailed, 1);
+  assert.match(mismatch.failures[0].message, /expected value/);
+});
+
+test('ssr suite exposes the full skeleton, head, status and redirect without stripping (M21)', async () => {
+  const document = { name: 'probe', root: { type: 'ui/text', props: { textKey: 'probe.text' } } };
+  const scope = {
+    values: {},
+    meta: { mode: 'view', locale: 'en', dir: 'ltr', errors: {}, touched: {}, pending: {}, data: {} },
+    data: {},
+    permissions: {},
+  };
+  const head = { title: { text: 'Probe Title' } };
+  const expectedHtml = '<html lang="en" dir="ltr"><head><title>Probe Title</title></head><body><div data-bc="ui/text">probe.text</div><script type="application/json" data-bc-hydration>{"values":{},"data":{},"meta":{"mode":"view","locale":"en","dir":"ltr","errors":{},"touched":{},"pending":{},"data":{},"dirty":{}},"permissions":{},"locale":"en","dir":"ltr","clock":1767225600000,"diagnostics":[]}</script></body></html>';
+  const ssrManifest = readJson('conformance/ssr/sample.json').cases[0].manifest;
+  const report = await runSuiteProbe('ssr', [
+    {
+      id: 'probe-ssr-head',
+      document,
+      manifest: ssrManifest,
+      scope,
+      head,
+      expect: { kind: 'ssr', status: 200, head, html: expectedHtml },
+    },
+    {
+      id: 'probe-ssr-redirect',
+      document,
+      manifest: ssrManifest,
+      scope,
+      redirect: { location: '/login' },
+      expect: { kind: 'ssr', status: 302, location: '/login', html: '' },
+    },
+  ]);
+  assert.equal(report.ok, true, JSON.stringify({ fatal: report.fatal, failures: report.failures }));
+  assert.equal(report.totalPassed, 2);
+
+  const mismatch = await runSuiteProbe('ssr', [
+    {
+      id: 'probe-ssr-head-mismatch',
+      document,
+      manifest: ssrManifest,
+      scope,
+      head,
+      expect: { kind: 'ssr', status: 404, html: expectedHtml },
+    },
+  ]);
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.totalFailed, 1);
+  assert.match(mismatch.failures[0].message, /expected status 404, got 200/);
+});
+
+test('data-sources suite records every ordered settlement transition, not only the last one (M21)', async () => {
+  const document = {
+    name: 'ds-probe',
+    root: { type: 'ui/card', props: {} },
+    dataSources: {
+      orders: {
+        source: 'values.query',
+        onStart: [{ type: 'setMeta', path: 'meta.ui', meta: { $literal: { loading: true } } }],
+        onSuccess: [{ type: 'setMeta', path: 'meta.ui', meta: { $literal: { loaded: true } } }],
+        onError: [{ type: 'setMeta', path: 'meta.ui', meta: { $literal: { failed: true } } }],
+        onSettled: [{ type: 'setMeta', path: 'meta.ui', meta: { $literal: { loading: false } } }],
+      },
+    },
+  };
+  const scope = {
+    values: { query: 'open' },
+    meta: {},
+    data: {},
+    permissions: { allowedValueFields: ['query'], allowedDataKeys: ['orders'] },
+  };
+  const report = await runSuiteProbe('data-sources', [
+    {
+      id: 'probe-ds-trace',
+      document,
+      scope,
+      steps: [
+        { type: 'mount' },
+        { type: 'resolve', key: 'orders', payload: [{ id: '1' }] },
+        { type: 'refresh', key: 'orders' },
+        { type: 'resolve', key: 'orders', payload: [{ id: '2' }] },
+      ],
+      expect: {
+        kind: 'trace',
+        trace: [
+          { key: 'orders', status: 'loading', requestId: 1, stale: false, events: ['onStart'] },
+          { key: 'orders', status: 'success', requestId: 1, data: [{ id: '1' }], stale: false, events: ['onSuccess', 'onSettled'] },
+          { key: 'orders', status: 'loading', requestId: 2, stale: false, events: ['onStart'] },
+          { key: 'orders', status: 'success', requestId: 2, data: [{ id: '2' }], stale: false, events: ['onSuccess', 'onSettled'] },
+        ],
+      },
+    },
+  ]);
+  assert.equal(report.ok, true, JSON.stringify({ fatal: report.fatal, failures: report.failures }));
+  assert.equal(report.totalPassed, 1);
 });

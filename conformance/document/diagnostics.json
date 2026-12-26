@@ -1,0 +1,709 @@
+{
+  "specVersion": "v1",
+  "name": "diagnostics",
+  "description": "Document semantic diagnostics: component contract, bindings, i18n, a11y, style, validation rules and profile rejections.",
+  "suite": "document",
+  "cases": [
+    {
+      "id": "document-prop-unknown",
+      "description": "unknown prop on a built-in component",
+      "document": {
+        "name": "prop-unknown",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "bogus": "x"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_PROP_UNKNOWN",
+        "pathPattern": "^root\\.props\\.bogus$"
+      }
+    },
+    {
+      "id": "document-event-unknown",
+      "description": "unknown event trigger on ui/button",
+      "document": {
+        "name": "event-unknown",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "textKey": "a.b"
+          },
+          "events": {
+            "bogus": {
+              "type": "local",
+              "effects": []
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_EVENT_UNKNOWN",
+        "pathPattern": "^root\\.events\\.bogus$"
+      }
+    },
+    {
+      "id": "document-id-duplicate",
+      "description": "duplicate node id across siblings",
+      "document": {
+        "name": "id-duplicate",
+        "root": {
+          "type": "ui/card",
+          "children": [
+            {
+              "type": "ui/text",
+              "id": "dup",
+              "props": {
+                "textKey": "a.b"
+              }
+            },
+            {
+              "type": "ui/text",
+              "id": "dup",
+              "props": {
+                "textKey": "c.d"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_ID_DUPLICATE",
+        "pathPattern": "^root\\.children\\[1\\]\\.id$"
+      }
+    },
+    {
+      "id": "document-slot-undeclared",
+      "description": "slot not declared by the component manifest",
+      "document": {
+        "name": "slot-undeclared",
+        "root": {
+          "type": "ui/card",
+          "slots": {
+            "sidebar": {
+              "type": "ui/text",
+              "props": {
+                "textKey": "a.b"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SLOT_UNDECLARED",
+        "pathPattern": "^root\\.slots\\.sidebar$"
+      }
+    },
+    {
+      "id": "document-discriminator-conflict",
+      "description": "component node must not combine type with $if",
+      "document": {
+        "name": "discriminator",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "a.b"
+          },
+          "$if": "values.x",
+          "then": {
+            "type": "ui/text",
+            "props": {
+              "textKey": "c.d"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_DISCRIMINATOR_CONFLICT",
+        "pathPattern": "^root\\.type$"
+      }
+    },
+    {
+      "id": "document-unknown-field",
+      "description": "unknown top-level document field",
+      "document": {
+        "name": "unknown-field",
+        "extra": true,
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "a.b"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_UNKNOWN_FIELD",
+        "pathPattern": "^extra$"
+      }
+    },
+    {
+      "id": "document-schema-invalid-name",
+      "description": "document name must be a lowercase slug",
+      "document": {
+        "name": "Bad Name",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "a.b"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^name$"
+      }
+    },
+    {
+      "id": "document-type-unresolved",
+      "description": "unknown component type cannot be resolved",
+      "document": {
+        "name": "type-unresolved",
+        "root": {
+          "type": "acme/missing",
+          "props": {}
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_VERSION_UNRESOLVED"
+      }
+    },
+    {
+      "id": "document-bind-invalid",
+      "description": "$bind root must be values or args",
+      "document": {
+        "name": "bind-invalid",
+        "root": {
+          "type": "ui/input-text",
+          "props": {
+            "name": "x",
+            "labelKey": "x.label",
+            "value": {
+              "$bind": "meta.y"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_BIND_INVALID",
+        "pathPattern": "^root\\.props\\.value"
+      }
+    },
+    {
+      "id": "document-bind-not-bindable",
+      "description": "$bind targets a non-bindable prop",
+      "document": {
+        "name": "bind-not-bindable",
+        "root": {
+          "type": "ui/input-text",
+          "props": {
+            "name": {
+              "$bind": "values.customer"
+            },
+            "labelKey": "x.label"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_BIND_NOT_BINDABLE",
+        "pathPattern": "^root\\.props\\.name"
+      }
+    },
+    {
+      "id": "document-value-wrapper-conflict",
+      "description": "$literal and $expr in the same value wrapper",
+      "document": {
+        "name": "wrapper-conflict",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$literal": "a",
+              "$expr": "values.x"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_VALUE_WRAPPER_CONFLICT",
+        "pathPattern": "^root\\.props\\.text$"
+      }
+    },
+    {
+      "id": "document-i18n-key-not-literal",
+      "description": "i18n *Key prop must be a literal string",
+      "document": {
+        "name": "i18n-not-literal",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": {
+              "$expr": "values.k"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_I18N_KEY_NOT_LITERAL",
+        "pathPattern": "^root\\.props\\.textKey$"
+      }
+    },
+    {
+      "id": "document-a11y-label-missing",
+      "description": "interactive component requires an accessible label",
+      "document": {
+        "name": "a11y-label",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "variant": "primary"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_A11Y_LABEL_MISSING",
+        "pathPattern": "^root$"
+      }
+    },
+    {
+      "id": "document-style-class-unknown",
+      "description": "unknown className utility",
+      "document": {
+        "name": "style-class",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "a.b"
+          },
+          "className": "p-99"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CLASS_UNKNOWN",
+        "pathPattern": "^root\\.className$"
+      }
+    },
+    {
+      "id": "document-style-class-conflict",
+      "description": "conflicting className utilities for the same property",
+      "document": {
+        "name": "style-conflict",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "a.b"
+          },
+          "className": "p-4 p-2"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.className"
+      }
+    },
+    {
+      "id": "document-style-state-unknown",
+      "description": "unknown style state name",
+      "document": {
+        "name": "style-state",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "a.b"
+          },
+          "style": {
+            "states": {
+              "pressed": {
+                "padding": {
+                  "$token": "space.4"
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_STATE_UNKNOWN",
+        "pathPattern": "^root\\.style\\.states\\.pressed$"
+      }
+    },
+    {
+      "id": "document-style-animation-invalid",
+      "description": "infinite animation must be pulse or spin",
+      "document": {
+        "name": "style-animation",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "a.b"
+          },
+          "style": {
+            "animation": {
+              "name": "fadeIn",
+              "duration": 200,
+              "iterations": "infinite"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_ANIMATION_INVALID",
+        "pathPattern": "^root\\.style\\.animation\\.iterations$"
+      }
+    },
+    {
+      "id": "document-style-container-invalid",
+      "description": "containerBreakpoints require a container declaration",
+      "document": {
+        "name": "style-container",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "a.b"
+          },
+          "style": {
+            "containerBreakpoints": {
+              "sm": {
+                "gap": {
+                  "$token": "space.2"
+                }
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CONTAINER_INVALID",
+        "pathPattern": "^root\\.style\\.containerBreakpoints$"
+      }
+    },
+    {
+      "id": "document-validation-rule-unknown",
+      "description": "unknown validation rule type",
+      "document": {
+        "name": "rules-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "validation": {
+              "rules": {
+                "qty": [
+                  {
+                    "type": "bogus"
+                  }
+                ]
+              }
+            }
+          },
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "textKey": "rules.body"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "VALIDATION_RULE_UNKNOWN",
+        "pathPattern": "^root\\.props\\.validation\\.rules\\.qty\\[0\\]\\.type$"
+      }
+    },
+    {
+      "id": "document-validation-rule-missing-value",
+      "description": "minLength requires a numeric value",
+      "document": {
+        "name": "rules-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "validation": {
+              "rules": {
+                "qty": [
+                  {
+                    "type": "minLength"
+                  }
+                ]
+              }
+            }
+          },
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "textKey": "rules.body"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "VALIDATION_RULE_INVALID",
+        "pathPattern": "^root\\.props\\.validation\\.rules\\.qty\\[0\\]\\.value$"
+      }
+    },
+    {
+      "id": "document-validation-pattern-invalid",
+      "description": "matches pattern outside the safe regexp subset",
+      "document": {
+        "name": "rules-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "validation": {
+              "rules": {
+                "qty": [
+                  {
+                    "type": "matches",
+                    "pattern": "("
+                  }
+                ]
+              }
+            }
+          },
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "textKey": "rules.body"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "VALIDATION_PATTERN_INVALID",
+        "pathPattern": "^root\\.props\\.validation\\.rules\\.qty\\[0\\]\\.pattern$"
+      }
+    },
+    {
+      "id": "document-validation-validator-unresolved",
+      "description": "custom validator export is not resolvable",
+      "document": {
+        "name": "rules-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "validation": {
+              "rules": {
+                "qty": [
+                  {
+                    "type": "custom",
+                    "validator": "missingValidator"
+                  }
+                ]
+              }
+            }
+          },
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "textKey": "rules.body"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "VALIDATION_VALIDATOR_UNRESOLVED",
+        "pathPattern": "^root\\.props\\.validation\\.rules\\.qty\\[0\\]\\.validator$"
+      }
+    },
+    {
+      "id": "document-form-path-invalid",
+      "description": "validation rule path must follow the form path grammar",
+      "document": {
+        "name": "rules-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "validation": {
+              "rules": {
+                "lines[].qty": [
+                  {
+                    "type": "required"
+                  }
+                ]
+              }
+            }
+          },
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "textKey": "rules.body"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "FORM_PATH_INVALID",
+        "pathPattern": "^root\\.props\\.validation\\.rules"
+      }
+    },
+    {
+      "id": "document-profile-raw-html-unsupported",
+      "description": "web-ssr profile rejects ui/raw-html",
+      "profile": "web-ssr",
+      "document": {
+        "name": "raw-html-page",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p>Trusted</p>"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_RAWHTML_UNSUPPORTED",
+        "pathPattern": "^root\\.type$"
+      }
+    },
+    {
+      "id": "document-profile-action-unsupported",
+      "description": "email profile rejects local actions",
+      "manifest": {
+        "profile": "email",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/card",
+            "ui/badge",
+            "ui/alert",
+            "ui/button"
+          ]
+        }
+      },
+      "document": {
+        "name": "local-action",
+        "root": {
+          "type": "ui/card",
+          "children": {
+            "type": "ui/button",
+            "props": {
+              "textKey": "action.label"
+            },
+            "events": {
+              "press": {
+                "type": "local",
+                "effects": []
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_ACTION_UNSUPPORTED"
+      }
+    },
+    {
+      "id": "document-profile-command-unsupported",
+      "description": "profile without command action rejects command action",
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": [
+            "local"
+          ]
+        }
+      },
+      "document": {
+        "name": "command-action",
+        "root": {
+          "type": "ui/form",
+          "children": [
+            {
+              "type": "ui/button",
+              "props": {
+                "textKey": "command.label"
+              },
+              "events": {
+                "press": {
+                  "type": "command",
+                  "target": "nameInput",
+                  "command": "focus"
+                }
+              }
+            },
+            {
+              "type": "ui/input-text",
+              "id": "nameInput",
+              "props": {
+                "name": "name",
+                "labelKey": "command.name"
+              }
+            }
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_COMMAND_UNSUPPORTED"
+      }
+    },
+    {
+      "id": "document-profile-effect-unsupported",
+      "description": "profile with empty effects rejects toast effect",
+      "manifest": {
+        "profile": "web",
+        "capabilities": {
+          "rawHtml": true,
+          "layerH": true,
+          "actions": [
+            "local"
+          ],
+          "effects": []
+        }
+      },
+      "document": {
+        "name": "toast-effect",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "textKey": "toast.label"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "toast",
+                  "messageKey": "toast.message"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_EFFECT_UNSUPPORTED"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1250 @@
+{
+  "specVersion": "v1",
+  "name": "stylesDiagnostics",
+  "description": "Style diagnostics fixtures: unknown utilities/properties/states/breakpoints/tokens, value and layer validation, transition/animation/container validation and per-profile rejections.",
+  "suite": "styles",
+  "cases": [
+    {
+      "id": "style-diagnostic-class-unknown",
+      "description": "unknown className utility is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "p-99"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CLASS_UNKNOWN",
+        "pathPattern": "^root\\.className$"
+      }
+    },
+    {
+      "id": "style-diagnostic-class-unknown-state",
+      "description": "unknown state prefix is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "pressed:p-4"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CLASS_UNKNOWN",
+        "pathPattern": "^root\\.className$"
+      }
+    },
+    {
+      "id": "style-diagnostic-class-unknown-breakpoint",
+      "description": "unknown breakpoint prefix is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "xx:p-4"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CLASS_UNKNOWN",
+        "pathPattern": "^root\\.className$"
+      }
+    },
+    {
+      "id": "style-diagnostic-class-combined-state-breakpoint",
+      "description": "combined state and breakpoint utility is not representable",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "hover:md:p-4"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CLASS_UNKNOWN",
+        "pathPattern": "^root\\.className$"
+      }
+    },
+    {
+      "id": "style-diagnostic-class-empty",
+      "description": "empty className is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": ""
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CLASS_UNKNOWN",
+        "pathPattern": "^root\\.className$"
+      }
+    },
+    {
+      "id": "style-diagnostic-class-not-string",
+      "description": "non-string className is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": 42
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CLASS_UNKNOWN",
+        "pathPattern": "^root\\.className$"
+      }
+    },
+    {
+      "id": "style-diagnostic-class-conflict",
+      "description": "two className utilities targeting the same property conflict",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "p-4 p-2"
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.className\\.p-2$"
+      }
+    },
+    {
+      "id": "style-diagnostic-token-unknown",
+      "description": "unknown token reference is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "color": {
+              "$token": "color.missing"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_TOKEN_UNKNOWN",
+        "pathPattern": "^root\\.style\\.color$"
+      }
+    },
+    {
+      "id": "style-diagnostic-token-wrong-namespace",
+      "description": "token from the wrong namespace is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "color": {
+              "$token": "space.4"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.color$"
+      }
+    },
+    {
+      "id": "style-diagnostic-token-extra-keys",
+      "description": "token wrapper with extra keys is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "color": {
+              "$token": "color.primary",
+              "extra": 1
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.color$"
+      }
+    },
+    {
+      "id": "style-diagnostic-expr-wrong-type",
+      "description": "style expression resolving to a wrong value type is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "padding": {
+              "$expr": "values.gap"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "gap": "wide"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.base\\.padding$"
+      }
+    },
+    {
+      "id": "style-diagnostic-unknown-property",
+      "description": "unknown style property is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "bogus": 1
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_UNKNOWN_PROPERTY",
+        "pathPattern": "^root\\.style\\.bogus$"
+      }
+    },
+    {
+      "id": "style-diagnostic-unknown-property-in-layer",
+      "description": "unknown style property inside a state layer is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {
+                "bogus": 1
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_UNKNOWN_PROPERTY",
+        "pathPattern": "^root\\.style\\.states\\.hover\\.bogus$"
+      }
+    },
+    {
+      "id": "style-diagnostic-reserved-in-layer",
+      "description": "reserved style key inside a layer is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {
+                "states": {
+                  "focus": {
+                    "opacity": 0.5
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_UNKNOWN_PROPERTY",
+        "pathPattern": "^root\\.style\\.states\\.hover\\.states$"
+      }
+    },
+    {
+      "id": "style-diagnostic-reserved-transition-in-layer",
+      "description": "transition key inside a layer is rejected as a reserved key",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {
+                "transition": {
+                  "properties": "all",
+                  "duration": 100
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_UNKNOWN_PROPERTY",
+        "pathPattern": "^root\\.style\\.states\\.hover\\.transition$"
+      }
+    },
+    {
+      "id": "style-diagnostic-base-only-in-layer",
+      "description": "print break property is only valid in the base style layer",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {
+                "breakBefore": "page"
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.states\\.hover\\.breakBefore$"
+      }
+    },
+    {
+      "id": "style-diagnostic-state-unknown",
+      "description": "unknown state name is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "pressed": {
+                "opacity": 0.5
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_STATE_UNKNOWN",
+        "pathPattern": "^root\\.style\\.states\\.pressed$"
+      }
+    },
+    {
+      "id": "style-diagnostic-state-value-range",
+      "description": "state layer value range is validated",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {
+                "opacity": 2
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.states\\.hover\\.opacity$"
+      }
+    },
+    {
+      "id": "style-diagnostic-breakpoint-unknown",
+      "description": "unknown breakpoint name is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "breakpoints": {
+              "xx": {
+                "padding": {
+                  "$token": "space.2"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_BREAKPOINT_UNKNOWN",
+        "pathPattern": "^root\\.style\\.breakpoints\\.xx$"
+      }
+    },
+    {
+      "id": "style-diagnostic-transition-properties",
+      "description": "transition properties must be \"all\" or a non-empty array",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "transition": {
+              "properties": [],
+              "duration": 100
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_TRANSITION_INVALID",
+        "pathPattern": "^root\\.style\\.transition\\.properties$"
+      }
+    },
+    {
+      "id": "style-diagnostic-transition-easing",
+      "description": "transition easing must be a catalog easing",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "transition": {
+              "properties": "all",
+              "duration": 100,
+              "easing": "bouncy"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_TRANSITION_INVALID",
+        "pathPattern": "^root\\.style\\.transition\\.easing$"
+      }
+    },
+    {
+      "id": "style-diagnostic-transition-delay",
+      "description": "transition delay must be non-negative",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "transition": {
+              "properties": "all",
+              "duration": 100,
+              "delay": -5
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_TRANSITION_INVALID",
+        "pathPattern": "^root\\.style\\.transition\\.delay$"
+      }
+    },
+    {
+      "id": "style-diagnostic-animation-name",
+      "description": "animation name must be in the animation catalog",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "animation": {
+              "name": "wiggle",
+              "duration": 100
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_ANIMATION_INVALID",
+        "pathPattern": "^root\\.style\\.animation\\.name$"
+      }
+    },
+    {
+      "id": "style-diagnostic-animation-iterations",
+      "description": "infinite iterations are only valid for pulse and spin",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "animation": {
+              "name": "fadeIn",
+              "duration": 100,
+              "iterations": "infinite"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_ANIMATION_INVALID",
+        "pathPattern": "^root\\.style\\.animation\\.iterations$"
+      }
+    },
+    {
+      "id": "style-diagnostic-container-type",
+      "description": "container type must be inline-size",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "container": {
+              "type": "size"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CONTAINER_INVALID",
+        "pathPattern": "^root\\.style\\.container\\.type$"
+      }
+    },
+    {
+      "id": "style-diagnostic-container-name",
+      "description": "container name must match the container name grammar",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "container": {
+              "name": "Card 1"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CONTAINER_INVALID",
+        "pathPattern": "^root\\.style\\.container\\.name$"
+      }
+    },
+    {
+      "id": "style-diagnostic-container-unknown-key",
+      "description": "unknown container key is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "container": {
+              "type": "inline-size",
+              "foo": "x"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_CONTAINER_INVALID",
+        "pathPattern": "^root\\.style\\.container\\.foo$"
+      }
+    },
+    {
+      "id": "style-diagnostic-style-empty",
+      "description": "empty style object is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {}
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style$"
+      }
+    },
+    {
+      "id": "style-diagnostic-style-not-object",
+      "description": "non-object style is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": 5
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style$"
+      }
+    },
+    {
+      "id": "style-diagnostic-layer-empty",
+      "description": "empty state layer is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {}
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.states\\.hover$"
+      }
+    },
+    {
+      "id": "style-diagnostic-enum-invalid",
+      "description": "invalid enum value is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "display": "block"
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.display$"
+      }
+    },
+    {
+      "id": "style-diagnostic-sizing-invalid",
+      "description": "invalid sizing percentage is rejected",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "width": "50"
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.width$"
+      }
+    },
+    {
+      "id": "style-diagnostic-number-range",
+      "description": "exclusive minimum is enforced for fontSize",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "fontSize": 0
+          }
+        }
+      },
+      "profile": "web",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "STYLE_VALUE_INVALID",
+        "pathPattern": "^root\\.style\\.fontSize$"
+      }
+    },
+    {
+      "id": "style-diagnostic-email-transition",
+      "description": "email profile rejects transitions",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "transition": {
+              "properties": "all",
+              "duration": 100
+            }
+          }
+        }
+      },
+      "profile": "email",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.transition$"
+      }
+    },
+    {
+      "id": "style-diagnostic-email-states",
+      "description": "email profile rejects style states",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {
+                "color": {
+                  "$token": "color.primary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "email",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.states$"
+      }
+    },
+    {
+      "id": "style-diagnostic-email-breakpoints",
+      "description": "email profile rejects breakpoints",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "breakpoints": {
+              "md": {
+                "padding": {
+                  "$token": "space.2"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "email",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.breakpoints$"
+      }
+    },
+    {
+      "id": "style-diagnostic-email-container",
+      "description": "email profile rejects container queries",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "container": {
+              "type": "inline-size"
+            }
+          }
+        }
+      },
+      "profile": "email",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.container$"
+      }
+    },
+    {
+      "id": "style-diagnostic-email-overflow",
+      "description": "email profile rejects overflow",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "overflow": "hidden"
+          }
+        }
+      },
+      "profile": "email",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.overflow$"
+      }
+    },
+    {
+      "id": "style-diagnostic-email-flex-direction",
+      "description": "email profile only supports display among layout properties",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "flexDirection": "row"
+          }
+        }
+      },
+      "profile": "email",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.flexDirection$"
+      }
+    },
+    {
+      "id": "style-diagnostic-email-expr",
+      "description": "email profile rejects reactive style expressions",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "padding": {
+              "$expr": "values.gap"
+            }
+          }
+        }
+      },
+      "profile": "email",
+      "scope": {
+        "values": {
+          "gap": 8
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.padding\\.\\$expr$"
+      }
+    },
+    {
+      "id": "style-diagnostic-email-class-state",
+      "description": "email profile rejects state className utilities",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "hover:p-2"
+        }
+      },
+      "profile": "email",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.className\\.hover:p-2$"
+      }
+    },
+    {
+      "id": "style-diagnostic-print-breakpoints",
+      "description": "print profile rejects breakpoints",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "breakpoints": {
+              "md": {
+                "padding": {
+                  "$token": "space.2"
+                }
+              }
+            }
+          }
+        }
+      },
+      "profile": "print",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.breakpoints$"
+      }
+    },
+    {
+      "id": "style-diagnostic-print-animation",
+      "description": "print profile rejects animations",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "animation": {
+              "name": "fadeIn",
+              "duration": 100
+            }
+          }
+        }
+      },
+      "profile": "print",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.animation$"
+      }
+    },
+    {
+      "id": "style-diagnostic-flutter-print-break",
+      "description": "flutter profile rejects print break properties",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "break-before-page"
+        }
+      },
+      "profile": "flutter",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.className\\.break-before-page$"
+      }
+    },
+    {
+      "id": "style-diagnostic-react-native-visibility",
+      "description": "react-native profile rejects visibility",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "visibility": "hidden"
+          }
+        }
+      },
+      "profile": "react-native",
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.visibility$"
+      }
+    },
+    {
+      "id": "style-diagnostic-manifest-state-not-declared",
+      "description": "manifest-declared states list rejects undeclared state names",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "states": {
+              "hover": {
+                "opacity": 0.5
+              }
+            }
+          }
+        }
+      },
+      "profile": {
+        "profile": "web",
+        "capabilities": {
+          "styles": {
+            "reactive": true,
+            "states": [
+              "focus"
+            ],
+            "breakpoints": [
+              "md"
+            ],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.states\\.hover$"
+      }
+    },
+    {
+      "id": "style-diagnostic-manifest-transition-not-declared",
+      "description": "manifest without transition capability rejects transitions",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "transition": {
+              "properties": "all",
+              "duration": 100
+            }
+          }
+        }
+      },
+      "profile": {
+        "profile": "web",
+        "capabilities": {
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover"
+            ],
+            "breakpoints": [
+              "md"
+            ],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.transition$"
+      }
+    },
+    {
+      "id": "style-diagnostic-manifest-reactive-false",
+      "description": "manifest with reactive:false rejects style expressions",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "padding": {
+              "$expr": "values.gap"
+            }
+          }
+        }
+      },
+      "profile": {
+        "profile": "web",
+        "capabilities": {
+          "styles": {
+            "reactive": false,
+            "states": [
+              "hover"
+            ],
+            "breakpoints": [
+              "md"
+            ],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "gap": 8
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.padding\\.\\$expr$"
+      }
+    },
+    {
+      "id": "style-diagnostic-print-break-manifest-declared-false",
+      "description": "print manifest declaring printBreaks:false rejects print break styles",
+      "document": {
+        "name": "style-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "breakBefore": "page"
+          }
+        }
+      },
+      "profile": {
+        "profile": "print",
+        "capabilities": {
+          "styles": {
+            "reactive": false,
+            "states": [],
+            "breakpoints": [],
+            "containerQueries": false,
+            "transitions": false,
+            "animations": false,
+            "printBreaks": false
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_STYLE_UNSUPPORTED",
+        "pathPattern": "^root\\.style\\.breakBefore$"
+      }
+    }
+  ]
+}

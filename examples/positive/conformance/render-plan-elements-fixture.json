@@ -1,0 +1,1027 @@
+{
+  "specVersion": "v1",
+  "name": "renderPlanElements",
+  "description": "RenderPlan element fixtures: effective flags inheritance, bindings, a11y, style, web vs web-ssr inert events, raw HTML descriptors, validation rules and profile rejections.",
+  "suite": "render-plan",
+  "cases": [
+    {
+      "id": "plan-element-flags-inherit",
+      "description": "ui/form propagates disabled/readOnly/required to descendants; explicit false does not clear inherited flags",
+      "document": {
+        "name": "flags-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "titleKey": "form.title",
+            "disabled": true,
+            "readOnly": true,
+            "required": true
+          },
+          "children": [
+            {
+              "type": "ui/input-text",
+              "props": {
+                "name": "customer",
+                "labelKey": "customer.label"
+              }
+            },
+            {
+              "type": "ui/input-text",
+              "props": {
+                "name": "free",
+                "labelKey": "free.label",
+                "disabled": false,
+                "readOnly": false,
+                "required": false
+              }
+            },
+            {
+              "type": "ui/button",
+              "props": {
+                "text": "Save"
+              }
+            }
+          ]
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/form:0",
+            "type": "ui/form",
+            "props": {
+              "titleKey": "form.title",
+              "disabled": true,
+              "readOnly": true,
+              "required": true
+            },
+            "flags": {
+              "disabled": true,
+              "readOnly": true,
+              "required": true
+            },
+            "a11y": {
+              "labelKey": "form.title"
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/input-text:1",
+                "type": "ui/input-text",
+                "props": {
+                  "name": "customer",
+                  "labelKey": "customer.label"
+                },
+                "flags": {
+                  "disabled": true,
+                  "readOnly": true,
+                  "required": true
+                }
+              },
+              {
+                "kind": "element",
+                "key": "ui/input-text:2",
+                "type": "ui/input-text",
+                "props": {
+                  "name": "free",
+                  "labelKey": "free.label",
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                },
+                "flags": {
+                  "disabled": true,
+                  "readOnly": true,
+                  "required": true
+                }
+              },
+              {
+                "kind": "element",
+                "key": "ui/button:3",
+                "type": "ui/button",
+                "props": {
+                  "text": "Save"
+                },
+                "flags": {
+                  "disabled": true,
+                  "readOnly": true,
+                  "required": true
+                }
+              }
+            ]
+          }
+        },
+        "diagnostics": [
+          "UI_I18N_KEY_MISSING",
+          "UI_I18N_KEY_MISSING",
+          "UI_I18N_KEY_MISSING",
+          "UI_I18N_KEY_MISSING"
+        ]
+      }
+    },
+    {
+      "id": "plan-element-bindings",
+      "description": "bindable prop becomes a binding descriptor and is omitted from props",
+      "document": {
+        "name": "bindings-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "titleKey": "form.title"
+          },
+          "children": {
+            "type": "ui/input-text",
+            "props": {
+              "name": "customer",
+              "labelKey": "customer.label",
+              "value": {
+                "$bind": "values.customer"
+              },
+              "required": true
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "customer": "Acme"
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/form:0",
+            "type": "ui/form",
+            "props": {
+              "titleKey": "form.title"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "a11y": {
+              "labelKey": "form.title"
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/input-text:1",
+                "type": "ui/input-text",
+                "props": {
+                  "name": "customer",
+                  "labelKey": "customer.label",
+                  "required": true
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": true
+                },
+                "bindings": {
+                  "value": {
+                    "path": "values.customer",
+                    "kind": "bind",
+                    "owner": "root"
+                  }
+                },
+                "dependencies": [
+                  "values.customer"
+                ]
+              }
+            ],
+            "dependencies": [
+              "values.customer"
+            ]
+          }
+        },
+        "diagnostics": [
+          "UI_I18N_KEY_MISSING",
+          "UI_I18N_KEY_MISSING",
+          "UI_I18N_KEY_MISSING"
+        ]
+      }
+    },
+    {
+      "id": "plan-element-a11y",
+      "description": "a11y label/description keys, params and role are preserved in the plan",
+      "document": {
+        "name": "a11y-doc",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "text": "Submit",
+            "variant": "primary"
+          },
+          "a11y": {
+            "labelKey": "button.submit.label",
+            "labelParams": {
+              "name": "Orders"
+            },
+            "descriptionKey": "button.submit.hint",
+            "descriptionParams": {
+              "count": 2
+            },
+            "role": "button"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/button:0",
+            "type": "ui/button",
+            "props": {
+              "text": "Submit",
+              "variant": "primary"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "a11y": {
+              "labelKey": "button.submit.label",
+              "descriptionKey": "button.submit.hint",
+              "role": "button",
+              "labelParams": {
+                "name": "Orders"
+              },
+              "descriptionParams": {
+                "count": 2
+              }
+            }
+          }
+        },
+        "diagnostics": [
+          "UI_I18N_KEY_MISSING",
+          "UI_I18N_KEY_MISSING"
+        ]
+      }
+    },
+    {
+      "id": "plan-element-style-classname",
+      "description": "className utilities resolve into base/states/breakpoints plan style",
+      "document": {
+        "name": "style-class-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "className": "p-4 hover:bg-accent md:gap-4"
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Styled"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "style": {
+              "base": {
+                "padding": {
+                  "$token": "space.4"
+                }
+              },
+              "states": {
+                "hover": {
+                  "backgroundColor": {
+                    "$token": "color.accent"
+                  }
+                }
+              },
+              "breakpoints": {
+                "md": {
+                  "gap": {
+                    "$token": "space.4"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-style-expr",
+      "description": "style expressions evaluate against scope while tokens stay symbolic",
+      "document": {
+        "name": "style-expr-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Styled"
+          },
+          "style": {
+            "backgroundColor": {
+              "$token": "color.accent"
+            },
+            "padding": {
+              "$expr": "values.gap"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "gap": 12
+        }
+      },
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Styled"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "style": {
+              "base": {
+                "backgroundColor": {
+                  "$token": "color.accent"
+                },
+                "padding": 12
+              }
+            },
+            "dependencies": [
+              "values.gap"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-events-web",
+      "description": "web action descriptors are executable (inert: false)",
+      "document": {
+        "name": "button-doc",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "text": "Save"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "toast",
+                  "messageKey": "saved"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/button:0",
+            "type": "ui/button",
+            "props": {
+              "text": "Save"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "events": {
+              "press": {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "toast",
+                    "messageKey": "saved"
+                  }
+                ]
+              }
+            },
+            "inert": false
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-events-web-ssr-inert",
+      "description": "web-ssr keeps action descriptors but marks them inert",
+      "document": {
+        "name": "button-doc",
+        "root": {
+          "type": "ui/button",
+          "props": {
+            "text": "Save"
+          },
+          "events": {
+            "press": {
+              "type": "local",
+              "effects": [
+                {
+                  "type": "toast",
+                  "messageKey": "saved"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "profile": "web-ssr",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web-ssr",
+          "root": {
+            "kind": "element",
+            "key": "ui/button:0",
+            "type": "ui/button",
+            "props": {
+              "text": "Save"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "events": {
+              "press": {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "toast",
+                    "messageKey": "saved"
+                  }
+                ]
+              }
+            },
+            "inert": true
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-raw-html-inline",
+      "description": "inline raw HTML is sanitized into the plan descriptor",
+      "document": {
+        "name": "raw-html-doc",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p><strong>Trusted</strong> content</p>"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/raw-html:0",
+            "type": "ui/raw-html",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "rawHtml": {
+              "mode": "html",
+              "html": "<p><strong>Trusted</strong> content</p>",
+              "allowedTags": [
+                "div",
+                "span",
+                "p",
+                "br",
+                "hr",
+                "strong",
+                "em",
+                "b",
+                "i",
+                "u",
+                "s",
+                "small",
+                "sub",
+                "sup",
+                "ul",
+                "ol",
+                "li",
+                "dl",
+                "dt",
+                "dd",
+                "table",
+                "thead",
+                "tbody",
+                "tfoot",
+                "tr",
+                "th",
+                "td",
+                "code",
+                "pre",
+                "blockquote",
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "h5",
+                "h6",
+                "a",
+                "img",
+                "section",
+                "article",
+                "header",
+                "footer",
+                "figure",
+                "figcaption"
+              ],
+              "allowedAttributes": [
+                "id",
+                "class",
+                "title",
+                "lang",
+                "dir",
+                "alt",
+                "width",
+                "height",
+                "colspan",
+                "rowspan",
+                "href",
+                "src",
+                "target",
+                "rel",
+                "aria-label",
+                "aria-describedby",
+                "aria-hidden",
+                "aria-expanded",
+                "aria-controls",
+                "aria-current",
+                "aria-level",
+                "aria-live",
+                "aria-atomic",
+                "role"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-raw-html-src",
+      "description": "remote raw HTML src mode is preserved in the plan descriptor",
+      "document": {
+        "name": "raw-html-src-doc",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "src": "https://cdn.example.test/embed/orders"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/raw-html:0",
+            "type": "ui/raw-html",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "rawHtml": {
+              "mode": "src",
+              "src": "https://cdn.example.test/embed/orders"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-raw-html-asset",
+      "description": "static asset raw HTML mode is preserved in the plan descriptor",
+      "document": {
+        "name": "raw-html-asset-doc",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "asset": "diagrams/flow.svg"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/raw-html:0",
+            "type": "ui/raw-html",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "rawHtml": {
+              "mode": "asset",
+              "asset": "diagrams/flow.svg"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-validation-rules",
+      "description": "field validation rules compile into plan validationRules",
+      "document": {
+        "name": "rules-doc",
+        "root": {
+          "type": "ui/input-number",
+          "props": {
+            "name": "qty",
+            "labelKey": "qty.label",
+            "rules": [
+              {
+                "type": "required"
+              },
+              {
+                "type": "min",
+                "value": 1
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/input-number:0",
+            "type": "ui/input-number",
+            "props": {
+              "name": "qty",
+              "labelKey": "qty.label"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "validationRules": [
+              {
+                "path": "qty",
+                "type": "required"
+              },
+              {
+                "path": "qty",
+                "type": "min",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "diagnostics": [
+          "UI_I18N_KEY_MISSING"
+        ]
+      }
+    },
+    {
+      "id": "plan-element-form-validation",
+      "description": "form validation rules compile into plan validationRules with mode",
+      "document": {
+        "name": "form-validation-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "titleKey": "form.title",
+            "validation": {
+              "mode": "onSubmit",
+              "rules": {
+                "qty": [
+                  {
+                    "type": "required"
+                  }
+                ]
+              }
+            }
+          },
+          "children": {
+            "type": "ui/input-number",
+            "props": {
+              "name": "qty",
+              "labelKey": "qty.label"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/form:0",
+            "type": "ui/form",
+            "props": {
+              "titleKey": "form.title"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "a11y": {
+              "labelKey": "form.title"
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/input-number:1",
+                "type": "ui/input-number",
+                "props": {
+                  "name": "qty",
+                  "labelKey": "qty.label"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                }
+              }
+            ],
+            "validationRules": [
+              {
+                "path": "qty",
+                "type": "required",
+                "mode": "onSubmit"
+              }
+            ]
+          }
+        },
+        "diagnostics": [
+          "UI_I18N_KEY_MISSING",
+          "UI_I18N_KEY_MISSING",
+          "UI_I18N_KEY_MISSING"
+        ]
+      }
+    },
+    {
+      "id": "plan-element-dialog-web",
+      "description": "ui/dialog renders its children on the web profile",
+      "document": {
+        "name": "dialog-doc",
+        "root": {
+          "type": "ui/dialog",
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "text": "Dialog body"
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "web",
+          "root": {
+            "kind": "element",
+            "key": "ui/dialog:0",
+            "type": "ui/dialog",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:1",
+                "type": "ui/text",
+                "props": {
+                  "text": "Dialog body"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-card-email",
+      "description": "static email profile marks descriptors inert",
+      "document": {
+        "name": "card-doc",
+        "root": {
+          "type": "ui/card",
+          "props": {
+            "title": "Card"
+          },
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "text": "Body"
+            }
+          }
+        }
+      },
+      "profile": "email",
+      "scope": {},
+      "expect": {
+        "kind": "plan",
+        "plan": {
+          "profile": "email",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {
+              "title": "Card"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:1",
+                "type": "ui/text",
+                "props": {
+                  "text": "Body"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                },
+                "inert": true
+              }
+            ],
+            "inert": true
+          }
+        }
+      }
+    },
+    {
+      "id": "plan-element-diagnostic-dialog-email",
+      "description": "email profile rejects overlays",
+      "document": {
+        "name": "dialog-doc",
+        "root": {
+          "type": "ui/dialog",
+          "children": {
+            "type": "ui/text",
+            "props": {
+              "text": "Dialog body"
+            }
+          }
+        }
+      },
+      "profile": "email",
+      "scope": {},
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_OVERLAY_UNSUPPORTED",
+        "pathPattern": "^root\\.type$"
+      }
+    },
+    {
+      "id": "plan-element-diagnostic-raw-html-web-ssr",
+      "description": "web-ssr profile rejects raw HTML at render time",
+      "document": {
+        "name": "raw-html-doc",
+        "root": {
+          "type": "ui/raw-html",
+          "props": {
+            "html": "<p><strong>Trusted</strong> content</p>"
+          }
+        }
+      },
+      "profile": "web-ssr",
+      "scope": {},
+      "expect": {
+        "kind": "diagnostic",
+        "code": "PROFILE_RAWHTML_UNSUPPORTED",
+        "pathPattern": "^root\\.type$"
+      }
+    },
+    {
+      "id": "plan-element-diagnostic-input-email",
+      "description": "email profile rejects interactive input components",
+      "document": {
+        "name": "bindings-doc",
+        "root": {
+          "type": "ui/form",
+          "props": {
+            "titleKey": "form.title"
+          },
+          "children": {
+            "type": "ui/input-text",
+            "props": {
+              "name": "customer",
+              "labelKey": "customer.label",
+              "value": {
+                "$bind": "values.customer"
+              },
+              "required": true
+            }
+          }
+        }
+      },
+      "profile": "email",
+      "scope": {},
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_TYPE_UNSUPPORTED_PROFILE",
+        "pathPattern": "^root\\.type$"
+      }
+    },
+    {
+      "id": "plan-element-diagnostic-heading-react-native",
+      "description": "react-native profile does not list ui/heading",
+      "document": {
+        "name": "heading-doc",
+        "root": {
+          "type": "ui/heading",
+          "props": {
+            "text": "Title",
+            "headingLevel": 2
+          }
+        }
+      },
+      "profile": "react-native",
+      "scope": {},
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_TYPE_UNSUPPORTED_PROFILE",
+        "pathPattern": "^root\\.type$"
+      }
+    }
+  ]
+}

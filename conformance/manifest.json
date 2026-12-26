@@ -27,15 +27,28 @@
     },
     {
       "suite": "document",
-      "fixtures": ["document/sample.json"]
+      "fixtures": [
+        "document/sample.json",
+        "document/valid.json",
+        "document/diagnostics.json",
+        "document/raw-html.json"
+      ]
     },
     {
       "suite": "render-plan",
-      "fixtures": ["render-plan/sample.json"]
+      "fixtures": [
+        "render-plan/sample.json",
+        "render-plan/control-flow.json",
+        "render-plan/elements.json"
+      ]
     },
     {
       "suite": "profiles",
-      "fixtures": ["profiles/sample.json"]
+      "fixtures": [
+        "profiles/sample.json",
+        "profiles/valid.json",
+        "profiles/rejections.json"
+      ]
     },
     {
       "suite": "actions",
@@ -59,11 +72,20 @@
     },
     {
       "suite": "router",
-      "fixtures": ["router/sample.json"]
+      "fixtures": [
+        "router/sample.json",
+        "router/matching.json",
+        "router/guards-redirects.json",
+        "router/validation.json"
+      ]
     },
     {
       "suite": "styles",
-      "fixtures": ["styles/sample.json"]
+      "fixtures": [
+        "styles/sample.json",
+        "styles/catalog.json",
+        "styles/diagnostics.json"
+      ]
     },
     {
       "suite": "data-sources",
@@ -71,7 +93,12 @@
     },
     {
       "suite": "components",
-      "fixtures": ["components/sample.json"]
+      "fixtures": [
+        "components/sample.json",
+        "components/manifests.json",
+        "components/registry.json",
+        "components/composite-contract.json"
+      ]
     },
     {
       "suite": "codec",

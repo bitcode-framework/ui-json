@@ -1,0 +1,3677 @@
+{
+  "specVersion": "v1",
+  "name": "componentsManifests",
+  "description": "Component manifest validation fixtures: native/composite manifest shape, props, slots, events, commands, a11y, i18n, dataSources, dependencies, deprecated, inherits and document compilation against custom manifests.",
+  "suite": "components",
+  "cases": [
+    {
+      "id": "components-native-full-valid",
+      "description": "native manifest with props, slots, events, commands, a11y, implementation, i18n, dataSources, dependencies, deprecated object and inherits is valid",
+      "manifest": {
+        "type": "acme/chart",
+        "version": "1.2.0",
+        "tier": "native",
+        "description": "Chart component for ERP dashboards.",
+        "profiles": [
+          "web",
+          "web-ssr",
+          "flutter"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true,
+            "bindable": true,
+            "description": "Chart title."
+          },
+          "series": {
+            "type": "array",
+            "bindable": true,
+            "default": []
+          },
+          "height": {
+            "type": "number",
+            "default": 240
+          },
+          "animate": {
+            "type": "boolean",
+            "default": true
+          },
+          "footer": {
+            "type": "null",
+            "default": null
+          },
+          "options": {
+            "type": "object",
+            "default": {}
+          },
+          "data": {
+            "type": "any",
+            "bindable": true
+          }
+        },
+        "slots": {
+          "header": {
+            "required": true,
+            "description": "Optional header content.",
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true,
+                "description": "Slot title."
+              },
+              "actions": {
+                "type": "array",
+                "default": []
+              }
+            }
+          },
+          "footer": {
+            "required": false
+          }
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "string",
+              "meta": {
+                "count": "number",
+                "tags": {
+                  "items": "array"
+                }
+              }
+            }
+          },
+          "selectionChange": {
+            "payload": {
+              "ids": "array"
+            }
+          }
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "object"
+          },
+          "export": {
+            "params": {
+              "format": "string"
+            },
+            "result": "string"
+          }
+        },
+        "a11y": {
+          "labelKey": "acme.chart.label",
+          "labelParams": {
+            "title": "string"
+          },
+          "descriptionKey": "acme.chart.description",
+          "descriptionParams": {
+            "rows": "number"
+          },
+          "role": "img",
+          "headingLevel": 2
+        },
+        "implementation": {
+          "web": "./chart-web.ts",
+          "web-ssr": "./chart-web-ssr.ts",
+          "flutter": "./chart-flutter.ts"
+        },
+        "i18n": {
+          "namespace": "acme.chart",
+          "keys": [
+            "acme.chart.title",
+            "acme.chart.empty",
+            "acme.chart.error"
+          ]
+        },
+        "dataSources": {
+          "records": {
+            "source": "props.series",
+            "kind": "list",
+            "required": false,
+            "description": "Series."
+          },
+          "selected": {
+            "source": "props.selected",
+            "kind": "record"
+          },
+          "total": {
+            "source": "props.total",
+            "kind": "value",
+            "required": true
+          }
+        },
+        "dependencies": {
+          "acme/theme": "^1.0.0"
+        },
+        "deprecated": {
+          "messageKey": "acme.chart.deprecated",
+          "message": "Use acme/panel instead.",
+          "since": "1.3.0",
+          "replacement": "acme/panel"
+        },
+        "inherits": [
+          "title",
+          "series"
+        ]
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "components-native-all-profiles-valid",
+      "description": "native manifest may declare all six profiles when every profile has an implementation adapter",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "0.1.0",
+        "tier": "native",
+        "description": "Adapter per profile.",
+        "profiles": [
+          "web",
+          "web-ssr",
+          "flutter",
+          "react-native",
+          "email",
+          "print"
+        ],
+        "props": {
+          "text": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts",
+          "web-ssr": "./widget-web-ssr.ts",
+          "flutter": "./widget-flutter.dart",
+          "react-native": "./widget-native.tsx",
+          "email": "./widget-email.ts",
+          "print": "./widget-print.ts"
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "components-native-deprecated-boolean-valid",
+      "description": "deprecated boolean marker is valid",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "deprecated": true
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "components-native-props-all-value-types-valid",
+      "description": "every documented prop value type is accepted",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "anyValue": {
+            "type": "any"
+          },
+          "text": {
+            "type": "string",
+            "default": ""
+          },
+          "count": {
+            "type": "number",
+            "default": 0
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "empty": {
+            "type": "null",
+            "default": null
+          },
+          "record": {
+            "type": "object",
+            "default": {}
+          },
+          "items": {
+            "type": "array",
+            "default": []
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "components-manifest-type-uppercase",
+      "description": "manifest type must start with a lowercase letter",
+      "manifest": {
+        "type": "Widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^type$"
+      }
+    },
+    {
+      "id": "components-manifest-type-missing-slash",
+      "description": "manifest type requires a namespace segment",
+      "manifest": {
+        "type": "widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^type$"
+      }
+    },
+    {
+      "id": "components-manifest-version-invalid",
+      "description": "manifest version must be an exact semver",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^version$"
+      }
+    },
+    {
+      "id": "components-manifest-tier-invalid",
+      "description": "manifest tier must be native or composite",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "hybrid",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^tier$"
+      }
+    },
+    {
+      "id": "components-manifest-profiles-empty",
+      "description": "profiles must be a non-empty array",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^profiles$"
+      }
+    },
+    {
+      "id": "components-manifest-profile-unknown",
+      "description": "unknown profile ids are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "desktop"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^profiles\\[0\\]$"
+      }
+    },
+    {
+      "id": "components-manifest-profile-duplicate",
+      "description": "duplicate profile ids are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web",
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^profiles\\[1\\]$"
+      }
+    },
+    {
+      "id": "components-manifest-description-not-string",
+      "description": "description must be a string",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "description": 5
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^description$"
+      }
+    },
+    {
+      "id": "components-manifest-unknown-field",
+      "description": "unknown top-level fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "extra": true
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^extra$"
+      }
+    },
+    {
+      "id": "components-manifest-native-forbids-source",
+      "description": "native manifests cannot declare source",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "source": "widget.json"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^source$"
+      }
+    },
+    {
+      "id": "components-manifest-native-missing-props",
+      "description": "native manifests require props",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props$"
+      }
+    },
+    {
+      "id": "components-manifest-native-empty-props",
+      "description": "native manifest props must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {},
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props$"
+      }
+    },
+    {
+      "id": "components-manifest-native-missing-implementation",
+      "description": "native manifests require implementation",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^implementation$"
+      }
+    },
+    {
+      "id": "components-manifest-native-empty-implementation",
+      "description": "native implementation must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^implementation$"
+      }
+    },
+    {
+      "id": "components-manifest-implementation-unknown-profile",
+      "description": "implementation keys must be known profiles",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./w.ts",
+          "desktop": "./d.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^implementation\\.desktop$"
+      }
+    },
+    {
+      "id": "components-manifest-implementation-unlisted-profile",
+      "description": "implementation keys must be listed in profiles",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./w.ts",
+          "flutter": "./f.dart"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^implementation\\.flutter$"
+      }
+    },
+    {
+      "id": "components-manifest-implementation-empty-adapter",
+      "description": "implementation adapter must be a non-empty string",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": ""
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^implementation\\.web$"
+      }
+    },
+    {
+      "id": "components-manifest-implementation-missing-profile",
+      "description": "every declared profile needs an implementation adapter",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web",
+          "web-ssr"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./w.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^implementation\\.web-ssr$"
+      }
+    },
+    {
+      "id": "components-manifest-prop-invalid-name",
+      "description": "prop names must be identifiers",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "bad-name": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props\\.bad-name$"
+      }
+    },
+    {
+      "id": "components-manifest-prop-not-object",
+      "description": "prop declaration must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": "string"
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props\\.label$"
+      }
+    },
+    {
+      "id": "components-manifest-prop-missing-type",
+      "description": "prop declaration requires type",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "required": true
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props\\.label\\.type$"
+      }
+    },
+    {
+      "id": "components-manifest-prop-invalid-type",
+      "description": "prop type must be a value type name",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "text"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props\\.label\\.type$"
+      }
+    },
+    {
+      "id": "components-manifest-prop-required-not-boolean",
+      "description": "prop required must be a boolean",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string",
+            "required": "yes"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props\\.label\\.required$"
+      }
+    },
+    {
+      "id": "components-manifest-prop-bindable-not-boolean",
+      "description": "prop bindable must be a boolean",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string",
+            "bindable": 1
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props\\.label\\.bindable$"
+      }
+    },
+    {
+      "id": "components-manifest-prop-description-not-string",
+      "description": "prop description must be a string",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string",
+            "description": 5
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props\\.label\\.description$"
+      }
+    },
+    {
+      "id": "components-manifest-prop-unknown-field",
+      "description": "unknown prop fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string",
+            "extra": true
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props\\.label\\.extra$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-invalid-name",
+      "description": "slot names must start lowercase",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "Header": {}
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.Header$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-not-object",
+      "description": "slot declaration must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": "x"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-unknown-field",
+      "description": "unknown slot fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "extra": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.extra$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-required-not-boolean",
+      "description": "slot required must be a boolean",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "required": "yes"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.required$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-description-not-string",
+      "description": "slot description must be a string",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "description": 5
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.description$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-empty",
+      "description": "slot accept must be a non-empty object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {}
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-reserved-arg",
+      "description": "slot accept cannot use reserved argument names",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "event": {
+                "type": "any"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept\\.event$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-invalid-arg-name",
+      "description": "slot accept argument names must be identifiers",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "Bad-Name": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept\\.Bad-Name$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-arg-not-object",
+      "description": "slot accept argument declaration must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "title": "string"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept\\.title$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-arg-invalid-type",
+      "description": "slot accept argument type must be a value type name",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "text"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept\\.title\\.type$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-arg-required-not-boolean",
+      "description": "slot accept argument required must be a boolean",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": "yes"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept\\.title\\.required$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-arg-default-mismatch",
+      "description": "slot accept argument default must match the declared type",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "default": 5
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept\\.title\\.default$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-arg-unknown-field",
+      "description": "unknown slot accept argument fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "extra": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept\\.title\\.extra$"
+      }
+    },
+    {
+      "id": "components-manifest-slot-accept-too-many-args",
+      "description": "slot accept allows at most sixteen arguments",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "slots": {
+          "header": {
+            "accept": {
+              "arg0": {
+                "type": "string"
+              },
+              "arg1": {
+                "type": "string"
+              },
+              "arg2": {
+                "type": "string"
+              },
+              "arg3": {
+                "type": "string"
+              },
+              "arg4": {
+                "type": "string"
+              },
+              "arg5": {
+                "type": "string"
+              },
+              "arg6": {
+                "type": "string"
+              },
+              "arg7": {
+                "type": "string"
+              },
+              "arg8": {
+                "type": "string"
+              },
+              "arg9": {
+                "type": "string"
+              },
+              "arg10": {
+                "type": "string"
+              },
+              "arg11": {
+                "type": "string"
+              },
+              "arg12": {
+                "type": "string"
+              },
+              "arg13": {
+                "type": "string"
+              },
+              "arg14": {
+                "type": "string"
+              },
+              "arg15": {
+                "type": "string"
+              },
+              "arg16": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots\\.header\\.accept$"
+      }
+    },
+    {
+      "id": "components-manifest-a11y-not-object",
+      "description": "a11y must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "a11y": "x"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^a11y$"
+      }
+    },
+    {
+      "id": "components-manifest-a11y-heading-level",
+      "description": "a11y headingLevel must be an integer 1..6",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "a11y": {
+          "headingLevel": 7
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^a11y\\.headingLevel$"
+      }
+    },
+    {
+      "id": "components-manifest-a11y-role-empty",
+      "description": "a11y role must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "a11y": {
+          "role": ""
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^a11y\\.role$"
+      }
+    },
+    {
+      "id": "components-manifest-a11y-unknown-field",
+      "description": "unknown a11y fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "a11y": {
+          "foo": "bar"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^a11y\\.foo$"
+      }
+    },
+    {
+      "id": "components-manifest-a11y-label-params-not-object",
+      "description": "a11y labelParams must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "a11y": {
+          "labelParams": "x"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^a11y\\.labelParams$"
+      }
+    },
+    {
+      "id": "components-manifest-commands-empty",
+      "description": "commands must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands$"
+      }
+    },
+    {
+      "id": "components-manifest-command-invalid-name",
+      "description": "command names must be identifiers",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {
+          "bad-name": {
+            "params": {
+              "a": "string"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.bad-name$"
+      }
+    },
+    {
+      "id": "components-manifest-command-not-object",
+      "description": "command declaration must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {
+          "refresh": "yes"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.refresh$"
+      }
+    },
+    {
+      "id": "components-manifest-command-unknown-field",
+      "description": "unknown command fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "a": "string"
+            },
+            "extra": 1
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.refresh\\.extra$"
+      }
+    },
+    {
+      "id": "components-manifest-native-command-forward-forbidden",
+      "description": "native commands cannot declare forward",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "a": "string"
+            },
+            "forward": {
+              "target": "a",
+              "command": "b"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.refresh\\.forward$"
+      }
+    },
+    {
+      "id": "components-manifest-command-params-empty",
+      "description": "command params must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {
+          "refresh": {
+            "params": {}
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.refresh\\.params$"
+      }
+    },
+    {
+      "id": "components-manifest-command-params-invalid-key",
+      "description": "command param names must be identifiers",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "bad-key": "string"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.refresh\\.params\\.bad-key$"
+      }
+    },
+    {
+      "id": "components-manifest-command-params-invalid-type",
+      "description": "command param types must be value type names",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "flag"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.refresh\\.params\\.force$"
+      }
+    },
+    {
+      "id": "components-manifest-command-result-invalid",
+      "description": "command result type must be a value type name",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "unknown"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.refresh\\.result$"
+      }
+    },
+    {
+      "id": "components-manifest-events-empty",
+      "description": "events must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "events": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^events$"
+      }
+    },
+    {
+      "id": "components-manifest-event-invalid-name",
+      "description": "event names must start with a letter or underscore",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "events": {
+          "1press": {}
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^events\\.1press$"
+      }
+    },
+    {
+      "id": "components-manifest-event-not-object",
+      "description": "event declaration must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "events": {
+          "press": "x"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^events\\.press$"
+      }
+    },
+    {
+      "id": "components-manifest-event-unknown-field",
+      "description": "unknown event fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "events": {
+          "press": {
+            "extra": 1
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^events\\.press\\.extra$"
+      }
+    },
+    {
+      "id": "components-manifest-event-payload-not-object",
+      "description": "event payload must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "events": {
+          "press": {
+            "payload": []
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^events\\.press\\.payload$"
+      }
+    },
+    {
+      "id": "components-manifest-event-payload-invalid-type",
+      "description": "event payload types must be value type names",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "uuid"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^events\\.press\\.payload\\.id$"
+      }
+    },
+    {
+      "id": "components-manifest-event-payload-empty-type",
+      "description": "event payload type objects must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": {}
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^events\\.press\\.payload\\.id$"
+      }
+    },
+    {
+      "id": "components-manifest-i18n-empty",
+      "description": "i18n must declare namespace or keys",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "i18n": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^i18n$"
+      }
+    },
+    {
+      "id": "components-manifest-i18n-unknown-field",
+      "description": "unknown i18n fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "i18n": {
+          "namespace": "acme.widget",
+          "keys": [
+            "acme.widget.title"
+          ],
+          "extra": 1
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^i18n\\.extra$"
+      }
+    },
+    {
+      "id": "components-manifest-i18n-namespace-invalid",
+      "description": "i18n namespace must be a dotted lowercase path",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "i18n": {
+          "namespace": "Acme",
+          "keys": [
+            "acme.widget.title"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^i18n\\.namespace$"
+      }
+    },
+    {
+      "id": "components-manifest-i18n-keys-empty",
+      "description": "i18n keys must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "i18n": {
+          "namespace": "acme.widget",
+          "keys": []
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^i18n\\.keys$"
+      }
+    },
+    {
+      "id": "components-manifest-i18n-key-invalid",
+      "description": "i18n keys must be dotted lowercase paths",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "i18n": {
+          "namespace": "acme.widget",
+          "keys": [
+            "title"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^i18n\\.keys\\[0\\]$"
+      }
+    },
+    {
+      "id": "components-manifest-i18n-key-namespace-mismatch",
+      "description": "i18n keys must use the manifest namespace prefix",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "i18n": {
+          "namespace": "acme.widget",
+          "keys": [
+            "acme.other.title"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^i18n\\.keys\\[0\\]$"
+      }
+    },
+    {
+      "id": "components-manifest-i18n-key-duplicate",
+      "description": "i18n keys must be unique",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "i18n": {
+          "namespace": "acme.widget",
+          "keys": [
+            "acme.widget.a",
+            "acme.widget.a"
+          ]
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^i18n\\.keys\\[1\\]$"
+      }
+    },
+    {
+      "id": "components-manifest-datasources-empty",
+      "description": "dataSources must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dataSources": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources$"
+      }
+    },
+    {
+      "id": "components-manifest-datasource-invalid-key",
+      "description": "dataSource keys must be lowerCamel identifiers",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dataSources": {
+          "Bad-Key": {
+            "source": "props.x",
+            "kind": "list"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.Bad-Key$"
+      }
+    },
+    {
+      "id": "components-manifest-datasource-not-object",
+      "description": "dataSource declaration must be an object",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dataSources": {
+          "records": "x"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.records$"
+      }
+    },
+    {
+      "id": "components-manifest-datasource-missing-source",
+      "description": "dataSource requires a source",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dataSources": {
+          "records": {
+            "kind": "list"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.records\\.source$"
+      }
+    },
+    {
+      "id": "components-manifest-datasource-invalid-kind",
+      "description": "dataSource kind must be list, record or value",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dataSources": {
+          "records": {
+            "source": "props.x",
+            "kind": "table"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.records\\.kind$"
+      }
+    },
+    {
+      "id": "components-manifest-datasource-required-not-boolean",
+      "description": "dataSource required must be a boolean",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dataSources": {
+          "records": {
+            "source": "props.x",
+            "kind": "list",
+            "required": "yes"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.records\\.required$"
+      }
+    },
+    {
+      "id": "components-manifest-datasource-description-not-string",
+      "description": "dataSource description must be a string",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dataSources": {
+          "records": {
+            "source": "props.x",
+            "kind": "list",
+            "description": 5
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.records\\.description$"
+      }
+    },
+    {
+      "id": "components-manifest-datasource-unknown-field",
+      "description": "unknown dataSource fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dataSources": {
+          "records": {
+            "source": "props.x",
+            "kind": "list",
+            "extra": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dataSources\\.records\\.extra$"
+      }
+    },
+    {
+      "id": "components-manifest-dependency-invalid-type",
+      "description": "dependency keys must be component types",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dependencies": {
+          "Bad": "^1.0.0"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dependencies\\.Bad$"
+      }
+    },
+    {
+      "id": "components-manifest-dependency-invalid-range",
+      "description": "dependency ranges must parse as semver ranges",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "dependencies": {
+          "acme/theme": "^^1"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^dependencies\\.acme/theme$"
+      }
+    },
+    {
+      "id": "components-manifest-deprecated-empty-object",
+      "description": "deprecated object must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "deprecated": {}
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^deprecated$"
+      }
+    },
+    {
+      "id": "components-manifest-deprecated-invalid-since",
+      "description": "deprecated since must be an exact semver",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "deprecated": {
+          "since": "1.0"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^deprecated\\.since$"
+      }
+    },
+    {
+      "id": "components-manifest-deprecated-unknown-field",
+      "description": "unknown deprecated fields are rejected",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "deprecated": {
+          "extra": "x"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^deprecated\\.extra$"
+      }
+    },
+    {
+      "id": "components-manifest-deprecated-empty-message",
+      "description": "deprecated message must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "deprecated": {
+          "message": ""
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^deprecated\\.message$"
+      }
+    },
+    {
+      "id": "components-manifest-deprecated-empty-replacement",
+      "description": "deprecated replacement must be non-empty",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "deprecated": {
+          "replacement": ""
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^deprecated\\.replacement$"
+      }
+    },
+    {
+      "id": "components-manifest-inherits-duplicate",
+      "description": "inherits entries must be unique",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "inherits": [
+          "title",
+          "title"
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^inherits$"
+      }
+    },
+    {
+      "id": "components-manifest-inherits-invalid-name",
+      "description": "inherits entries must be prop identifiers",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "inherits": [
+          "bad-name"
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^inherits$"
+      }
+    },
+    {
+      "id": "components-manifest-inherits-not-array",
+      "description": "inherits must be an array",
+      "manifest": {
+        "type": "acme/widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./widget-web.ts"
+        },
+        "inherits": "title"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^inherits$"
+      }
+    },
+    {
+      "id": "components-composite-missing-source",
+      "description": "composite manifests require source",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "profiles": [
+          "web"
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^source$"
+      }
+    },
+    {
+      "id": "components-composite-source-absolute",
+      "description": "composite source cannot be absolute",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "/panel.json",
+        "profiles": [
+          "web"
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^source$"
+      }
+    },
+    {
+      "id": "components-composite-source-windows-absolute",
+      "description": "composite source cannot be a drive path",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "C:/panel.json",
+        "profiles": [
+          "web"
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^source$"
+      }
+    },
+    {
+      "id": "components-composite-source-parent",
+      "description": "composite source cannot traverse parents",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "../panel.json",
+        "profiles": [
+          "web"
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^source$"
+      }
+    },
+    {
+      "id": "components-composite-source-not-json",
+      "description": "composite source must end with .json",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.ts",
+        "profiles": [
+          "web"
+        ]
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^source$"
+      }
+    },
+    {
+      "id": "components-composite-forbids-props",
+      "description": "composite manifests cannot declare props",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^props$"
+      }
+    },
+    {
+      "id": "components-composite-forbids-slots",
+      "description": "composite manifests cannot declare slots",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "slots": {
+          "header": {}
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^slots$"
+      }
+    },
+    {
+      "id": "components-composite-forbids-a11y",
+      "description": "composite manifests cannot declare a11y",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "a11y": {
+          "role": "img"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^a11y$"
+      }
+    },
+    {
+      "id": "components-composite-forbids-implementation",
+      "description": "composite manifests cannot declare implementation",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "implementation": {
+          "web": "./panel.ts"
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^implementation$"
+      }
+    },
+    {
+      "id": "components-composite-command-missing-forward",
+      "description": "composite commands require forward",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "commands": {
+          "open": {
+            "params": {
+              "id": "string"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.open\\.forward$"
+      }
+    },
+    {
+      "id": "components-composite-command-forward-not-object",
+      "description": "composite command forward must be an object",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "commands": {
+          "open": {
+            "params": {
+              "id": "string"
+            },
+            "forward": "child"
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.open\\.forward$"
+      }
+    },
+    {
+      "id": "components-composite-command-forward-unknown-field",
+      "description": "unknown command forward fields are rejected",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "commands": {
+          "open": {
+            "params": {
+              "id": "string"
+            },
+            "forward": {
+              "target": "child",
+              "command": "open",
+              "extra": 1
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.open\\.forward\\.extra$"
+      }
+    },
+    {
+      "id": "components-composite-command-forward-target-invalid",
+      "description": "command forward target must be a node id",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "commands": {
+          "open": {
+            "params": {
+              "id": "string"
+            },
+            "forward": {
+              "target": "1child",
+              "command": "open"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.open\\.forward\\.target$"
+      }
+    },
+    {
+      "id": "components-composite-command-forward-command-invalid",
+      "description": "command forward command must be an identifier",
+      "manifest": {
+        "type": "acme/panel",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "panel.json",
+        "profiles": [
+          "web"
+        ],
+        "commands": {
+          "open": {
+            "params": {
+              "id": "string"
+            },
+            "forward": {
+              "target": "child",
+              "command": "bad-name"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^commands\\.open\\.forward\\.command$"
+      }
+    },
+    {
+      "id": "components-document-valid",
+      "description": "a document compiles against a custom native manifest with slot args and a command action",
+      "manifest": {
+        "type": "acme/chart",
+        "version": "1.2.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true
+          },
+          "footer": {
+            "type": "string"
+          }
+        },
+        "slots": {
+          "header": {
+            "required": true,
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "object"
+          }
+        },
+        "implementation": {
+          "web": "./chart-web.ts"
+        }
+      },
+      "document": {
+        "name": "chart-page",
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "slots": {
+            "header": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.title"
+                }
+              }
+            }
+          },
+          "events": {
+            "press": {
+              "type": "command",
+              "target": "chart",
+              "command": "refresh",
+              "input": {
+                "force": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "valid"
+      }
+    },
+    {
+      "id": "components-document-unknown-prop",
+      "description": "a document prop not declared by the manifest emits UI_PROP_UNKNOWN",
+      "manifest": {
+        "type": "acme/chart",
+        "version": "1.2.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true
+          },
+          "footer": {
+            "type": "string"
+          }
+        },
+        "slots": {
+          "header": {
+            "required": true,
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "object"
+          }
+        },
+        "implementation": {
+          "web": "./chart-web.ts"
+        }
+      },
+      "document": {
+        "name": "chart-page",
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales",
+            "unknown": 1
+          },
+          "slots": {
+            "header": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.title"
+                }
+              }
+            }
+          },
+          "events": {
+            "press": {
+              "type": "command",
+              "target": "chart",
+              "command": "refresh",
+              "input": {
+                "force": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_PROP_UNKNOWN",
+        "pathPattern": "^root\\.props\\.unknown$"
+      }
+    },
+    {
+      "id": "components-document-unknown-event",
+      "description": "a document event not declared by the manifest emits UI_EVENT_UNKNOWN",
+      "manifest": {
+        "type": "acme/chart",
+        "version": "1.2.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true
+          },
+          "footer": {
+            "type": "string"
+          }
+        },
+        "slots": {
+          "header": {
+            "required": true,
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "object"
+          }
+        },
+        "implementation": {
+          "web": "./chart-web.ts"
+        }
+      },
+      "document": {
+        "name": "chart-page",
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "slots": {
+            "header": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.title"
+                }
+              }
+            }
+          },
+          "events": {
+            "press": {
+              "type": "command",
+              "target": "chart",
+              "command": "refresh",
+              "input": {
+                "force": true
+              }
+            },
+            "hover": {
+              "type": "local",
+              "effects": []
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_EVENT_UNKNOWN",
+        "pathPattern": "^root\\.events\\.hover$"
+      }
+    },
+    {
+      "id": "components-document-undeclared-slot",
+      "description": "slot content passed to an undeclared slot emits UI_SLOT_UNDECLARED",
+      "manifest": {
+        "type": "acme/chart",
+        "version": "1.2.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true
+          },
+          "footer": {
+            "type": "string"
+          }
+        },
+        "slots": {
+          "header": {
+            "required": true,
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "object"
+          }
+        },
+        "implementation": {
+          "web": "./chart-web.ts"
+        }
+      },
+      "document": {
+        "name": "chart-page",
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "slots": {
+            "header": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.title"
+                }
+              }
+            },
+            "sidebar": {
+              "type": "ui/text",
+              "props": {
+                "text": "Sidebar"
+              }
+            }
+          },
+          "events": {
+            "press": {
+              "type": "command",
+              "target": "chart",
+              "command": "refresh",
+              "input": {
+                "force": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SLOT_UNDECLARED",
+        "pathPattern": "^root\\.slots\\.sidebar$"
+      }
+    },
+    {
+      "id": "components-document-required-slot-missing",
+      "description": "a missing required slot with no fallback emits UI_SLOT_MISSING",
+      "manifest": {
+        "type": "acme/chart",
+        "version": "1.2.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true
+          },
+          "footer": {
+            "type": "string"
+          }
+        },
+        "slots": {
+          "header": {
+            "required": true,
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "object"
+          }
+        },
+        "implementation": {
+          "web": "./chart-web.ts"
+        }
+      },
+      "document": {
+        "name": "chart-page",
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "events": {
+            "press": {
+              "type": "command",
+              "target": "chart",
+              "command": "refresh",
+              "input": {
+                "force": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SLOT_MISSING",
+        "pathPattern": "^root\\.slots\\.header$"
+      }
+    },
+    {
+      "id": "components-document-command-unknown",
+      "description": "a command action targeting an undeclared command emits UI_COMMAND_UNKNOWN",
+      "manifest": {
+        "type": "acme/chart",
+        "version": "1.2.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true
+          },
+          "footer": {
+            "type": "string"
+          }
+        },
+        "slots": {
+          "header": {
+            "required": true,
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "object"
+          }
+        },
+        "implementation": {
+          "web": "./chart-web.ts"
+        }
+      },
+      "document": {
+        "name": "chart-page",
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "slots": {
+            "header": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.title"
+                }
+              }
+            }
+          },
+          "events": {
+            "press": {
+              "type": "command",
+              "target": "chart",
+              "command": "missing",
+              "input": {
+                "force": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_COMMAND_UNKNOWN",
+        "pathPattern": "^root\\.events\\.press\\.command$"
+      }
+    },
+    {
+      "id": "components-document-slot-arg-unknown",
+      "description": "slot content reading an undeclared args name emits UI_SLOT_ARG_UNKNOWN",
+      "manifest": {
+        "type": "acme/chart",
+        "version": "1.2.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "title": {
+            "type": "string",
+            "required": true
+          },
+          "footer": {
+            "type": "string"
+          }
+        },
+        "slots": {
+          "header": {
+            "required": true,
+            "accept": {
+              "title": {
+                "type": "string",
+                "required": true
+              }
+            }
+          }
+        },
+        "events": {
+          "press": {
+            "payload": {
+              "id": "string"
+            }
+          }
+        },
+        "commands": {
+          "refresh": {
+            "params": {
+              "force": "boolean"
+            },
+            "result": "object"
+          }
+        },
+        "implementation": {
+          "web": "./chart-web.ts"
+        }
+      },
+      "document": {
+        "name": "chart-page",
+        "root": {
+          "type": "acme/chart",
+          "id": "chart",
+          "props": {
+            "title": "Sales"
+          },
+          "slots": {
+            "header": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.missing"
+                }
+              }
+            }
+          },
+          "events": {
+            "press": {
+              "type": "command",
+              "target": "chart",
+              "command": "refresh",
+              "input": {
+                "force": true
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SLOT_ARG_UNKNOWN",
+        "pathPattern": "^root\\.slots\\.header$"
+      }
+    }
+  ]
+}

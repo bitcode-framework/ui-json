@@ -1,0 +1,1389 @@
+{
+  "specVersion": "v1",
+  "name": "componentsRegistry",
+  "description": "Component registry fixtures: semver range resolution, transitive dependencies, deprecation, reserved namespace, duplicates, cycles, i18n namespace ownership and prefixed validation diagnostics.",
+  "suite": "components",
+  "cases": [
+    {
+      "id": "components-registry-highest-in-range",
+      "description": "caret range selects the highest matching version and ignores the next major",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.0.0": {
+            "type": "acme/chart",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.9.3": {
+            "type": "acme/chart",
+            "version": "1.9.3",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "2.0.0": {
+            "type": "acme/chart",
+            "version": "2.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "1.9.3"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-transitive-dependency",
+      "description": "transitive dependencies of a resolved composite dependency are resolved too",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/panel": "^1.0.0"
+        }
+      },
+      "registry": {
+        "acme/panel": {
+          "1.0.0": {
+            "type": "acme/panel",
+            "version": "1.0.0",
+            "tier": "composite",
+            "source": "panel.json",
+            "profiles": [
+              "web"
+            ],
+            "dependencies": {
+              "acme/chart": "^1.0.0"
+            }
+          }
+        },
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.5.0": {
+            "type": "acme/chart",
+            "version": "1.5.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "1.5.0"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-tilde-range",
+      "description": "tilde range selects the highest matching patch version",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "~1.2.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.2.5": {
+            "type": "acme/chart",
+            "version": "1.2.5",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.3.0": {
+            "type": "acme/chart",
+            "version": "1.3.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "1.2.5"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-exact-pin",
+      "description": "an exact version dependency selects that exact version",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "1.2.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.0.0": {
+            "type": "acme/chart",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.9.3": {
+            "type": "acme/chart",
+            "version": "1.9.3",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "2.0.0": {
+            "type": "acme/chart",
+            "version": "2.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "1.2.0"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-comparator-range",
+      "description": "comparator range with both bounds selects the highest version in the window",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": ">=1.2.0 <2.0.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.0.0": {
+            "type": "acme/chart",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.9.3": {
+            "type": "acme/chart",
+            "version": "1.9.3",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "2.0.0": {
+            "type": "acme/chart",
+            "version": "2.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "1.9.3"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-any-range",
+      "description": "wildcard range selects the highest registered version",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "*"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.0.0": {
+            "type": "acme/chart",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.9.3": {
+            "type": "acme/chart",
+            "version": "1.9.3",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "2.0.0": {
+            "type": "acme/chart",
+            "version": "2.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "2.0.0"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-or-range",
+      "description": "OR range selects the highest version matching any branch",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "0.1.0 || 2.0.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.0.0": {
+            "type": "acme/chart",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.9.3": {
+            "type": "acme/chart",
+            "version": "1.9.3",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "2.0.0": {
+            "type": "acme/chart",
+            "version": "2.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "2.0.0"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-zero-major-caret",
+      "description": "caret on a 0.x version stays within the minor",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "^0.2.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "0.2.0": {
+            "type": "acme/chart",
+            "version": "0.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "0.2.9": {
+            "type": "acme/chart",
+            "version": "0.2.9",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "0.3.0": {
+            "type": "acme/chart",
+            "version": "0.3.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "0.2.9"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-multiple-dependencies",
+      "description": "multiple dependency ranges resolve to their own highest matches",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "^1.0.0",
+          "acme/theme": "~2.1.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.9.3": {
+            "type": "acme/chart",
+            "version": "1.9.3",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        },
+        "acme/theme": {
+          "2.1.0": {
+            "type": "acme/theme",
+            "version": "2.1.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./theme-web.ts"
+            }
+          },
+          "2.1.4": {
+            "type": "acme/theme",
+            "version": "2.1.4",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./theme-web.ts"
+            }
+          },
+          "2.2.0": {
+            "type": "acme/theme",
+            "version": "2.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./theme-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/theme",
+          "version": "2.1.4"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-builtin-namespace-allowed",
+      "description": "registry entries in the ui namespace are accepted when the type is a builtin",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "ui/card": "^1.0.0"
+        }
+      },
+      "registry": {
+        "ui/card": {
+          "1.0.0": {
+            "type": "ui/card",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./card-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "ui/card",
+          "version": "1.0.0"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "components-registry-deprecated-boolean",
+      "description": "selecting a deprecated manifest emits UI_VERSION_DEPRECATED and still resolves",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            },
+            "deprecated": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "1.2.0"
+        },
+        "diagnostics": [
+          "UI_VERSION_DEPRECATED"
+        ]
+      }
+    },
+    {
+      "id": "components-registry-deprecated-object",
+      "description": "selecting an object-deprecated manifest emits UI_VERSION_DEPRECATED and still resolves",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "1.2.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            },
+            "deprecated": {
+              "messageKey": "acme.chart.deprecated",
+              "since": "1.3.0",
+              "replacement": "acme/panel"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "acme/chart",
+          "version": "1.2.0"
+        },
+        "diagnostics": [
+          "UI_VERSION_DEPRECATED"
+        ]
+      }
+    },
+    {
+      "id": "components-registry-version-incompatible",
+      "description": "no satisfying version reports UI_VERSION_INCOMPATIBLE",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "^3.0.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.0.0": {
+            "type": "acme/chart",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.9.3": {
+            "type": "acme/chart",
+            "version": "1.9.3",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "2.0.0": {
+            "type": "acme/chart",
+            "version": "2.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_VERSION_INCOMPATIBLE"
+      }
+    },
+    {
+      "id": "components-registry-type-unresolved",
+      "description": "unknown dependency type reports UI_VERSION_UNRESOLVED",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/missing": "^1.0.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "1.0.0": {
+            "type": "acme/chart",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.2.0": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "1.9.3": {
+            "type": "acme/chart",
+            "version": "1.9.3",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "2.0.0": {
+            "type": "acme/chart",
+            "version": "2.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_VERSION_UNRESOLVED"
+      }
+    },
+    {
+      "id": "components-registry-namespace-reserved",
+      "description": "non-builtin ui/* manifests emit UI_NAMESPACE_RESERVED at the item path",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "ui/widget": "^1.0.0"
+        }
+      },
+      "registry": {
+        "ui/widget": {
+          "1.0.0": {
+            "type": "ui/widget",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./widget-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "resolved",
+        "resolved": {
+          "type": "ui/widget",
+          "version": "1.0.0"
+        },
+        "diagnostics": [
+          "UI_NAMESPACE_RESERVED"
+        ]
+      }
+    },
+    {
+      "id": "components-registry-duplicate-version",
+      "description": "duplicate type@version manifests emit UI_TYPE_DUPLICATE at the later item path",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/chart": "^1.0.0"
+        }
+      },
+      "registry": {
+        "acme/chart": {
+          "a": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          },
+          "b": {
+            "type": "acme/chart",
+            "version": "1.2.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./chart-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_TYPE_DUPLICATE",
+        "pathPattern": "^acme/chart@b$"
+      }
+    },
+    {
+      "id": "components-registry-dependency-cycle",
+      "description": "composite dependency cycles emit UI_COMPONENT_CYCLE",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/a": "^1.0.0"
+        }
+      },
+      "registry": {
+        "acme/a": {
+          "1.0.0": {
+            "type": "acme/a",
+            "version": "1.0.0",
+            "tier": "composite",
+            "source": "a.json",
+            "profiles": [
+              "web"
+            ],
+            "dependencies": {
+              "acme/b": "^1.0.0"
+            }
+          }
+        },
+        "acme/b": {
+          "1.0.0": {
+            "type": "acme/b",
+            "version": "1.0.0",
+            "tier": "composite",
+            "source": "b.json",
+            "profiles": [
+              "web"
+            ],
+            "dependencies": {
+              "acme/a": "^1.0.0"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_COMPONENT_CYCLE",
+        "pathPattern": "^dependencies\\.acme/a$"
+      }
+    },
+    {
+      "id": "components-registry-i18n-namespace-conflict",
+      "description": "two registry manifests cannot own the same i18n namespace",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/a": "^1.0.0"
+        }
+      },
+      "registry": {
+        "acme/a": {
+          "1.0.0": {
+            "type": "acme/a",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./a-web.ts"
+            },
+            "i18n": {
+              "namespace": "acme.shared",
+              "keys": [
+                "acme.shared.title"
+              ]
+            }
+          }
+        },
+        "acme/b": {
+          "1.0.0": {
+            "type": "acme/b",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "string"
+              }
+            },
+            "implementation": {
+              "web": "./b-web.ts"
+            },
+            "i18n": {
+              "namespace": "acme.shared",
+              "keys": [
+                "acme.shared.title"
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^acme/b@1\\.0\\.0\\.i18n\\.namespace$"
+      }
+    },
+    {
+      "id": "components-registry-invalid-item-prefixed",
+      "description": "invalid registry manifest diagnostics are prefixed with the item path",
+      "manifest": {
+        "type": "acme/page",
+        "version": "1.0.0",
+        "tier": "composite",
+        "source": "page.json",
+        "profiles": [
+          "web"
+        ],
+        "dependencies": {
+          "acme/panel": "^1.0.0"
+        }
+      },
+      "registry": {
+        "acme/panel": {
+          "1.0.0": {
+            "type": "acme/panel",
+            "version": "1.0.0",
+            "tier": "native",
+            "profiles": [
+              "web"
+            ],
+            "props": {
+              "title": {
+                "type": "text"
+              }
+            },
+            "implementation": {
+              "web": "./panel-web.ts"
+            }
+          }
+        }
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_MANIFEST_INVALID",
+        "pathPattern": "^acme/panel@1\\.0\\.0\\.props\\.title\\.type$"
+      }
+    }
+  ]
+}

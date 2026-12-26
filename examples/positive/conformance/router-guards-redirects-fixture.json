@@ -1,0 +1,1449 @@
+{
+  "specVersion": "v1",
+  "name": "routerGuardsRedirects",
+  "description": "Router guard and redirect fixtures: sync permission guards, deny fallbacks, guard-driven redirects, async guard expressions, guard errors, redirect loops and redirect target validation.",
+  "suite": "router",
+  "cases": [
+    {
+      "id": "router-guard-scope-allow",
+      "description": "sync boolean guard reads permissions snapshot and allows",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "scope": {
+        "permissions": {
+          "facts": {
+            "canViewOrder": true
+          }
+        }
+      },
+      "location": {
+        "path": "/orders/7"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "order",
+        "path": "/orders/7",
+        "params": {
+          "id": "7"
+        },
+        "query": {},
+        "matched": [
+          "order"
+        ],
+        "outlet": {},
+        "status": 200,
+        "guards": [
+          "allow"
+        ],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-guard-scope-deny-forbidden",
+      "description": "denied guard uses the forbidden document with 403",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "scope": {
+        "permissions": {
+          "facts": {
+            "canViewOrder": false
+          }
+        }
+      },
+      "location": {
+        "path": "/orders/7"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/orders/7",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 403,
+        "guards": [
+          "deny"
+        ],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-guard-missing-path-denies",
+      "description": "missing permission fact is treated as deny",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "scope": {
+        "permissions": {
+          "facts": {}
+        }
+      },
+      "location": {
+        "path": "/orders/7"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/orders/7",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 403,
+        "guards": [
+          "deny"
+        ],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-guard-deny-no-fallback",
+      "description": "denied guard without redirect/forbidden/notFound reports ROUTER_ACCESS_DENIED",
+      "router": {
+        "name": "deny-router",
+        "routes": [
+          {
+            "path": "/private",
+            "name": "private",
+            "to": "app/private",
+            "guard": false
+          }
+        ]
+      },
+      "location": {
+        "path": "/private"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_ACCESS_DENIED",
+        "pathPattern": "^guard$"
+      }
+    },
+    {
+      "id": "router-guard-parent-child-allow",
+      "description": "parent and child guards run in chain order",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "scope": {
+        "permissions": {
+          "facts": {
+            "canViewDetail": true
+          }
+        }
+      },
+      "location": {
+        "path": "/nested/detail"
+      },
+      "expect": {
+        "kind": "route",
+        "name": "nestedDetail",
+        "path": "/nested/detail",
+        "params": {},
+        "query": {},
+        "matched": [
+          "nestedParent",
+          "nestedDetail"
+        ],
+        "outlet": {},
+        "status": 200,
+        "guards": [
+          "allow",
+          "allow"
+        ],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-guard-parent-deny-skips-child",
+      "description": "denied parent guard stops evaluation before the child guard",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "location": {
+        "path": "/nested-denied/detail"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/nested-denied/detail",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 403,
+        "guards": [
+          "deny"
+        ],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-guard-deny-redirect",
+      "description": "guard denial on a route with redirect follows the redirect instead of denying",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "scope": {
+        "permissions": {
+          "facts": {
+            "isAdmin": false
+          }
+        }
+      },
+      "location": {
+        "path": "/admin"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/admin",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 303,
+        "redirect": {
+          "path": "/login",
+          "replace": true
+        },
+        "guards": [
+          "deny"
+        ],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-guard-async-expr-deny",
+      "description": "async guard expression false denies before invoking any resolver",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "scope": {
+        "permissions": {
+          "facts": {
+            "canView": false
+          }
+        }
+      },
+      "location": {
+        "path": "/async"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/async",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 403,
+        "guards": [
+          "deny"
+        ],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-guard-async-no-resolver",
+      "description": "async guard expression true without a registered resolver errors with ROUTER_GUARD_ERROR",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "scope": {
+        "permissions": {
+          "facts": {
+            "canView": true
+          }
+        }
+      },
+      "location": {
+        "path": "/async"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_GUARD_ERROR",
+        "pathPattern": "^guard$"
+      }
+    },
+    {
+      "id": "router-guard-not-boolean",
+      "description": "guard expression must evaluate to a boolean",
+      "router": {
+        "name": "boolean-guard-router",
+        "routes": [
+          {
+            "path": "/bad",
+            "name": "bad",
+            "to": "app/bad",
+            "guard": "1 + 1"
+          }
+        ]
+      },
+      "location": {
+        "path": "/bad"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_GUARD_NOT_BOOLEAN",
+        "pathPattern": "^guard$"
+      }
+    },
+    {
+      "id": "router-guard-runtime-error",
+      "description": "guard expression evaluation errors surface as ROUTER_GUARD_ERROR",
+      "router": {
+        "name": "error-guard-router",
+        "routes": [
+          {
+            "path": "/bad",
+            "name": "bad",
+            "to": "app/bad",
+            "guard": "1 / 0"
+          }
+        ]
+      },
+      "location": {
+        "path": "/bad"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_GUARD_ERROR",
+        "pathPattern": "^guard$"
+      }
+    },
+    {
+      "id": "router-guard-error-status",
+      "description": "guard errors map to HTTP 500 with guards [\"error\"]",
+      "router": {
+        "name": "error-guard-router",
+        "routes": [
+          {
+            "path": "/bad",
+            "name": "bad",
+            "to": "app/bad",
+            "guard": "1 + 1"
+          }
+        ]
+      },
+      "location": {
+        "path": "/bad"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/bad",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "outlet": {},
+        "status": 500,
+        "guards": [
+          "error"
+        ],
+        "keepAlive": [],
+        "transition": null
+      }
+    },
+    {
+      "id": "router-redirect-loop",
+      "description": "redirect chains beyond the limit report ROUTER_REDIRECT_LOOP",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "location": {
+        "path": "/loop-a"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_REDIRECT_LOOP",
+        "pathPattern": "^redirect$"
+      }
+    },
+    {
+      "id": "router-redirect-param-missing",
+      "description": "redirect path parameter must be provided",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "location": {
+        "path": "/param-redirect/9"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_PARAM_MISSING",
+        "pathPattern": "^redirect\\.to$"
+      }
+    },
+    {
+      "id": "router-redirect-unknown-param",
+      "description": "redirect rejects params that are not part of the target path",
+      "router": {
+        "name": "guard-router",
+        "notFound": "app/not-found",
+        "forbidden": "app/forbidden",
+        "routes": [
+          {
+            "path": "/orders/:id",
+            "name": "order",
+            "to": "sales/order",
+            "guard": "permissions.facts.canViewOrder"
+          },
+          {
+            "path": "/nested",
+            "name": "nestedParent",
+            "guard": true,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDetail",
+                "to": "app/detail",
+                "guard": "permissions.facts.canViewDetail"
+              }
+            ]
+          },
+          {
+            "path": "/nested-denied",
+            "name": "nestedDenied",
+            "guard": false,
+            "children": [
+              {
+                "path": "detail",
+                "name": "nestedDeniedDetail",
+                "to": "app/detail",
+                "guard": true
+              }
+            ]
+          },
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "expr": "permissions.facts.canView",
+              "input": {
+                "orderId": "42"
+              },
+              "timeoutMs": 1000
+            }
+          },
+          {
+            "path": "/admin",
+            "name": "admin",
+            "guard": "permissions.facts.isAdmin",
+            "redirect": {
+              "to": "/login",
+              "replace": true
+            }
+          },
+          {
+            "path": "/login",
+            "name": "login",
+            "to": "app/login"
+          },
+          {
+            "path": "/loop-a",
+            "name": "loopA",
+            "redirect": "/loop-b"
+          },
+          {
+            "path": "/loop-b",
+            "name": "loopB",
+            "redirect": "/loop-a"
+          },
+          {
+            "path": "/param-redirect/:id",
+            "name": "paramRedirect",
+            "redirect": {
+              "to": "/target/:id"
+            }
+          },
+          {
+            "path": "/extra-param-redirect",
+            "name": "extraParamRedirect",
+            "redirect": {
+              "to": "/target/1",
+              "params": {
+                "id": "2"
+              }
+            }
+          },
+          {
+            "path": "/target/:id",
+            "name": "target",
+            "to": "app/target"
+          }
+        ]
+      },
+      "location": {
+        "path": "/extra-param-redirect"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "ROUTER_UNKNOWN_ROUTE",
+        "pathPattern": "^redirect\\.to$"
+      }
+    }
+  ]
+}

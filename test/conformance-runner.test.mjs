@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 8 implemented suites (363 cases) and 5 explicitly skipped suites (16 cases)', async () => {
+test('runner passes the real manifest: 8 implemented suites (767 cases) and 5 explicitly skipped suites (16 cases)', async () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = await runConformance({ manifest, fixtures });
 
@@ -104,18 +104,35 @@ test('runner passes the real manifest: 8 implemented suites (363 cases) and 5 ex
   assert.deepEqual(textExpressions.skippedCases, []);
 
   const implemented = [
-    ['document', 'document/sample.json', 3],
-    ['render-plan', 'render-plan/sample.json', 2],
-    ['profiles', 'profiles/sample.json', 2],
-    ['router', 'router/sample.json', 3],
-    ['styles', 'styles/sample.json', 2],
-    ['components', 'components/sample.json', 4],
+    [
+      'document',
+      ['document/sample.json', 'document/valid.json', 'document/diagnostics.json', 'document/raw-html.json'],
+      46,
+    ],
+    [
+      'render-plan',
+      ['render-plan/sample.json', 'render-plan/control-flow.json', 'render-plan/elements.json'],
+      43,
+    ],
+    ['profiles', ['profiles/sample.json', 'profiles/valid.json', 'profiles/rejections.json'], 36],
+    ['router', ['router/sample.json', 'router/matching.json', 'router/guards-redirects.json', 'router/validation.json'], 87],
+    ['styles', ['styles/sample.json', 'styles/catalog.json', 'styles/diagnostics.json'], 65],
+    [
+      'components',
+      [
+        'components/sample.json',
+        'components/manifests.json',
+        'components/registry.json',
+        'components/composite-contract.json',
+      ],
+      143,
+    ],
   ];
-  for (const [suiteName, fixture, cases] of implemented) {
+  for (const [suiteName, fixtures, cases] of implemented) {
     const suite = report.suites.find((item) => item.suite === suiteName);
     assert.ok(suite, `${suiteName} suite report`);
     assert.equal(suite.status, 'implemented');
-    assert.deepEqual(suite.fixtures, [fixture]);
+    assert.deepEqual(suite.fixtures, fixtures);
     assert.equal(suite.cases, cases);
     assert.equal(suite.passed, cases);
     assert.equal(suite.failed, 0);
@@ -143,8 +160,8 @@ test('runner passes the real manifest: 8 implemented suites (363 cases) and 5 ex
     assert.match(suite.skippedCases[0].reason, /not implemented/);
   }
 
-  assert.equal(report.totalCases, 379);
-  assert.equal(report.totalPassed, 363);
+  assert.equal(report.totalCases, 783);
+  assert.equal(report.totalPassed, 767);
   assert.equal(report.totalFailed, 0);
   assert.equal(report.totalSkipped, 16);
 });
@@ -155,7 +172,7 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   const onlyProfiles = await runConformance({ manifest, fixtures }, { suites: ['profiles'] });
   assert.equal(onlyProfiles.ok, true);
   assert.deepEqual(onlyProfiles.suites.map((suite) => suite.suite), ['profiles']);
-  assert.equal(onlyProfiles.totalPassed, 2);
+  assert.equal(onlyProfiles.totalPassed, 36);
   assert.equal(onlyProfiles.totalSkipped, 0);
 
   const onlyExpressions = await runConformance({ manifest, fixtures }, { suites: ['expressions'] });
@@ -175,7 +192,7 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   );
   assert.equal(textOnlyImplemented.ok, true);
   assert.equal(textOnlyImplemented.totalPassed, 133);
-  assert.equal(textOnlyImplemented.totalSkipped, 32 + 214);
+  assert.equal(textOnlyImplemented.totalSkipped, 650);
   assert.equal(
     textOnlyImplemented.suites.find((suite) => suite.suite === 'expressions')?.status,
     'skipped',
@@ -192,7 +209,7 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   const nothingImplemented = await runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 379);
+  assert.equal(nothingImplemented.totalSkipped, 783);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = await runConformance({ manifest, fixtures }, { suites: ['bogus'] });

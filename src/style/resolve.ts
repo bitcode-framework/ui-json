@@ -47,6 +47,8 @@ export interface ResolveStyleInput {
   /** Node path used for diagnostics, for example `root`. Defaults to `root`. */
   path?: string;
   hasAncestorContainer?: boolean;
+  /** Keep `{ $expr }` wrappers in layers for render-time evaluation instead of evaluating now. */
+  deferExpr?: boolean;
 }
 
 export interface ResolveStyleResult {
@@ -238,7 +240,7 @@ export function resolveStyle(input: ResolveStyleInput): ResolveStyleResult {
       const spec = STYLE_PROPERTIES[prop];
       const propPath = `${layerPath}.${prop}`;
       if (spec === undefined) continue;
-      if (isRecord(value) && Object.hasOwn(value, '$expr')) {
+      if (isRecord(value) && Object.hasOwn(value, '$expr') && input.deferExpr !== true) {
         if (!reactiveSupported(gate)) {
           collector.add('PROFILE_STYLE_UNSUPPORTED', `${propPath}.$expr`, 'Reactive style expressions are unsupported.');
           continue;

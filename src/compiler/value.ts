@@ -1,4 +1,4 @@
-import type { Diagnostic } from '../expressions/errors.ts';
+import type { Diagnostic, ExpressionError } from '../expressions/errors.ts';
 import { expressionErrorToDiagnostic, isExpressionError } from '../expressions/errors.ts';
 import { parseExpressionText } from '../expressions/text.ts';
 import type { Expression } from '../expressions/types.ts';
@@ -56,8 +56,31 @@ export interface CanonicalExpressionResult {
   diagnostics: Diagnostic[];
 }
 
+export interface CanonicalizeOptions {
+  /** Call names that are not platform builtins but resolve to document logic (computed/handler exports). */
+  allowedFunctions?: ReadonlySet<string>;
+}
+
+const UNKNOWN_FN_RE = /^Unknown function '([^']+)'\.$/;
+
+function filterAllowedFunctions(
+  errors: readonly ExpressionError[],
+  allowedFunctions: ReadonlySet<string> | undefined,
+): ExpressionError[] {
+  if (allowedFunctions === undefined || allowedFunctions.size === 0) return [...errors];
+  return errors.filter((error) => {
+    if (error.code !== 'EXPR_CALL_UNKNOWN_FN') return true;
+    const match = UNKNOWN_FN_RE.exec(error.message);
+    return match === null || !allowedFunctions.has(match[1]);
+  });
+}
+
 /** Canonicalizes expression text or validates a canonical AST without executing it. */
-export function canonicalizeExpression(raw: unknown, path: string): CanonicalExpressionResult {
+export function canonicalizeExpression(
+  raw: unknown,
+  path: string,
+  options: CanonicalizeOptions = {},
+): CanonicalExpressionResult {
   const diagnostics: Diagnostic[] = [];
   if (typeof raw === 'string') {
     let ast: Expression;
@@ -74,20 +97,26 @@ export function canonicalizeExpression(raw: unknown, path: string): CanonicalExp
     }
     const validation = validateExpression(ast);
     if (!validation.valid) {
-      for (const issue of validation.errors) {
-        diagnostics.push(expressionErrorToDiagnostic(issue, { path }));
+      const remaining = filterAllowedFunctions(validation.errors, options.allowedFunctions);
+      if (remaining.length > 0) {
+        for (const issue of remaining) {
+          diagnostics.push(expressionErrorToDiagnostic(issue, { path }));
+        }
+        return { ast: null, diagnostics };
       }
-      return { ast: null, diagnostics };
     }
-    return { ast, diagnostics };
+    return { ast: ast as unknown as Expression, diagnostics };
   }
   if (isPlainObject(raw)) {
     const validation = validateExpression(raw);
     if (!validation.valid) {
-      for (const issue of validation.errors) {
-        diagnostics.push(expressionErrorToDiagnostic(issue, { path }));
+      const remaining = filterAllowedFunctions(validation.errors, options.allowedFunctions);
+      if (remaining.length > 0) {
+        for (const issue of remaining) {
+          diagnostics.push(expressionErrorToDiagnostic(issue, { path }));
+        }
+        return { ast: null, diagnostics };
       }
-      return { ast: null, diagnostics };
     }
     return { ast: raw as unknown as Expression, diagnostics };
   }
@@ -96,7 +125,11 @@ export function canonicalizeExpression(raw: unknown, path: string): CanonicalExp
 }
 
 /** Compiles a value-or-expression document position into a canonical `CompiledValue`. */
-export function compileValue(raw: unknown, path: string): CompileValueResult {
+export function compileValue(
+  raw: unknown,
+  path: string,
+  options: CanonicalizeOptions = {},
+): CompileValueResult {
   const diagnostics: Diagnostic[] = [];
   const fail = (): CompiledValue => ({ kind: 'literal', value: null });
   if (isPlainObject(raw) && isValueWrapper(raw)) {
@@ -113,7 +146,7 @@ export function compileValue(raw: unknown, path: string): CompileValueResult {
       }
     }
     if (Object.hasOwn(raw, '$expr')) {
-      const compiled = canonicalizeExpression(raw.$expr, `${path}.$expr`);
+      const compiled = canonicalizeExpression(raw.$expr, `${path}.$expr`, options);
       diagnostics.push(...compiled.diagnostics);
       if (compiled.ast === null) return { value: fail(), diagnostics };
       return { value: { kind: 'expr', ast: compiled.ast }, diagnostics };
@@ -136,7 +169,7 @@ export function compileValue(raw: unknown, path: string): CompileValueResult {
   if (Array.isArray(raw)) {
     const items: CompiledValue[] = [];
     raw.forEach((item, index) => {
-      const compiled = compileValue(item, `${path}[${index}]`);
+      const compiled = compileValue(item, `${path}[${index}]`, options);
       diagnostics.push(...compiled.diagnostics);
       items.push(compiled.value);
     });
@@ -145,7 +178,7 @@ export function compileValue(raw: unknown, path: string): CompileValueResult {
   if (isPlainObject(raw)) {
     const entries: Record<string, CompiledValue> = {};
     for (const [key, child] of Object.entries(raw)) {
-      const compiled = compileValue(child, `${path}.${key}`);
+      const compiled = compileValue(child, `${path}.${key}`, options);
       diagnostics.push(...compiled.diagnostics);
       entries[key] = compiled.value;
     }

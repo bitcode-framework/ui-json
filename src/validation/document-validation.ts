@@ -353,6 +353,77 @@ function buildRawManifestInfo(manifest: unknown): RawManifestInfo | null {
   };
 }
 
+function findCompositeDocument(manifest: unknown, documents: Record<string, unknown>): JsonRecord | null {
+  if (!isPlainObject(manifest) || typeof manifest.type !== 'string') return null;
+  const type = manifest.type;
+  const candidates: unknown[] = [];
+  if (Object.hasOwn(documents, type)) candidates.push(documents[type]);
+  if (typeof manifest.version === 'string') {
+    const key = `${type}@${manifest.version}`;
+    if (Object.hasOwn(documents, key)) candidates.push(documents[key]);
+  }
+  if (typeof manifest.source === 'string') {
+    if (Object.hasOwn(documents, manifest.source)) candidates.push(documents[manifest.source]);
+    const base = manifest.source.replace(/\.json$/, '');
+    if (Object.hasOwn(documents, base)) candidates.push(documents[base]);
+  }
+  for (const candidate of candidates) {
+    if (isPlainObject(candidate) && isPlainObject(candidate.root)) return candidate;
+  }
+  const nameSegment = type.split('/').pop();
+  for (const candidate of Object.values(documents)) {
+    if (!isPlainObject(candidate)) continue;
+    if (candidate.name === nameSegment && isPlainObject(candidate.root)) return candidate;
+  }
+  return null;
+}
+
+function compositeDocumentRawInfo(
+  base: RawManifestInfo | null,
+  compDoc: JsonRecord,
+  manifest: JsonRecord,
+): RawManifestInfo {
+  const props: Record<string, PropDeclInfo> = {};
+  if (isPlainObject(compDoc.inputs)) {
+    for (const [name, decl] of Object.entries(compDoc.inputs)) {
+      if (!isPlainObject(decl)) continue;
+      const type = typeof decl.type === 'string' && VALUE_TYPE_NAME_SET.has(decl.type) ? decl.type : 'any';
+      props[name] = { type, required: decl.required === true, bindable: decl.bindable === true };
+    }
+  }
+  const slots: Record<string, SlotDeclInfo> = {};
+  if (isPlainObject(compDoc.slots)) {
+    for (const [name, decl] of Object.entries(compDoc.slots)) {
+      if (!isPlainObject(decl)) continue;
+      slots[name] = {
+        required: decl.required === true,
+        accept: isPlainObject(decl.accept) ? decl.accept : null,
+      };
+    }
+  }
+  const events: Record<string, EventsDeclInfo> = { ...(base?.events ?? {}) };
+  if (isPlainObject(manifest.events)) {
+    for (const [name, decl] of Object.entries(manifest.events)) {
+      if (Object.hasOwn(events, name)) continue;
+      const payload =
+        isPlainObject(decl) && isPlainObject(decl.payload)
+          ? Object.fromEntries(
+              Object.entries(decl.payload).filter(
+                (entry): entry is [string, string] => typeof entry[1] === 'string',
+              ),
+            )
+          : null;
+      events[name] = { payload };
+    }
+  }
+  const profiles =
+    base?.profiles ??
+    (Array.isArray(manifest.profiles)
+      ? manifest.profiles.filter((item): item is string => typeof item === 'string')
+      : null);
+  return { props, slots, events, profiles };
+}
+
 export interface ValidateDocumentOptions {
   manifest?: unknown;
   modules?: Record<string, unknown>;
@@ -388,7 +459,6 @@ export function validateDocument(
 
   const { manifest = null, manifests = {}, documents = {}, tokens = null } = options;
   const modules = options.modules ?? options.logicModules ?? {};
-  void documents;
   const tokenSet = tokens === null ? DEFAULT_TOKENS : tokens instanceof Set ? tokens : new Set(tokens);
   const profileCaps =
     isPlainObject(manifest) && isPlainObject(manifest.capabilities) ? manifest.capabilities : null;
@@ -569,7 +639,24 @@ export function validateDocument(
         commands: builtin.commands,
       });
     } else if (Object.hasOwn(manifests, type)) {
-      info = normalizeManifestInfo(manifests[type]);
+      const manifestEntry = manifests[type];
+      info = normalizeManifestInfo(manifestEntry);
+      if (info !== null && isPlainObject(manifestEntry) && manifestEntry.tier === 'composite') {
+        const compositeDoc = findCompositeDocument(manifestEntry, documents);
+        if (compositeDoc !== null) {
+          const compositeProps: JsonRecord = {};
+          if (isPlainObject(compositeDoc.inputs)) {
+            for (const [name, decl] of Object.entries(compositeDoc.inputs)) {
+              if (!isPlainObject(decl)) continue;
+              compositeProps[name] = {
+                type: typeof decl.type === 'string' ? decl.type : 'any',
+                bindable: decl.bindable === true,
+              };
+            }
+          }
+          info = { ...info, props: compositeProps };
+        }
+      }
     }
     manifestInfoCache.set(type, info);
     return info;
@@ -578,12 +665,19 @@ export function validateDocument(
   const rawManifestCache = new Map<string, RawManifestInfo | null>();
   const rawInfoForType = (type: string): RawManifestInfo | null => {
     if (rawManifestCache.has(type)) return rawManifestCache.get(type) ?? null;
-    const source = Object.hasOwn(manifests, type)
-      ? manifests[type]
+    const manifestEntry = Object.hasOwn(manifests, type) ? manifests[type] : null;
+    const source = manifestEntry !== null
+      ? manifestEntry
       : Object.hasOwn(BUILTIN_MANIFESTS, type)
         ? BUILTIN_MANIFESTS[type]
         : null;
-    const info = buildRawManifestInfo(source);
+    let info = buildRawManifestInfo(source);
+    if (manifestEntry !== null && isPlainObject(manifestEntry) && manifestEntry.tier === 'composite') {
+      const compositeDoc = findCompositeDocument(manifestEntry, documents);
+      if (compositeDoc !== null) {
+        info = compositeDocumentRawInfo(info, compositeDoc, manifestEntry);
+      }
+    }
     rawManifestCache.set(type, info);
     return info;
   };
@@ -1425,7 +1519,7 @@ export function validateDocument(
     if (!isPlainObject(node)) return;
     if (typeof node.type === 'string') {
       const type = node.type;
-      if (Object.hasOwn(node, '$if') || Object.hasOwn(node, '$for') || Object.hasOwn(node, '$slot')) {
+      if (Object.hasOwn(node, '$if') || Object.hasOwn(node, '$for') || Object.hasOwn(node, '$slot') || Object.hasOwn(node, '$outlet')) {
         add('UI_DISCRIMINATOR_CONFLICT', `${p}.type`, 'Node must not combine type with a control key.');
       }
       for (const key of Object.keys(node)) {
@@ -1609,6 +1703,15 @@ export function validateDocument(
             }
           }
         }
+      }
+      return;
+    }
+    if (Object.hasOwn(node, '$outlet')) {
+      for (const key of Object.keys(node)) {
+        if (key !== '$outlet') add('UI_UNKNOWN_FIELD', `${p}.${key}`, `Unknown $outlet field '${key}'.`);
+      }
+      if (typeof node.$outlet !== 'string' || node.$outlet.length === 0) {
+        add('UI_SCHEMA_INVALID', `${p}.$outlet`, '$outlet must be a non-empty string.');
       }
       return;
     }

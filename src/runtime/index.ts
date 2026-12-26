@@ -58,7 +58,7 @@ export type {
   SsrPreloadResult,
   HydrationCompareResult,
 } from './ssr.ts';
-export { DocumentRuntime, createDocumentRuntime } from './instance.ts';
+export { DocumentRuntime, createDocumentRuntime, DOCUMENT_FORM_ID } from './instance.ts';
 export type { DocumentRuntimeOptions } from './instance.ts';
 export { RuntimeError, isRuntimeError, runtimeError, diagnosticOf } from './errors.ts';
 export { cloneJsonValue, isJsonValue } from './json.ts';

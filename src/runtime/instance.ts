@@ -12,7 +12,7 @@ import { FormRuntime, type FieldValidationRule } from './form.ts';
 import { DataSourceRuntime, type DataSourceDeclaration } from './data-sources.ts';
 import { OverlayManager } from './overlay.ts';
 import type { DocumentRuntimeState } from './effects.ts';
-import type { ActionResult, RuntimeHost } from './types.ts';
+import type { ActionErrorEntry, ActionResult, RuntimeHost } from './types.ts';
 import { createAbortController } from './types.ts';
 import type { Diagnostic } from '../expressions/errors.ts';
 import { RuntimeError } from './errors.ts';
@@ -118,6 +118,9 @@ function dataSourceDeclarations(compiled: CompiledDocument): DataSourceDeclarati
   return declarations;
 }
 
+/** Reserved form-instance id for the document values scope when no `ui/form` node is present (§7.3). */
+export const DOCUMENT_FORM_ID = '$document';
+
 interface FormDeclaration {
   id: string;
   mode?: string;
@@ -127,11 +130,24 @@ interface FormDeclaration {
 /**
  * Derives form declarations from `compiled.validation` (the compiler strips
  * `props.validation`/`props.rules` into `validationMap[<node key>]`):
- * rules are grouped by values path, attached to the enclosing `ui/form` node.
+ * rules are grouped by values path and attached to the enclosing `ui/form` node.
+ * An id-less `ui/form` is keyed by its compiled node key (e.g. `ui/form:0`); rules not
+ * enclosed in any `ui/form` attach to the implicit document-scope form (`DOCUMENT_FORM_ID`),
+ * documented in spec/data-v1.md §7.3 ("or the document values scope when no form node is
+ * present").
  */
 function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
   const forms: FormDeclaration[] = [];
   const byId = new Map<string, FormDeclaration>();
+  let documentForm: FormDeclaration | undefined;
+  const ensureDocumentForm = (): FormDeclaration => {
+    if (documentForm === undefined) {
+      documentForm = { id: DOCUMENT_FORM_ID, rules: {} };
+      forms.push(documentForm);
+      byId.set(documentForm.id, documentForm);
+    }
+    return documentForm;
+  };
   const addRules = (form: FormDeclaration, descriptors: readonly unknown[]): void => {
     for (const raw of descriptors) {
       if (!isPlainObject(raw)) continue;
@@ -154,16 +170,25 @@ function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
     }
     if (!isPlainObject(node)) return;
     let currentForm = formId;
-    if (node.type === 'ui/form' && typeof node.id === 'string') {
-      const declaration: FormDeclaration = { id: node.id, rules: {} };
-      forms.push(declaration);
-      byId.set(node.id, declaration);
-      currentForm = node.id;
+    if (node.type === 'ui/form') {
+      const key = typeof node.key === 'string' && node.key !== '' ? node.key : undefined;
+      const formKey = typeof node.id === 'string' && node.id !== '' ? node.id : key;
+      if (formKey !== undefined) {
+        let declaration = byId.get(formKey);
+        if (declaration === undefined) {
+          declaration = { id: formKey, rules: {} };
+          forms.push(declaration);
+          byId.set(formKey, declaration);
+        }
+        currentForm = formKey;
+      }
     }
-    if (currentForm !== undefined && typeof node.key === 'string') {
+    if (typeof node.key === 'string') {
       const descriptors = compiled.validation[node.key];
-      const form = byId.get(currentForm);
-      if (form !== undefined && Array.isArray(descriptors)) addRules(form, descriptors);
+      if (Array.isArray(descriptors)) {
+        const form = currentForm !== undefined ? byId.get(currentForm) : ensureDocumentForm();
+        if (form !== undefined) addRules(form, descriptors);
+      }
     }
     for (const field of ['children', 'else', 'empty', 'fallback', 'callChildren']) {
       const child = (node as JsonRecord)[field];
@@ -218,6 +243,56 @@ function findNodeForDispatch(root: CompiledNode, nodeKey: string, trigger: strin
   };
   walk(root);
   return byId ?? byKey ?? byDescriptor;
+}
+
+/** Finds the `ui/form` node for a form instance id (explicit `id` or id-less compiled node key). */
+function findFormNode(root: CompiledNode, formId: string): JsonRecord | null {
+  let found: JsonRecord | null = null;
+  const walk = (node: unknown): void => {
+    if (found !== null) return;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (found !== null) return;
+        walk(item);
+      }
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    if (node.type === 'ui/form' && (node.id === formId || node.key === formId)) {
+      found = node;
+      return;
+    }
+    for (const field of ['children', 'else', 'empty', 'fallback', 'callChildren']) {
+      const child = (node as JsonRecord)[field];
+      if (child !== undefined) walk(child);
+    }
+    if (Array.isArray(node.branches)) {
+      for (const branch of node.branches) {
+        if (isPlainObject(branch)) walk(branch.then);
+      }
+    }
+    if (isPlainObject(node.slots)) {
+      for (const slot of Object.values(node.slots)) {
+        if (isPlainObject(slot)) walk(slot.children);
+      }
+    }
+  };
+  walk(root);
+  return found;
+}
+
+function errorListFromErrors(errors: Record<string, unknown>): ActionErrorEntry[] {
+  const list: ActionErrorEntry[] = [];
+  for (const [field, raw] of Object.entries(errors)) {
+    const entry = isPlainObject(raw) ? (raw as JsonRecord) : {};
+    list.push({
+      field,
+      code: typeof entry.code === 'string' ? entry.code : 'VALIDATION_FAILED',
+      ...(typeof entry.message === 'string' ? { message: entry.message } : {}),
+      ...(typeof entry.messageKey === 'string' ? { messageKey: entry.messageKey } : {}),
+    });
+  }
+  return list;
 }
 
 function buildEventPayloadIndex(manifests?: readonly unknown[]): Map<string, NormalizedManifest> {
@@ -311,7 +386,8 @@ export class DocumentRuntime {
       diagnosticSink: (d) => this.emit(d),
     });
     this.forms = forms;
-    for (const form of formDeclarations(compiled)) {
+    const declarations = formDeclarations(compiled);
+    for (const form of declarations) {
       forms.registerForm({
         id: form.id,
         mode: form.mode,
@@ -320,7 +396,7 @@ export class DocumentRuntime {
         currentValues: this.state.values,
       });
     }
-    const knownFormIds = new Set([...formDeclarations(compiled).map((f) => f.id), ...(options.formIds ?? [])]);
+    const knownFormIds = new Set([...declarations.map((f) => f.id), ...(options.formIds ?? [])]);
 
     const allowedDataSources = options.allowedDataSources;
     this.dataSources = new DataSourceRuntime({
@@ -400,34 +476,92 @@ export class DocumentRuntime {
     return args;
   }
 
-  /** Dispatches a node event (trigger) with the given payload args. */
+  /**
+   * Dispatches a node event (trigger) with the given payload args. A `submit` trigger on a
+   * `ui/form` node routes through the single §7.3 submit pipeline (validation first, bound
+   * submit dispatch, `args.event = { values }`); every other trigger dispatches directly.
+   */
   async dispatchEvent(nodeKey: string, trigger: string, descriptor: unknown, eventArgs?: Record<string, unknown>): Promise<ActionResult> {
     const resolved = this.resolveDispatchNode(nodeKey, trigger, descriptor);
+    if (trigger === 'submit' && resolved.node !== null && resolved.node.type === 'ui/form') {
+      const node = resolved.node;
+      const formId = typeof node.id === 'string' && node.id !== ''
+        ? node.id
+        : typeof node.key === 'string' && node.key !== '' ? node.key : resolved.nodeKey;
+      if (this.forms.hasForm(formId)) {
+        const outcome = await this.runSubmitPipeline(formId, node, descriptor);
+        if (outcome.result !== undefined) return outcome.result;
+        return {
+          ok: outcome.valid,
+          data: null,
+          errors: outcome.errors,
+          errorList: errorListFromErrors(outcome.errors as Record<string, unknown>),
+          effects: [],
+        };
+      }
+    }
     const args = this.buildEventScopeArgs(resolved.node, trigger, eventArgs);
     const scope = this.currentScope({ args });
     return this.actions.dispatchList(descriptor, { scope, nodeKey: resolved.nodeKey, trigger });
   }
 
-  /** §7.3 submit pipeline: validate all; invalid -> emit invalid, no submit action. */
+  /**
+   * §7.3 submit pipeline entry point (`ui/form` submit event, `submit` command or form submit
+   * action): validates all fields (local rules + preserved server errors), emits `invalid` with
+   * `{ errors }` and skips the submit action when invalid, otherwise emits `submit` with
+   * `{ values }` and runs the form's submit action/command (explicit descriptor or the bound
+   * `ui/form.events.submit`) exactly once with `args.event = { values }`. Server errors from the
+   * action result are auto-mapped into `meta.errors`; double-submit is ignored while in flight.
+   */
   async submitForm(formId: string, submitDescriptor?: unknown): Promise<{ valid: boolean; errors: Record<string, unknown>; result?: ActionResult }> {
+    if (!this.forms.hasForm(formId)) {
+      this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId, `Unknown form '${formId}'.`));
+      return { valid: false, errors: {} };
+    }
+    const node = findFormNode(this.compiled.root, formId);
+    const outcome = await this.runSubmitPipeline(formId, node, submitDescriptor);
+    return {
+      valid: outcome.valid,
+      errors: outcome.errors,
+      ...(outcome.result !== undefined ? { result: outcome.result } : {}),
+    };
+  }
+
+  private async runSubmitPipeline(
+    formId: string,
+    node: JsonRecord | null,
+    submitDescriptor?: unknown,
+  ): Promise<{ valid: boolean; errors: Record<string, unknown>; result?: ActionResult }> {
     const form = this.forms.getForm(formId);
     if (form === undefined) {
       this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId, `Unknown form '${formId}'.`));
       return { valid: false, errors: {} };
     }
+    // §7.3 step 4: a second submit while one is pending is ignored with no state change.
     if (form.submitInFlight) return { valid: false, errors: { ...form.errors } };
     const validation = this.forms.validateAll(formId, this.currentScope());
     if (!validation.valid) {
+      // §7.3 step 3: invalid -> emit invalid, no submit emit, no submit action, no pending.
       this.host.events?.emit?.({ event: 'invalid', payload: { errors: validation.errors } });
       this.syncFormMeta(formId);
       return { valid: false, errors: validation.errors };
     }
-    this.host.events?.emit?.({ event: 'submit', payload: { values: cloneJsonValue(this.state.values) } });
+    // §7.3 step 4: valid -> emit submit with { values } and run the bound submit action once.
+    const values = cloneJsonValue(form.values) as Record<string, unknown>;
+    this.host.events?.emit?.({ event: 'submit', payload: { values } });
     this.syncFormMeta(formId);
-    if (submitDescriptor === undefined) return { valid: true, errors: {} };
+    const boundDescriptor = submitDescriptor !== undefined
+      ? submitDescriptor
+      : isPlainObject(node?.events) ? (node?.events as JsonRecord).submit : undefined;
+    if (boundDescriptor === undefined) return { valid: true, errors: {} };
+    const resolvedNodeKey = node !== null
+      ? (typeof node.id === 'string' && node.id !== '' ? node.id : typeof node.key === 'string' && node.key !== '' ? node.key : formId)
+      : formId;
+    const args = this.buildEventScopeArgs(node, 'submit', { values });
+    const scope = this.currentScope({ args });
     form.submitInFlight = true;
     try {
-      const result = await this.actions.dispatchList(submitDescriptor, { scope: this.currentScope(), nodeKey: formId, trigger: 'submit' });
+      const result = await this.actions.dispatchList(boundDescriptor, { scope, nodeKey: resolvedNodeKey, trigger: 'submit' });
       if (!result.ok) {
         this.forms.applyServerErrors(formId, result.errors, result.errorList);
         this.syncFormMeta(formId);

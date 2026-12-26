@@ -144,7 +144,9 @@ export function parseRange(value: unknown): VersionRange | null {
   const setsText = raw.split(' || ');
   const sets: Comparator[][] = [];
   for (const setText of setsText) {
-    const tokens = setText.split(' ');
+    // Comparators are separated by one or more ASCII spaces (spec/components-v1.md §4.3);
+    // tabs stay invalid because a token containing a tab fails partial-version parsing.
+    const tokens = setText.split(/ +/);
     if (tokens.some((token) => token.length === 0)) return null;
     const comparators: Comparator[] = [];
     let any = false;

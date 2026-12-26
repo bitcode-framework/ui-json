@@ -49,7 +49,7 @@ const runProbe = (cases, options = {}, fixtureOverrides = {}) =>
     options,
   );
 
-test('runner passes the real manifest: 8 implemented suites (770 cases) and 5 explicitly skipped suites (16 cases)', async () => {
+test('runner passes the real manifest: 12 implemented suites (792 cases) and 1 explicitly skipped suite (7 cases)', async () => {
   const { manifest, fixtures } = loadRealFixtures();
   const report = await runConformance({ manifest, fixtures });
 
@@ -117,6 +117,10 @@ test('runner passes the real manifest: 8 implemented suites (770 cases) and 5 ex
     ['profiles', ['profiles/sample.json', 'profiles/valid.json', 'profiles/rejections.json'], 36],
     ['router', ['router/sample.json', 'router/matching.json', 'router/guards-redirects.json', 'router/validation.json'], 90],
     ['styles', ['styles/sample.json', 'styles/catalog.json', 'styles/diagnostics.json'], 65],
+    ['logic', ['logic/sample.json'], 8],
+    ['actions', ['actions/sample.json'], 6],
+    ['ssr', ['ssr/sample.json'], 3],
+    ['data-sources', ['data-sources/sample.json'], 5],
     [
       'components',
       [
@@ -140,10 +144,6 @@ test('runner passes the real manifest: 8 implemented suites (770 cases) and 5 ex
   }
 
   const skipped = [
-    ['logic', 'logic/sample.json', 3],
-    ['actions', 'actions/sample.json', 2],
-    ['ssr', 'ssr/sample.json', 1],
-    ['data-sources', 'data-sources/sample.json', 3],
     ['codec', 'codec/sample.json', 7],
   ];
   for (const [suiteName, fixture, cases] of skipped) {
@@ -160,10 +160,10 @@ test('runner passes the real manifest: 8 implemented suites (770 cases) and 5 ex
     assert.match(suite.skippedCases[0].reason, /not implemented/);
   }
 
-  assert.equal(report.totalCases, 786);
-  assert.equal(report.totalPassed, 770);
+  assert.equal(report.totalCases, 799);
+  assert.equal(report.totalPassed, 792);
   assert.equal(report.totalFailed, 0);
-  assert.equal(report.totalSkipped, 16);
+  assert.equal(report.totalSkipped, 7);
 });
 
 test('suite filter and implemented suite selection behave explicitly', async () => {
@@ -192,15 +192,15 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   );
   assert.equal(textOnlyImplemented.ok, true);
   assert.equal(textOnlyImplemented.totalPassed, 133);
-  assert.equal(textOnlyImplemented.totalSkipped, 653);
+  assert.equal(textOnlyImplemented.totalSkipped, 666);
   assert.equal(
     textOnlyImplemented.suites.find((suite) => suite.suite === 'expressions')?.status,
     'skipped',
   );
 
-  const unsupported = await runConformance({ manifest, fixtures }, { implementedSuites: ['logic'] });
+  const unsupported = await runConformance({ manifest, fixtures }, { implementedSuites: ['codec'] });
   assert.equal(unsupported.ok, false);
-  assert.ok(unsupported.fatal.some((message) => /no executor for suite 'logic'/.test(message)));
+  assert.ok(unsupported.fatal.some((message) => /no executor for suite 'codec'/.test(message)));
 
   const unknownImplemented = await runConformance({ manifest, fixtures }, { implementedSuites: ['bogus'] });
   assert.equal(unknownImplemented.ok, false);
@@ -209,7 +209,7 @@ test('suite filter and implemented suite selection behave explicitly', async () 
   const nothingImplemented = await runConformance({ manifest, fixtures }, { implementedSuites: [] });
   assert.equal(nothingImplemented.ok, true);
   assert.equal(nothingImplemented.totalPassed, 0);
-  assert.equal(nothingImplemented.totalSkipped, 786);
+  assert.equal(nothingImplemented.totalSkipped, 799);
   assert.ok(nothingImplemented.suites.every((suite) => suite.status === 'skipped'));
 
   const unknownFilter = await runConformance({ manifest, fixtures }, { suites: ['bogus'] });

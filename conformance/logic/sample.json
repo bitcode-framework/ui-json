@@ -1,7 +1,7 @@
 {
   "specVersion": "v1",
   "name": "logicSample",
-  "description": "Logic fixtures: bounded loops, switch/match and collection steps. Reference runner reports explicit SKIP until logic execution is implemented.",
+  "description": "Logic fixtures: bounded loops, switch/match, expression computed and loop limits. Executed by the reference runner (WP-UJ-04).",
   "suite": "logic",
   "cases": [
     {
@@ -79,7 +79,142 @@
         }
       },
       "export": "bad",
-      "expect": { "kind": "error", "code": "LOGIC_STEP_FORBIDDEN" }
+      "expect": { "kind": "error", "code": "LOGIC_FORBIDDEN_CONSTRUCT" }
+    },
+    {
+      "id": "logic-for-range",
+      "description": "bounded for accumulates over an inclusive integer range",
+      "target": "logic/range.json",
+      "modules": {
+        "logic/range": {
+          "version": "1.0.0",
+          "computed": {
+            "sumTo": {
+              "params": ["n"],
+              "steps": [
+                { "let": "acc", "expr": "0" },
+                {
+                  "for": "i",
+                  "from": 1,
+                  "to": "args.n + 1",
+                  "steps": [
+                    { "let": "acc", "expr": "args.acc + args.i" }
+                  ]
+                },
+                { "return": "args.acc" }
+              ]
+            }
+          }
+        }
+      },
+      "export": "sumTo",
+      "args": [5],
+      "scope": { "values": {}, "meta": {} },
+      "expect": { "kind": "value", "value": 15 }
+    },
+    {
+      "id": "logic-match-default",
+      "description": "match routes on boolean conditions with a default branch",
+      "target": "logic/classify.json",
+      "modules": {
+        "logic/classify": {
+          "version": "1.0.0",
+          "computed": {
+            "classify": {
+              "params": ["n"],
+              "steps": [
+                {
+                  "match": [
+                    { "when": "args.n < 0", "then": { "return": "negative" } },
+                    { "when": "args.n == 0", "then": { "return": "zero" } }
+                  ],
+                  "default": { "return": "positive" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "classify",
+      "args": [0],
+      "scope": { "values": {}, "meta": {} },
+      "expect": { "kind": "value", "value": "zero" }
+    },
+    {
+      "id": "logic-expr-calls-sibling-computed",
+      "description": "an expr computed in one module calls a computed exported by another module",
+      "target": "logic/quad.json",
+      "modules": {
+        "logic/base": {
+          "version": "1.0.0",
+          "computed": {
+            "dbl": {
+              "params": ["x"],
+              "expr": "args.x * 2"
+            }
+          }
+        },
+        "logic/quad": {
+          "version": "1.0.0",
+          "computed": {
+            "quad": {
+              "params": ["x"],
+              "expr": "base.dbl(args.x) * 2"
+            }
+          }
+        }
+      },
+      "export": "quad",
+      "args": [3],
+      "scope": { "values": {}, "meta": {} },
+      "expect": { "kind": "value", "value": 12 }
+    },
+    {
+      "id": "logic-foreach-empty-branch",
+      "description": "forEach over an empty array takes the empty branch",
+      "target": "logic/first.json",
+      "modules": {
+        "logic/first": {
+          "version": "1.0.0",
+          "computed": {
+            "first": {
+              "params": ["rows"],
+              "steps": [
+                {
+                  "forEach": "row",
+                  "in": "args.rows",
+                  "steps": [{ "return": "args.row" }],
+                  "empty": { "return": "empty" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "first",
+      "args": [[]],
+      "scope": { "values": {}, "meta": {} },
+      "expect": { "kind": "value", "value": "empty" }
+    },
+    {
+      "id": "logic-arity-mismatch",
+      "description": "calling a computed with the wrong argument count fails loud",
+      "target": "logic/arity.json",
+      "modules": {
+        "logic/arity": {
+          "version": "1.0.0",
+          "computed": {
+            "plus": {
+              "params": ["a", "b"],
+              "expr": "args.a + args.b"
+            }
+          }
+        }
+      },
+      "export": "plus",
+      "args": [1],
+      "scope": { "values": {}, "meta": {} },
+      "expect": { "kind": "error", "code": "LOGIC_ARITY_MISMATCH" }
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "specVersion": "v1",
   "name": "actionsSample",
-  "description": "Action fixtures: deterministic ActionResult traces, hooks, timeout/cancel and failed-list stop. Reference runner reports explicit SKIP until action execution is implemented.",
+  "description": "Action fixtures: deterministic ActionResult traces, hooks, timeout/cancel and failed-list stop. Executed by the reference runner (WP-UJ-04).",
   "suite": "actions",
   "cases": [
     {
@@ -55,7 +55,11 @@
         "events": [
           {
             "type": "local",
-            "ok": true
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": ["save"]
           }
         ]
       }
@@ -87,6 +91,206 @@
       "expect": {
         "kind": "diagnostic",
         "code": "ACTION_TIMEOUT"
+      }
+    },
+    {
+      "id": "action-local-setvalue-emit",
+      "description": "local action mutates values and emits an event through the host sink",
+      "document": {
+        "name": "counter-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "bump",
+          "props": {
+            "textKey": "bump.label"
+          },
+          "events": {
+            "press": [
+              {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "setValue",
+                    "path": "values.count",
+                    "value": { "$expr": "values.count + 1" }
+                  },
+                  {
+                    "type": "emit",
+                    "event": "counted",
+                    "payload": { "$literal": { "n": 1 } }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": { "count": 1 },
+        "meta": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": ["bump"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "action-failed-list-stop",
+      "description": "a failing first action stops the list; later actions never run",
+      "document": {
+        "name": "stop-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "run",
+          "props": {
+            "textKey": "run.label"
+          },
+          "events": {
+            "press": [
+              {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "setMeta",
+                    "path": "meta.ui.result",
+                    "meta": { "$expr": "values.bad" }
+                  }
+                ]
+              },
+              {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "emit",
+                    "event": "second",
+                    "payload": { "$literal": {} }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": { "bad": "text" },
+        "meta": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [{ "code": "UI_EFFECT_PATH_ROOT_INVALID" }],
+            "pending": ["run"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "action-operation-success",
+      "description": "standalone operation action completes against the host adapter",
+      "document": {
+        "name": "op-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "go",
+          "props": {
+            "textKey": "go.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "operation",
+        "name": "records.save"
+      },
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "operation",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "action-conditional-branch",
+      "description": "conditional branch selects the else action when the condition is false",
+      "document": {
+        "name": "branch-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "decide",
+          "props": {
+            "textKey": "decide.label"
+          },
+          "events": {
+            "press": [
+              {
+                "if": "values.enabled",
+                "then": {
+                  "type": "local",
+                  "effects": [
+                    { "type": "emit", "event": "enabled", "payload": { "$literal": {} } }
+                  ]
+                },
+                "else": {
+                  "type": "local",
+                  "effects": [
+                    { "type": "emit", "event": "disabled", "payload": { "$literal": {} } }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": { "enabled": false },
+        "meta": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": ["decide"]
+          }
+        ]
       }
     }
   ]

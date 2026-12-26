@@ -1,7 +1,7 @@
 {
   "specVersion": "v1",
   "name": "ssrSample",
-  "description": "Minimal web-ssr fixture with expected HTML skeleton and client plan parity. Reference runner reports SKIP until WP-UJ-03/WP-UJ-05.",
+  "description": "web-ssr fixtures: HTML skeleton, client plan parity, hydration snapshot subset and safe error rendering. Executed by the reference runner (WP-UJ-04).",
   "suite": "ssr",
   "cases": [
     {
@@ -58,6 +58,89 @@
             },
             "inert": true
           }
+        },
+        "status": 200,
+        "snapshot": {
+          "locale": "en",
+          "dir": "ltr"
+        }
+      }
+    },
+    {
+      "id": "ssr-render-error-fallback",
+      "description": "a failing expression renders an accessible diagnostic fallback with SSR_RENDER_ERROR",
+      "document": {
+        "name": "bad",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": { "$expr": "nosuchFn(values.x)" }
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": ["local"],
+          "components": ["ui/text"]
+        }
+      },
+      "scope": {
+        "values": { "x": 1 },
+        "meta": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<div data-bc=\"ui/error\" role=\"alert\" data-bc-error=\"EXPR_CALL_UNKNOWN_FN\">Unknown function &#39;nosuchFn&#39;.</div>",
+        "status": 500,
+        "diagnostics": ["EXPR_CALL_UNKNOWN_FN", "SSR_RENDER_ERROR"]
+      }
+    },
+    {
+      "id": "ssr-escaping-and-input",
+      "description": "text and attribute values are HTML escaped; bound input values render from scope",
+      "document": {
+        "name": "esc",
+        "root": {
+          "type": "ui/card",
+          "children": [
+            { "type": "ui/heading", "props": { "textKey": "h.t", "headingLevel": 2 } },
+            { "type": "ui/text", "props": { "text": "Hello <World> & \"all\"" } },
+            {
+              "type": "ui/input-text",
+              "id": "inp",
+              "props": {
+                "name": "customer",
+                "value": { "$bind": "values.customer" },
+                "labelKey": "f.c"
+              }
+            }
+          ]
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": ["local"],
+          "components": ["ui/card", "ui/heading", "ui/text", "ui/input-text"]
+        }
+      },
+      "scope": {
+        "values": { "customer": "A\"B<C>" },
+        "meta": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<div data-bc=\"ui/card\"><h2 data-bc=\"ui/heading\" data-heading-level=\"2\">h.t</h2><div data-bc=\"ui/text\">Hello &lt;World&gt; &amp; &quot;all&quot;</div><input data-bc=\"ui/input-text\" id=\"inp\" name=\"customer\" value=\"A&quot;B&lt;C&gt;\" aria-label=\"f.c\"></div>",
+        "status": 200,
+        "snapshot": {
+          "values": { "customer": "A\"B<C>" }
         }
       }
     }

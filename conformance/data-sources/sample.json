@@ -1,7 +1,7 @@
 {
   "specVersion": "v1",
   "name": "dataSourcesSample",
-  "description": "Data-source fixtures: race/stale discard, dedup, when toggle, kind validation and SSR preload parity. Reference runner reports explicit SKIP until data-source execution is implemented.",
+  "description": "Data-source fixtures: race/stale discard, dedup, when toggle, kind validation and SSR preload parity. Executed by the reference runner (WP-UJ-04).",
   "suite": "data-sources",
   "cases": [
     {
@@ -21,18 +21,18 @@
             "onStart": [
               {
                 "type": "setMeta",
-                "path": "meta.ui.loading",
+                "path": "meta.ui",
                 "meta": {
-                  "$literal": true
+                  "$literal": { "loading": true }
                 }
               }
             ],
             "onSettled": [
               {
                 "type": "setMeta",
-                "path": "meta.ui.loading",
+                "path": "meta.ui",
                 "meta": {
-                  "$literal": false
+                  "$literal": { "loading": false }
                 }
               }
             ]
@@ -236,6 +236,142 @@
       "expect": {
         "kind": "diagnostic",
         "code": "DATA_SOURCE_KIND_INVALID"
+      }
+    },
+    {
+      "id": "ds-dedup-same-params",
+      "description": "a scope sync with identical evaluated params shares the in-flight request (no second host call)",
+      "document": {
+        "name": "dedup-page",
+        "root": {
+          "type": "ui/list",
+          "props": {
+            "textKey": "dedup.title"
+          }
+        },
+        "dataSources": {
+          "rows": {
+            "source": "values.q"
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "q": "x"
+        },
+        "meta": {},
+        "permissions": {
+          "allowedDataKeys": [
+            "rows"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "q": "x"
+            }
+          }
+        },
+        {
+          "type": "resolve",
+          "key": "rows",
+          "payload": [
+            {
+              "id": "1"
+            }
+          ]
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "rows",
+            "status": "success",
+            "requestId": 1,
+            "data": [
+              {
+                "id": "1"
+              }
+            ],
+            "stale": false
+          },
+          {
+            "key": "rows",
+            "status": "idle",
+            "requestId": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "ds-reject-error-status",
+      "description": "a rejected host request settles the source into error status",
+      "document": {
+        "name": "reject-page",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "textKey": "reject.title"
+          }
+        },
+        "dataSources": {
+          "detail": {
+            "source": "values.selected"
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "selected": "a1"
+        },
+        "meta": {},
+        "permissions": {
+          "allowedDataKeys": [
+            "detail"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "reject",
+          "key": "detail",
+          "error": {
+            "code": "HOST_DOWN",
+            "message": "boom"
+          }
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "detail",
+            "status": "error",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "detail",
+            "status": "idle",
+            "requestId": null
+          }
+        ]
       }
     }
   ]

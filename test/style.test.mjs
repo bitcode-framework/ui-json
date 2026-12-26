@@ -170,6 +170,40 @@ test('style gates express the profile capability matrix and manifest declaration
     declared: null,
   });
   assert.equal(styleGate('web', { profile: 'web', capabilities: { styles: { reactive: false } } }).manifestProvided, true);
+
+  // Checklist B F5: container queries are false-by-default on flutter/react-native
+  // (baseline + spec/profiles-v1.md §7); a host manifest may explicitly opt in.
+  assert.equal(profileSupportsFeature('flutter', 'containerQueries'), false);
+  assert.equal(profileSupportsFeature('react-native', 'containerQueries'), false);
+  assert.equal(profileSupportsFeature('web', 'containerQueries'), true);
+  assert.equal(featureSupported(styleGate('flutter'), 'containerQueries'), false);
+  assert.equal(featureSupported(styleGate('react-native'), 'containerQueries'), false);
+  const flutterOptIn = styleGate('flutter', {
+    profile: 'flutter',
+    capabilities: {
+      styles: {
+        reactive: true,
+        states: ['hover', 'focus', 'focusVisible', 'active', 'disabled', 'selected', 'invalid'],
+        breakpoints: ['sm', 'md', 'lg', 'xl'],
+        containerQueries: true,
+        transitions: true,
+        animations: true,
+        printBreaks: false,
+      },
+    },
+  });
+  assert.equal(featureSupported(flutterOptIn, 'containerQueries'), true);
+  const flutterPlain = parseClassName('cq-md:p-4', 'root.className', styleGate('flutter'));
+  assert.deepEqual(codes(flutterPlain.diagnostics), ['PROFILE_STYLE_UNSUPPORTED']);
+  const flutterHost = parseClassName('cq-md:p-4', 'root.className', flutterOptIn);
+  assert.deepEqual(flutterHost.diagnostics, []);
+  assert.deepEqual(flutterHost.layers.containerBreakpoints, { md: { padding: { $token: 'space.4' } } });
+  // Email/print never opt in: the normative matrix veto still applies.
+  const emailOptIn = styleGate('email', {
+    profile: 'email',
+    capabilities: { styles: { containerQueries: true } },
+  });
+  assert.equal(featureSupported(emailOptIn, 'containerQueries'), false);
 });
 
 test('parseClassName splits base, state, breakpoint and container layers with token values', () => {

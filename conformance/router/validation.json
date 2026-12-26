@@ -1488,6 +1488,57 @@
         "code": "ROUTER_UNKNOWN_ROUTE",
         "pathPattern": "^location$"
       }
+    },
+    {
+      "id": "router-validate-guard-forbidden-root",
+      "description": "async guard expr referencing values outside route scope is EXPR_PATH_UNAUTHORIZED (Checklist B F1)",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "guard": {
+              "key": "check",
+              "expr": "values.admin == true"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/a"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "EXPR_PATH_UNAUTHORIZED",
+        "pathPattern": "^routes\\[0\\]\\.guard\\.expr$"
+      }
+    },
+    {
+      "id": "router-validate-malformed-guard",
+      "description": "guard object that is neither boolean, expression nor async guard is invalid and never compiles to no-guard (Checklist B F1)",
+      "router": {
+        "name": "validation-router",
+        "routes": [
+          {
+            "path": "/a",
+            "name": "a",
+            "to": "app/a",
+            "guard": {
+              "$expr": "permissions.facts.canView"
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/a"
+      },
+      "expect": {
+        "kind": "diagnostic",
+        "code": "UI_SCHEMA_INVALID",
+        "pathPattern": "^routes\\[0\\]\\.guard$"
+      }
     }
   ]
 }

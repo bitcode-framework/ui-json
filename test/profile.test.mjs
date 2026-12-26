@@ -527,8 +527,13 @@ test('serializeHydrationSnapshot emits deterministic ordered JSON with escaped s
 
   // maxBytes above the hard cap is clamped, not rejected.
   assert.deepEqual(serializeHydrationSnapshot(snap, { maxBytes: 99999999 }).diagnostics, []);
-  // Invalid maxBytes falls back to the default bound.
-  assert.deepEqual(serializeHydrationSnapshot(snap, { maxBytes: -1 }).diagnostics, []);
+  // Checklist B F6: invalid maxBytes (non-positive / non-integer / non-finite) fails loud
+  // with a diagnostic instead of silently falling back to the default bound.
+  for (const invalidMaxBytes of [-5, 0, 1.5, NaN, Infinity]) {
+    const invalidMax = serializeHydrationSnapshot(snap, { maxBytes: invalidMaxBytes });
+    assert.equal(invalidMax.text, '');
+    assert.deepEqual(codePaths(invalidMax.diagnostics), ['UI_SCHEMA_INVALID@maxBytes']);
+  }
 
   const invalid = serializeHydrationSnapshot({ values: {} });
   assert.equal(invalid.text, '');

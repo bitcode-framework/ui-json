@@ -1444,6 +1444,39 @@
         "code": "ROUTER_UNKNOWN_ROUTE",
         "pathPattern": "^redirect\\.to$"
       }
+    },
+    {
+      "id": "router-guard-async-fail-closed",
+      "description": "async guard without a host resolver/clock fails closed as guard error, never an unguarded allow (Checklist B F1/F2)",
+      "router": {
+        "name": "guard-router",
+        "routes": [
+          {
+            "path": "/async",
+            "name": "asyncRoute",
+            "to": "app/async",
+            "guard": {
+              "key": "canView",
+              "timeoutMs": 1000
+            }
+          }
+        ]
+      },
+      "location": {
+        "path": "/async"
+      },
+      "expect": {
+        "kind": "route",
+        "name": null,
+        "path": "/async",
+        "params": {},
+        "query": {},
+        "matched": [],
+        "status": 500,
+        "guards": [
+          "error"
+        ]
+      }
     }
   ]
 }

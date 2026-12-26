@@ -126,6 +126,15 @@ test('semver helpers parse, compare, satisfy ranges and select the highest match
   assert.equal(sat('1.2.4', '1.2.3'), false);
   assert.equal(sat('1.5.0', '>=1.2.0 <2.0.0'), true);
   assert.equal(sat('2.0.0', '>=1.2.0 <2.0.0'), false);
+  // Checklist B F4: comparators may be separated by one or more ASCII spaces.
+  assert.equal(sat('1.5.0', '>=1.2.0  <2.0.0'), true);
+  assert.equal(sat('1.5.0', '>=1.2.0   <2.0.0'), true);
+  assert.equal(sat('2.0.0', '>=1.2.0  <2.0.0'), false);
+  assert.equal(sat('3.0.0', '>=1.2.0  <2.0.0 || >=3.0.0'), true);
+  assert.notEqual(parseRange('>=1.0.0  <2.0.0'), null);
+  // Tabs stay invalid (spec separates comparators with spaces); x-ranges stay unsupported.
+  assert.equal(parseRange('>=1.0.0\t<2.0.0'), null);
+  assert.equal(parseRange('1.2.x'), null);
   assert.equal(sat('9.9.9', '*'), true);
   assert.equal(sat('2.0.0', '0.1.0 || 2.0.0'), true);
   assert.equal(sat('1.5.0', '1.x'), false);

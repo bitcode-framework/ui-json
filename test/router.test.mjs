@@ -613,6 +613,7 @@ test('resolveRoute runs sync and async guards with input, timeout, error and abo
 
   const allow = await resolveRoute(compiled, '/async', {
     scope: scope(),
+    clock: createManualRouterClock(0),
     guardResolver: async () => true,
   });
   assert.equal(allow.status, 200);
@@ -620,6 +621,7 @@ test('resolveRoute runs sync and async guards with input, timeout, error and abo
 
   const deny = await resolveRoute(compiled, '/async', {
     scope: scope(),
+    clock: createManualRouterClock(0),
     guardResolver: async () => false,
   });
   assert.equal(deny.status, 403);
@@ -627,6 +629,7 @@ test('resolveRoute runs sync and async guards with input, timeout, error and abo
 
   const rejected = await resolveRoute(compiled, '/async', {
     scope: scope(),
+    clock: createManualRouterClock(0),
     guardResolver: async () => {
       throw new Error('boom');
     },
@@ -637,6 +640,7 @@ test('resolveRoute runs sync and async guards with input, timeout, error and abo
 
   const nonBoolean = await resolveRoute(compiled, '/async', {
     scope: scope(),
+    clock: createManualRouterClock(0),
     guardResolver: async () => 'yes',
   });
   assert.equal(nonBoolean.status, 500);
@@ -675,6 +679,7 @@ test('resolveRoute runs sync and async guards with input, timeout, error and abo
   let seen = null;
   const withInput = await resolveRoute(asyncRouter, '/items/42', {
     scope: scope(),
+    clock: createManualRouterClock(0),
     guardResolver: async (request) => {
       seen = request;
       return true;
@@ -726,6 +731,7 @@ test('resolveRoute runs sync and async guards with input, timeout, error and abo
   const abortPending = resolveRoute(compiled, '/async', {
     scope: scope(),
     signal: controller.signal,
+    clock: createManualRouterClock(0),
     guardResolver: () => new Promise(() => {}),
   });
   controller.abort();
@@ -818,4 +824,165 @@ test('resolveRoute validates requirements, inputs, malformed locations, error bo
   assert.equal(layout.status, 500);
   assert.deepEqual(codePaths(layout.diagnostics), ['ROUTER_SLOT_MISSING@outlet']);
   assert.match(layout.diagnostics[0].message, /Child outlet 'default' is not provided by layout app\/shell/);
+});
+
+test('Checklist B F1: async guard expr outside route scope fails closed without calling the resolver', async () => {
+  let calls = 0;
+  const router = {
+    name: 'f1',
+    routes: [
+      {
+        path: '/',
+        to: 'app/a',
+        name: 'a',
+        guard: { key: 'g', expr: 'values.admin == true' },
+      },
+    ],
+  };
+  // Static validation rejects the forbidden root before any resolution happens.
+  assert.deepEqual(codePaths(validateRouter(router)), ['EXPR_PATH_UNAUTHORIZED@routes[0].guard.expr']);
+
+  const forbidden = await resolveRoute(router, '/', {
+    scope: { permissions: { facts: {} } },
+    clock: createManualRouterClock(0),
+    guardResolver: async () => {
+      calls += 1;
+      return true;
+    },
+  });
+  assert.equal(forbidden.status, 500);
+  assert.equal(calls, 0);
+  assert.deepEqual(codePaths(forbidden.diagnostics), ['EXPR_PATH_UNAUTHORIZED@routes[0].guard.expr']);
+
+  // Defense in depth: even when a caller hand-builds a compiled plan that bypasses
+  // validation, an async guard expr evaluation error is ROUTER_GUARD_ERROR and the
+  // resolver is never invoked (spec/router-v1.md §4.1 expr-first rule).
+  const bypassed = compileRouter({
+    name: 'f1b',
+    routes: [{ path: '/', to: 'app/a', name: 'a', guard: { key: 'g', expr: 'permissions.facts.missingFlag' } }],
+  });
+  bypassed.diagnostics = [];
+  const evalError = await resolveRoute(bypassed, '/', {
+    scope: { permissions: { facts: {} } },
+    clock: createManualRouterClock(0),
+    guardResolver: async () => {
+      calls += 1;
+      return true;
+    },
+  });
+  assert.equal(evalError.status, 500);
+  assert.equal(calls, 0);
+  assert.deepEqual(evalError.guards, ['error']);
+  assert.deepEqual(codePaths(evalError.diagnostics), ['ROUTER_GUARD_ERROR@guard']);
+});
+
+test('Checklist B F1: malformed guard fails loud instead of resolving unguarded', async () => {
+  const router = {
+    name: 'f1m',
+    routes: [{ path: '/', to: 'app/a', name: 'a', guard: { $expr: 'values.admin == true' } }],
+  };
+  assert.deepEqual(codePaths(validateRouter(router)), ['UI_SCHEMA_INVALID@routes[0].guard']);
+  const compiled = compileRouter(router);
+  assert.equal(compiled.routes[0].guard, null);
+
+  for (const input of [router, compiled]) {
+    const resolution = await resolveRoute(input, '/', { scope: scope() });
+    assert.equal(resolution.status, 500);
+    assert.deepEqual(resolution.guards, []);
+    assert.deepEqual(codePaths(resolution.diagnostics), ['UI_SCHEMA_INVALID@routes[0].guard']);
+  }
+
+  // Non-guard compile errors do not trip the guard gate: resolution proceeds as before.
+  const otherError = compileRouter({
+    name: 'f1o',
+    routes: [{ path: 'no-slash', to: 'app/a', name: 'a' }],
+  });
+  assert.ok(otherError.diagnostics.some((diagnostic) => diagnostic.severity === 'error'));
+  const proceeded = await resolveRoute(otherError, '/no-slash', { scope: scope() });
+  assert.notEqual(proceeded.status, 500);
+});
+
+test('Checklist B F1: validateRouter rejects values/data/services roots in route-scope expressions', () => {
+  const mk = (extra) => ({ name: 'r', routes: [{ path: '/', to: 'app/a', name: 'a', ...extra }] });
+  const unauthorized = (router) =>
+    validateRouter(router).filter((diagnostic) => diagnostic.code === 'EXPR_PATH_UNAUTHORIZED');
+
+  assert.equal(unauthorized(mk({ guard: 'values.ok' })).length, 1);
+  assert.equal(unauthorized(mk({ guard: { kind: 'path', path: 'data.ok' } })).length, 1);
+  assert.equal(unauthorized(mk({ guard: { key: 'g', expr: 'services.ok == true' } })).length, 1);
+  assert.equal(unauthorized(mk({ guard: { key: 'g', input: { x: { $expr: 'values.x' } } } })).length, 1);
+  assert.equal(unauthorized(mk({ inputs: { x: { $expr: 'data.x' } } })).length, 1);
+  assert.equal(
+    unauthorized(mk({ redirect: { to: '/x', params: { id: { $expr: 'services.id' } } } })).length,
+    1,
+  );
+  assert.equal(
+    unauthorized(
+      mk({
+        requirements: {
+          dataSources: [{ key: 'k', source: 's/x', when: 'values.ok', preload: 'both' }],
+        },
+      }),
+    ).length,
+    1,
+  );
+  // Nested occurrences inside ops/calls are found too, and clean scopes stay clean.
+  assert.equal(unauthorized(mk({ guard: 'not(values.ok)' })).length, 1);
+  assert.deepEqual(validateRouter(mk({ guard: 'permissions.facts.canView' })), []);
+  assert.deepEqual(
+    validateRouter(mk({ inputs: { x: { $expr: 'args.route.params.id' } } })),
+    [],
+  );
+  assert.deepEqual(validateRouter(mk({ guard: { key: 'g', expr: 'args.route.name == "a"' } })), []);
+});
+
+test('Checklist B F2: async guard without an injected clock fails loud instead of hanging', async () => {
+  const router = {
+    name: 'f2',
+    routes: [{ path: '/', to: 'app/a', name: 'a', guard: { key: 'g' } }],
+  };
+  let calls = 0;
+  const noClock = await resolveRoute(router, '/', {
+    scope: scope(),
+    guardResolver: async () => {
+      calls += 1;
+      return true;
+    },
+  });
+  assert.equal(noClock.status, 500);
+  assert.deepEqual(noClock.guards, ['error']);
+  assert.deepEqual(codePaths(noClock.diagnostics), ['ROUTER_GUARD_ERROR@guard']);
+  assert.match(noClock.diagnostics[0].message, /requires an injected clock with setTimeout/);
+  assert.equal(calls, 0);
+
+  // A clock without setTimeout is equally insufficient (now() alone cannot arm the timeout).
+  const nowOnly = await resolveRoute(router, '/', {
+    scope: scope(),
+    clock: { now: () => 0 },
+    guardResolver: async () => true,
+  });
+  assert.equal(nowOnly.status, 500);
+  assert.match(nowOnly.diagnostics[0].message, /requires an injected clock with setTimeout/);
+
+  // With a manual clock the timeout still fires deterministically (no hang, no real timers).
+  const clock = createManualRouterClock(0);
+  const pending = resolveRoute(router, '/', {
+    scope: scope(),
+    clock,
+    guardResolver: () => new Promise(() => {}),
+  });
+  assert.equal(clock.pendingCount(), 1);
+  clock.advance(10000);
+  const timedOut = await pending;
+  assert.equal(timedOut.status, 503);
+  assert.deepEqual(codePaths(timedOut.diagnostics), ['ROUTER_GUARD_TIMEOUT@guard']);
+
+  // Sync-only routes keep working without any clock.
+  const syncOnly = await resolveRoute(
+    { name: 's', routes: [{ path: '/', to: 'app/a', name: 'a', guard: true }] },
+    '/',
+    { scope: scope() },
+  );
+  assert.equal(syncOnly.status, 200);
+  assert.deepEqual(syncOnly.guards, ['allow']);
 });

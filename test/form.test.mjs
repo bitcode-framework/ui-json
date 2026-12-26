@@ -213,6 +213,12 @@ test('compileValidationRuleList validates non-empty lists and prefixes item path
     { path: 'p[0]', type: 'required', mode: 'onChange' },
     { path: 'p[1]', type: 'email', mode: 'onChange' },
   ]);
+
+  // Checklist B F3: a rule that produced an error diagnostic is excluded from the
+  // returned descriptors (diagnostics kept) — no partially-populated `matches`.
+  const mixed = compileValidationRuleList([{ type: 'matches' }, { type: 'required' }], { path: 'p' });
+  assert.deepEqual(codePaths(mixed.diagnostics), ['VALIDATION_RULE_INVALID@p[0].pattern']);
+  assert.deepEqual(mixed.rules, [{ path: 'p[1]', type: 'required' }]);
 });
 
 test('compileFormValidation compiles rule maps with mode inheritance and error reporting', () => {
@@ -300,7 +306,8 @@ test('compileFieldRules overrides rule paths to the field path while keeping dia
     { resolveValidator: () => 'missing' },
   );
   assert.deepEqual(codePaths(failing.diagnostics), ['VALIDATION_VALIDATOR_UNRESOLVED@base[0].validator']);
-  assert.deepEqual(failing.rules, [{ path: 'field', type: 'custom', validator: 'v.x' }]);
+  // Checklist B F3: the unresolved-validator rule is excluded, diagnostic retained.
+  assert.deepEqual(failing.rules, []);
 });
 
 test('toValidationRuleDescriptor copies only defined fields in descriptor order', () => {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileDocument } from '../src/compiler/index.ts';
+import { CONCRETE_FORM_PATH_RE } from '../src/form/rules.ts';
 import { DOCUMENT_FORM_ID, DocumentRuntime, FormRuntime, executeEffects } from '../src/runtime/index.ts';
 
 const host = { now: () => new Date(0), locale: 'en' };
@@ -666,4 +667,308 @@ test('form: mount runs one validation pass for onChange forms with non-empty ini
   const onSubmitRt = new DocumentRuntime(onSubmitCompiled, { host, evaluateHost: host });
   await onSubmitRt.mount();
   assert.deepEqual(onSubmitRt.state.meta.errors, {});
+});
+
+test('form: wildcard rule expansion uses bracket concrete paths (R4-F1)', async () => {
+  const compiled = compileDocument({
+    name: 'wildcard-bracket',
+    state: { lines: [{ qty: 0 }, { qty: 5 }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onChange', rules: { 'lines[*].qty': [{ type: 'min', value: 1 }] } },
+      },
+      children: [
+        { type: 'ui/input-number', props: { name: 'lines[0].qty', value: { $bind: 'values.lines[0].qty' }, labelKey: 'q0' } },
+        { type: 'ui/input-number', props: { name: 'lines[1].qty', value: { $bind: 'values.lines[1].qty' }, labelKey: 'q1' } },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const invalid = await rt.submitForm('f');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors), ['lines[0].qty']);
+  for (const path of Object.keys(invalid.errors)) assert.match(path, CONCRETE_FORM_PATH_RE);
+  assert.deepEqual(Object.keys(rt.forms.getForm('f').errors), ['lines[0].qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.errors), ['lines[0].qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['lines[0].qty', 'lines[1].qty']);
+
+  // validateField and onChange address the field by its concrete bracket name.
+  assert.equal(rt.forms.validateField('f', 'lines[0].qty', rt.currentScope()).code, 'VALIDATION_MIN');
+  assert.equal(rt.forms.validateField('f', 'lines.0.qty', rt.currentScope()), null);
+  rt.onFieldChange('f', 'lines[0].qty', 0);
+  assert.equal(rt.forms.getForm('f').errors['lines[0].qty'].code, 'VALIDATION_MIN');
+  assert.equal(rt.forms.getForm('f').errors['lines.0.qty'], undefined);
+  assert.equal(rt.state.meta.errors['lines[0].qty'].code, 'VALIDATION_MIN');
+  rt.onFieldChange('f', 'lines[0].qty', 2);
+  assert.equal(rt.forms.getForm('f').errors['lines[0].qty'], undefined);
+  assert.equal(rt.state.meta.errors['lines[0].qty'], undefined);
+
+  // resetForm clears the expanded bracket keys.
+  rt.resetForm('f');
+  assert.deepEqual(rt.state.meta.errors, {});
+  assert.deepEqual(rt.state.meta.touched, {});
+});
+
+test('form: nested wildcard rules expand every array level to bracket concrete paths (R4-F1)', async () => {
+  const compiled = compileDocument({
+    name: 'wildcard-nested',
+    state: { groups: [{ items: [{ qty: 0 }] }, { items: [{ qty: 0 }, { qty: 3 }] }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onSubmit', rules: { 'groups[*].items[*].qty': [{ type: 'min', value: 1 }] } },
+      },
+      children: [{ type: 'ui/text', props: { textKey: 'x.t' } }],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const result = await rt.submitForm('f');
+  assert.equal(result.valid, false);
+  assert.deepEqual(
+    Object.keys(result.errors).sort(),
+    ['groups[0].items[0].qty', 'groups[1].items[0].qty'],
+  );
+  for (const path of Object.keys(result.errors)) assert.match(path, CONCRETE_FORM_PATH_RE);
+});
+
+test('form: $for fields resolve per item to bracket concrete paths (R4-F2)', async () => {
+  const compiled = compileDocument({
+    name: 'for-paths',
+    state: { lines: [{ qty: 0 }, { qty: 0 }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onSubmit', rules: { 'lines[*].qty': [{ type: 'min', value: 1 }] } },
+      },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'ui/input-number',
+            props: { name: 'lines[0].qty', value: { $bind: 'values.lines[0].qty' }, labelKey: 'q' },
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const result = await rt.submitForm('f');
+  assert.equal(result.valid, false);
+  assert.deepEqual(Object.keys(result.errors).sort(), ['lines[0].qty', 'lines[1].qty']);
+  for (const path of Object.keys(result.errors)) assert.match(path, CONCRETE_FORM_PATH_RE);
+  assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['lines[0].qty', 'lines[1].qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.errors).sort(), ['lines[0].qty', 'lines[1].qty']);
+
+  // Relative field names inside $for resolve against the loop item.
+  const relative = compileDocument({
+    name: 'for-relative',
+    state: { lines: [{ qty: 0 }, { qty: 0 }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onSubmit', rules: { 'lines[*].qty': [{ type: 'min', value: 1 }] } },
+      },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'ui/input-number',
+            props: { name: 'qty', value: { $bind: 'values.lines[$index].qty' }, labelKey: 'q' },
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const relativeRt = new DocumentRuntime(relative, { host, evaluateHost: host });
+  const relativeResult = await relativeRt.submitForm('f');
+  assert.equal(relativeResult.valid, false);
+  assert.deepEqual(Object.keys(relativeResult.errors).sort(), ['lines[0].qty', 'lines[1].qty']);
+});
+
+test('form: $for where-excluded and $if-unmounted items are skipped per item path (R4-F2)', async () => {
+  const makeDoc = ({ show, lines, where }) => ({
+    name: 'for-where-paths',
+    state: { show, lines },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onSubmit', rules: { 'lines[*].qty': [{ type: 'min', value: 1 }] } },
+      },
+      children: [
+        {
+          $if: 'values.show',
+          then: {
+            $for: {
+              items: 'values.lines',
+              as: 'line',
+              index: 'i',
+              key: { kind: 'path', path: 'args.i' },
+              ...(where ? { where } : {}),
+            },
+            children: {
+              type: 'ui/input-number',
+              props: { name: 'lines[0].qty', value: { $bind: 'values.lines[0].qty' }, labelKey: 'q' },
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  // where excludes item 1: only item 0 is validated and touched.
+  const whereRt = new DocumentRuntime(
+    compileDocument(makeDoc({ show: true, lines: [{ qty: 0 }, { qty: 0, hidden: true }], where: '!args.line.hidden' }), { profile: 'web' }),
+    { host, evaluateHost: host },
+  );
+  const whereResult = await whereRt.submitForm('f');
+  assert.equal(whereResult.valid, false);
+  assert.deepEqual(Object.keys(whereResult.errors), ['lines[0].qty']);
+  assert.deepEqual(Object.keys(whereRt.state.meta.touched), ['lines[0].qty']);
+  assert.deepEqual(Object.keys(whereRt.state.meta.errors), ['lines[0].qty']);
+  whereRt.state.values.lines[0].qty = 2;
+  assert.equal((await whereRt.submitForm('f')).valid, true);
+
+  // $if false around the $for: no item validated, no error/touched entry.
+  const ifRt = new DocumentRuntime(
+    compileDocument(makeDoc({ show: false, lines: [{ qty: 0 }, { qty: 0 }] }), { profile: 'web' }),
+    { host, evaluateHost: host },
+  );
+  const ifResult = await ifRt.submitForm('f');
+  assert.equal(ifResult.valid, true);
+  assert.deepEqual(ifResult.errors, {});
+  assert.deepEqual(ifRt.state.meta.errors, {});
+  assert.deepEqual(ifRt.state.meta.touched, {});
+  ifRt.state.values.show = true;
+  const shown = await ifRt.submitForm('f');
+  assert.equal(shown.valid, false);
+  assert.deepEqual(Object.keys(shown.errors).sort(), ['lines[0].qty', 'lines[1].qty']);
+});
+
+test('form: nested $for fields resolve to per-item concrete paths (R4-F2)', async () => {
+  const compiled = compileDocument({
+    name: 'for-nested-paths',
+    state: { groups: [{ items: [{ qty: 0 }] }, { items: [{ qty: 0 }] }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onSubmit', rules: { 'groups[*].items[*].qty': [{ type: 'min', value: 1 }] } },
+      },
+      children: [
+        {
+          $for: { items: 'values.groups', as: 'group', index: 'gi', key: { kind: 'path', path: 'args.gi' } },
+          children: [
+            {
+              $for: { items: 'args.group.items', as: 'item', index: 'ii', key: { kind: 'path', path: 'args.ii' } },
+              children: {
+                type: 'ui/input-number',
+                props: { name: 'qty', value: { $bind: 'values.groups[0].items[0].qty' }, labelKey: 'q' },
+              },
+            },
+          ],
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const result = await rt.submitForm('f');
+  assert.equal(result.valid, false);
+  assert.deepEqual(
+    Object.keys(result.errors).sort(),
+    ['groups[0].items[0].qty', 'groups[1].items[0].qty'],
+  );
+  for (const path of Object.keys(result.errors)) assert.match(path, CONCRETE_FORM_PATH_RE);
+});
+
+test('form: field-level rules inside $for apply per item (R4-F2)', async () => {
+  for (const name of ['qty', 'lines[0].qty']) {
+    const compiled = compileDocument({
+      name: 'for-field-rules',
+      state: { lines: [{ qty: 0 }, { qty: 0 }] },
+      root: {
+        type: 'ui/form',
+        id: 'f',
+        props: { titleKey: 'f.t' },
+        children: [
+          {
+            $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+            children: {
+              type: 'ui/input-number',
+              props: {
+                name,
+                value: { $bind: 'values.lines[0].qty' },
+                labelKey: 'q',
+                rules: [{ type: 'min', value: 1 }],
+              },
+            },
+          },
+        ],
+      },
+    }, { profile: 'web' });
+    const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+    const result = await rt.submitForm('f');
+    assert.equal(result.valid, false, `name=${name}`);
+    assert.deepEqual(Object.keys(result.errors).sort(), ['lines[0].qty', 'lines[1].qty'], `name=${name}`);
+    for (const path of Object.keys(result.errors)) assert.match(path, CONCRETE_FORM_PATH_RE);
+    assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['lines[0].qty', 'lines[1].qty']);
+    rt.state.values.lines[0].qty = 2;
+    rt.state.values.lines[1].qty = 3;
+    assert.equal((await rt.submitForm('f')).valid, true, `name=${name}`);
+  }
+});
+
+test('form: an unmounted field server error does not block submit with or without a local rule (R4-F3)', async () => {
+  const makeDoc = (withRule, show) => ({
+    name: 'unmounted-server-error',
+    state: { show, name: 'Ada', email: 'a@b.co' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $if: 'values.show',
+          then: {
+            type: 'ui/input-text',
+            props: {
+              name: 'email',
+              value: { $bind: 'values.email' },
+              labelKey: 'e',
+              ...(withRule ? { rules: [{ type: 'required' }] } : {}),
+            },
+          },
+        },
+        { type: 'ui/input-text', props: { name: 'name', value: { $bind: 'values.name' }, labelKey: 'n' } },
+      ],
+    },
+  });
+
+  for (const withRule of [false, true]) {
+    const rt = new DocumentRuntime(compileDocument(makeDoc(withRule, false), { profile: 'web' }), { host, evaluateHost: host });
+    rt.forms.applyServerErrors('f', { email: 'server.dup' }, []);
+    const result = await rt.submitForm('f');
+    assert.equal(result.valid, true, `withRule=${withRule}`);
+    assert.deepEqual(result.errors, {});
+    assert.equal(rt.forms.getForm('f').errors.email.messageKey, 'server.dup');
+    assert.equal(rt.state.meta.errors.email.messageKey, 'server.dup');
+  }
+
+  // A mounted field server error (no local rule) still blocks submit.
+  const mounted = new DocumentRuntime(compileDocument(makeDoc(false, true), { profile: 'web' }), { host, evaluateHost: host });
+  mounted.forms.applyServerErrors('f', { email: 'server.dup' }, []);
+  const blocked = await mounted.submitForm('f');
+  assert.equal(blocked.valid, false);
+  assert.equal(blocked.errors.email.messageKey, 'server.dup');
 });

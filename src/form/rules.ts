@@ -313,7 +313,11 @@ export function compileValidationRuleList(
   raw.forEach((entry, index) => {
     const result = compileValidationRule(entry, { ...context, path: `${context.path}[${index}]` });
     diagnostics.push(...result.diagnostics);
-    if (result.rule !== null) rules.push(result.rule);
+    // Exclude descriptors whose rule produced an error-severity diagnostic: returning a
+    // partially-populated rule (e.g. `matches` without `pattern`) is a fail-open trap for
+    // standalone list consumers. Diagnostics are kept so callers can surface the reason.
+    const hasError = result.diagnostics.some((diagnostic) => diagnostic.severity === 'error');
+    if (result.rule !== null && !hasError) rules.push(result.rule);
   });
   return { rules, diagnostics };
 }

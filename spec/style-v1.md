@@ -445,14 +445,18 @@ Style AST layers before layer merging, with **no Tailwind runtime or dependency*
 
 ```
 className  := utilityToken (WS+ utilityToken)*
-utilityToken := [statePrefix ":"] [breakpointPrefix ":"] coreUtility
+utilityToken := [prefix ":"] coreUtility
+prefix := statePrefix | breakpointPrefix
 statePrefix := "hover" | "focus" | "focus-visible" | "active" | "disabled" | "selected" | "invalid"
 breakpointPrefix := "sm" | "md" | "lg" | "xl" | "cq-sm" | "cq-md" | "cq-lg" | "cq-xl"
 WS := ASCII space or tab
 ```
 
-- At most one state prefix and at most one breakpoint prefix per token (state first). Anything
-  else, uppercase characters, wildcard/arbitrary bracket values (`[...]`), or unknown prefixes is
+- At most **one** prefix per token: state, breakpoint and container prefixes are mutually
+  exclusive (the Style AST layers in §5/§8 have no combined state+breakpoint layer; state
+  overrides base and is overridden by container/breakpoint layers). A combined token such as
+  `hover:md:p-4` is therefore not representable and is `STYLE_CLASS_UNKNOWN`. Anything else,
+  uppercase characters, wildcard/arbitrary bracket values (`[...]`), or unknown prefixes is
   `STYLE_CLASS_UNKNOWN`.
 - `sm:`…`xl:` map to the `breakpoints` layer; `cq-sm:`…`cq-xl:` map to the `containerBreakpoints`
   layer. State prefixes map to the `states` layer (`focus-visible` -> `focusVisible`).

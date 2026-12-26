@@ -54,7 +54,9 @@ const MATRIX: Readonly<Record<string, MatrixRow>> = {
   flutter: {
     states: true,
     breakpoints: true,
-    containerQueries: true,
+    // Baseline is false-by-default with host opt-in (spec/profiles-v1.md §7, baseline.ts);
+    // an explicit host manifest may still declare containerQueries: true.
+    containerQueries: false,
     transitions: true,
     animations: true,
     reactive: true,
@@ -63,7 +65,7 @@ const MATRIX: Readonly<Record<string, MatrixRow>> = {
   'react-native': {
     states: true,
     breakpoints: true,
-    containerQueries: true,
+    containerQueries: false,
     transitions: true,
     animations: true,
     reactive: true,
@@ -152,6 +154,20 @@ export function featureSupported(
   feature: StyleCapabilityFeature,
   name?: string,
 ): boolean {
+  // Container queries are false-by-default on flutter/react-native (baseline), but a host
+  // manifest may explicitly opt in (spec/profiles-v1.md §7). The matrix row is only the
+  // default; an explicit manifest declaration wins for this feature (never on email/print,
+  // where the profile matrix is normative).
+  if (
+    feature === 'containerQueries' &&
+    gate.profile !== 'email' &&
+    gate.profile !== 'print' &&
+    gate.manifestProvided &&
+    gate.declared !== null &&
+    gate.declared.containerQueries === true
+  ) {
+    return true;
+  }
   if (!profileSupportsFeature(gate.profile, feature)) return false;
   if (feature === 'reactive') {
     if (gate.manifestProvided && gate.declared !== null && gate.declared.reactive === false) {

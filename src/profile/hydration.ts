@@ -1,6 +1,12 @@
 import type { Diagnostic } from '../expressions/errors.ts';
 import { deepEqual } from '../expressions/ast.ts';
-import { diagnosticSeverity, diagnosticSource, isPlainObject, type JsonRecord } from '../validation/common.ts';
+import {
+  diagnosticSeverity,
+  diagnosticSource,
+  isPlainObject,
+  makeDiagnostic,
+  type JsonRecord,
+} from '../validation/common.ts';
 
 export const HYDRATION_SNAPSHOT_FIELDS = [
   'values',
@@ -323,7 +329,16 @@ export function serializeHydrationSnapshot(
 ): HydrationSerializeResult {
   const diagnostics = validateHydrationSnapshot(snapshot);
   let maxBytes = options.maxBytes ?? HYDRATION_SNAPSHOT_DEFAULT_MAX_BYTES;
-  if (!Number.isInteger(maxBytes) || maxBytes <= 0) maxBytes = HYDRATION_SNAPSHOT_DEFAULT_MAX_BYTES;
+  if (!Number.isInteger(maxBytes) || maxBytes <= 0) {
+    diagnostics.push(
+      makeDiagnostic(
+        'UI_SCHEMA_INVALID',
+        'maxBytes',
+        `maxBytes must be a positive integer byte bound (got ${String(options.maxBytes)}).`,
+      ),
+    );
+    return { text: '', bytes: 0, diagnostics };
+  }
   if (maxBytes > HYDRATION_SNAPSHOT_HARD_MAX_BYTES) maxBytes = HYDRATION_SNAPSHOT_HARD_MAX_BYTES;
   if (diagnostics.length > 0) return { text: '', bytes: 0, diagnostics };
   const text = escapeJsonIsland(JSON.stringify(orderedSnapshot(snapshot)));

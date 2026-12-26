@@ -413,12 +413,10 @@ export function parseClassName(
       }
     }
     if (core === null || core.length === 0) {
+      // Covers unknown prefixes and combined multi-prefix tokens (e.g. `hover:md:p-4`):
+      // v1 allows at most one prefix per token (spec/style-v1.md §5/§8/§11.1), and the
+      // Style AST has no combined state+breakpoint layer to represent them.
       add('STYLE_CLASS_UNKNOWN', path, `Unknown className utility '${raw}'.`);
-      continue;
-    }
-    if (parts.length === 3) {
-      // Combined state + breakpoint utilities are not representable in v1 Style AST layers.
-      add('STYLE_CLASS_UNKNOWN', path, `Combined className utility '${raw}' is not supported.`);
       continue;
     }
     const match = matchUtility(core);

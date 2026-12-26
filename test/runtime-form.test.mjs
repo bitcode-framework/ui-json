@@ -1101,3 +1101,111 @@ test('form: a field named like the loop array resolves item-relative under $for 
   assert.deepEqual(Object.keys(both.errors), ['lines[1].lines']);
   assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['lines[0].lines', 'lines[1].lines']);
 });
+
+test('form: array-prefixed non-index field names resolve item-relative (R6-F1)', async () => {
+  const makeDoc = ({ name, where, formRule }) => ({
+    name: 'array-prefixed-no-index',
+    state: { lines: [{ lines: { qty: 0 }, hidden: false }, { lines: { qty: 0 }, hidden: true }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        ...(formRule ? { validation: { mode: 'onSubmit', rules: { 'lines[*].lines.qty': [{ type: 'min', value: 1 }] } } } : {}),
+      },
+      children: [
+        {
+          $for: {
+            items: 'values.lines',
+            as: 'line',
+            index: 'i',
+            key: { kind: 'path', path: 'args.i' },
+            ...(where ? { where: '!args.line.hidden' } : {}),
+          },
+          children: {
+            type: 'ui/input-number',
+            props: {
+              name,
+              value: { $bind: 'values.lines[0].lines.qty' },
+              labelKey: 'q',
+              ...(formRule ? {} : { rules: [{ type: 'min', value: 1 }] }),
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  // Field-level rule: lines.qty is item-relative (lines[i].lines.qty), one concrete path per item.
+  const rt = new DocumentRuntime(compileDocument(makeDoc({ name: 'lines.qty', where: false, formRule: false }), { profile: 'web' }), { host, evaluateHost: host });
+  const result = await rt.submitForm('f');
+  assert.equal(result.valid, false);
+  assert.deepEqual(Object.keys(result.errors).sort(), ['lines[0].lines.qty', 'lines[1].lines.qty']);
+  for (const path of Object.keys(result.errors)) assert.match(path, CONCRETE_FORM_PATH_RE);
+  assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['lines[0].lines.qty', 'lines[1].lines.qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.errors).sort(), ['lines[0].lines.qty', 'lines[1].lines.qty']);
+
+  // validateField / onFieldChange / dirty / resetForm use the same concrete item path.
+  assert.equal(rt.forms.validateField('f', 'lines[0].lines.qty', rt.currentScope()).code, 'VALIDATION_MIN');
+  assert.equal(rt.forms.validateField('f', 'lines.qty', rt.currentScope()), null);
+  rt.onFieldChange('f', 'lines[0].lines.qty', 5);
+  assert.equal(rt.forms.getForm('f').errors['lines[0].lines.qty'], undefined);
+  assert.equal(rt.forms.getForm('f').errors['lines.qty'], undefined);
+  assert.equal(rt.state.meta.dirty['lines[0].lines.qty'], true);
+  rt.state.values.lines[0].lines.qty = 5;
+  rt.state.values.lines[1].lines.qty = 5;
+  assert.equal((await rt.submitForm('f')).valid, true);
+  rt.resetForm('f');
+  assert.deepEqual(rt.state.meta.errors, {});
+  assert.deepEqual(rt.state.meta.touched, {});
+  assert.deepEqual(rt.state.meta.dirty, {});
+
+  // Form-level wildcard rule with the same field name.
+  const formRt = new DocumentRuntime(compileDocument(makeDoc({ name: 'lines.qty', where: false, formRule: true }), { profile: 'web' }), { host, evaluateHost: host });
+  const formResult = await formRt.submitForm('f');
+  assert.equal(formResult.valid, false);
+  assert.deepEqual(Object.keys(formResult.errors).sort(), ['lines[0].lines.qty', 'lines[1].lines.qty']);
+
+  // $for where: the hidden item's path is not validated or touched.
+  const whereRt = new DocumentRuntime(compileDocument(makeDoc({ name: 'lines.qty', where: true, formRule: false }), { profile: 'web' }), { host, evaluateHost: host });
+  const whereResult = await whereRt.submitForm('f');
+  assert.equal(whereResult.valid, false);
+  assert.deepEqual(Object.keys(whereResult.errors), ['lines[0].lines.qty']);
+  assert.deepEqual(Object.keys(whereRt.state.meta.touched), ['lines[0].lines.qty']);
+
+  // Nested property array path: values.order.lines + name order.lines.qty -> order.lines[i].order.lines.qty.
+  const nested = compileDocument({
+    name: 'nested-array-prefix-path',
+    state: { order: { lines: [{ order: { lines: { qty: 0 } } }, { order: { lines: { qty: 0 } } }] } },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.order.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'ui/input-number',
+            props: {
+              name: 'order.lines.qty',
+              value: { $bind: 'values.order.lines[0].order.lines.qty' },
+              labelKey: 'q',
+              rules: [{ type: 'min', value: 1 }],
+            },
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const nestedRt = new DocumentRuntime(nested, { host, evaluateHost: host });
+  const nestedResult = await nestedRt.submitForm('f');
+  assert.equal(nestedResult.valid, false);
+  assert.deepEqual(
+    Object.keys(nestedResult.errors).sort(),
+    ['order.lines[0].order.lines.qty', 'order.lines[1].order.lines.qty'],
+  );
+  assert.deepEqual(
+    Object.keys(nestedRt.state.meta.touched).sort(),
+    ['order.lines[0].order.lines.qty', 'order.lines[1].order.lines.qty'],
+  );
+});

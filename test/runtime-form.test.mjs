@@ -972,3 +972,132 @@ test('form: an unmounted field server error does not block submit with or withou
   assert.equal(blocked.valid, false);
   assert.equal(blocked.errors.email.messageKey, 'server.dup');
 });
+
+test('form: field-level rules in nested $for rebase per item (R5-F1)', async () => {
+  for (const items of ['args.group.items', '$self.items']) {
+    for (const name of ['qty', 'groups[0].items[0].qty']) {
+      const compiled = compileDocument({
+        name: 'nested-field-rules',
+        state: { groups: [{ items: [{ qty: 0 }] }, { items: [{ qty: 0 }] }] },
+        root: {
+          type: 'ui/form',
+          id: 'f',
+          props: { titleKey: 'f.t' },
+          children: [
+            {
+              $for: { items: 'values.groups', as: 'group', index: 'gi', key: { kind: 'path', path: 'args.gi' } },
+              children: [
+                {
+                  $for: { items, as: 'item', index: 'ii', key: { kind: 'path', path: 'args.ii' } },
+                  children: {
+                    type: 'ui/input-number',
+                    props: {
+                      name,
+                      value: { $bind: 'values.groups[0].items[0].qty' },
+                      labelKey: 'q',
+                      rules: [{ type: 'min', value: 1 }],
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      }, { profile: 'web' });
+      const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+      const result = await rt.submitForm('f');
+      assert.equal(result.valid, false, `${items}/${name}`);
+      assert.deepEqual(
+        Object.keys(result.errors).sort(),
+        ['groups[0].items[0].qty', 'groups[1].items[0].qty'],
+        `${items}/${name}`,
+      );
+      for (const path of Object.keys(result.errors)) assert.match(path, CONCRETE_FORM_PATH_RE);
+      assert.deepEqual(
+        Object.keys(rt.state.meta.touched).sort(),
+        ['groups[0].items[0].qty', 'groups[1].items[0].qty'],
+        `${items}/${name}`,
+      );
+      rt.state.values.groups[0].items[0].qty = 2;
+      rt.state.values.groups[1].items[0].qty = 2;
+      assert.equal((await rt.submitForm('f')).valid, true, `${items}/${name}`);
+    }
+  }
+});
+
+test('form: $for empty branch field-level rules use the parent scope (R5-F2)', async () => {
+  const makeDoc = () => ({
+    name: 'for-empty-field-rules',
+    state: { lines: [], note: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: { type: 'ui/input-number', props: { name: 'qty', value: { $bind: 'values.lines[0].qty' }, labelKey: 'q' } },
+          empty: {
+            type: 'ui/input-text',
+            props: { name: 'note', value: { $bind: 'values.note' }, labelKey: 'n', rules: [{ type: 'required' }] },
+          },
+        },
+      ],
+    },
+  });
+
+  const emptyRt = new DocumentRuntime(compileDocument(makeDoc(), { profile: 'web' }), { host, evaluateHost: host });
+  const emptyResult = await emptyRt.submitForm('f');
+  assert.equal(emptyResult.valid, false);
+  assert.deepEqual(Object.keys(emptyResult.errors), ['note']);
+  assert.equal(emptyResult.errors.note.code, 'VALIDATION_REQUIRED');
+  assert.deepEqual(Object.keys(emptyRt.state.meta.touched), ['note']);
+  emptyRt.state.values.note = 'ok';
+  assert.equal((await emptyRt.submitForm('f')).valid, true);
+
+  const nonEmptyRt = new DocumentRuntime(compileDocument(makeDoc(), { profile: 'web' }), { host, evaluateHost: host });
+  nonEmptyRt.state.values.lines = [{ qty: 1 }];
+  const nonEmptyResult = await nonEmptyRt.submitForm('f');
+  assert.equal(nonEmptyResult.valid, true);
+  assert.deepEqual(nonEmptyResult.errors, {});
+  assert.deepEqual(nonEmptyRt.state.meta.touched, {});
+  assert.deepEqual(nonEmptyRt.forms.getForm('f').errors, {});
+});
+
+test('form: a field named like the loop array resolves item-relative under $for where (R5-F3)', async () => {
+  const compiled = compileDocument({
+    name: 'name-eq-array',
+    state: { lines: [{ lines: 2, hidden: false }, { lines: 0, hidden: true }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: {
+            items: 'values.lines',
+            as: 'line',
+            index: 'i',
+            key: { kind: 'path', path: 'args.i' },
+            where: '!args.line.hidden',
+          },
+          children: {
+            type: 'ui/input-number',
+            props: { name: 'lines', value: { $bind: 'values.lines[0].lines' }, labelKey: 'q', rules: [{ type: 'min', value: 1 }] },
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const result = await rt.submitForm('f');
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.errors, {});
+  assert.deepEqual(Object.keys(rt.state.meta.touched), ['lines[0].lines']);
+
+  rt.state.values.lines[1].hidden = false;
+  const both = await rt.submitForm('f');
+  assert.equal(both.valid, false);
+  assert.deepEqual(Object.keys(both.errors), ['lines[1].lines']);
+  assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['lines[0].lines', 'lines[1].lines']);
+});

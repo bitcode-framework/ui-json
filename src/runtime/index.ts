@@ -3,12 +3,12 @@ export {
   createLogicRuntime,
   evaluateComputed,
   logicSourceFromCompiled,
-  tryParseReturnExpression,
   LOGIC_MAX_STEPS,
   LOGIC_MAX_DEPTH,
   LOGIC_MAX_ITERATIONS,
   LOGIC_MAX_SCOPE_BINDINGS,
 } from './logic.ts';
+export { canonicalJson, sha256Hex, hashContent } from './hash.ts';
 export { ActionExecutor, normalizeActionResult } from './actions.ts';
 export type { ActionExecutorOptions, ActionDispatchContext } from './actions.ts';
 export { executeEffects, evaluatePlanValue } from './effects.ts';
@@ -30,18 +30,34 @@ export type {
 export { DataSourceRuntime } from './data-sources.ts';
 export type { DataSourceDeclaration, DataSourceMeta, DataSourceRuntimeOptions, DataSourceStatus } from './data-sources.ts';
 export { OverlayManager } from './overlay.ts';
-export type { OverlayLayer, OverlayManagerOptions } from './overlay.ts';
+export type {
+  OverlayLayer,
+  OverlayManagerOptions,
+  OverlayFocusOptions,
+  OverlayFocusEvent,
+  OverlayFocusBookkeeping,
+} from './overlay.ts';
 export { KeepAliveCache, assertKeepAlivePolicy } from './keep-alive.ts';
 export type { KeepAliveOptions, KeepAlivePolicy, KeepAliveRouteEntry, RouteLifecycleEvent } from './keep-alive.ts';
 export {
   renderSsrDocument,
+  renderSsrDocumentAsync,
+  preloadSsrDataSources,
   compareHydrationPlans,
   compareHydrationSnapshotParity,
   escapeHtmlText,
   escapeHtmlAttribute,
   escapeJsonIsland,
 } from './ssr.ts';
-export type { SsrRenderOptions, SsrRenderResult, HydrationCompareResult } from './ssr.ts';
+export type {
+  SsrRenderOptions,
+  SsrRenderResult,
+  SsrRouteRenderInfo,
+  SsrRedirectInfo,
+  SsrPreloadOptions,
+  SsrPreloadResult,
+  HydrationCompareResult,
+} from './ssr.ts';
 export { DocumentRuntime, createDocumentRuntime } from './instance.ts';
 export type { DocumentRuntimeOptions } from './instance.ts';
 export { RuntimeError, isRuntimeError, runtimeError, diagnosticOf } from './errors.ts';

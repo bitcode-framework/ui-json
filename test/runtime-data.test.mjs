@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileDocument } from '../src/compiler/index.ts';
-import { DocumentRuntime } from '../src/runtime/index.ts';
+import { DataSourceRuntime, DocumentRuntime } from '../src/runtime/index.ts';
 
 async function flush(rounds = 200) {
   for (let i = 0; i < rounds; i += 1) await Promise.resolve();
@@ -158,4 +158,156 @@ test('ssr: escaping, heading level, bound input value and error fallback', async
   const failed = renderSsrDocument(bad, { scope: { values: { x: 1 }, meta: {} }, clock: 0 });
   assert.equal(failed.status, 500);
   assert.deepEqual(failed.diagnostics.map((d) => d.code).sort(), ['EXPR_CALL_UNKNOWN_FN', 'SSR_RENDER_ERROR']);
+});
+
+test('data-sources: permissions.allowedDataKeys and allowedDataSources deny before the host loader (M12)', async () => {
+  const host = { now: () => new Date(0), locale: 'en' };
+  const deniedByPermissions = deferredLoader();
+  const rt = new DocumentRuntime(ordersDocument(), {
+    host: { dataSources: deniedByPermissions },
+    evaluateHost: host,
+    initialValues: { query: 'open' },
+    permissions: { allowedDataKeys: [] },
+  });
+  await rt.mount();
+  assert.equal(deniedByPermissions.calls.length, 0);
+  const meta = rt.dataSources.metaFor('orders');
+  assert.equal(meta.status, 'error');
+  assert.equal(meta.error.code, 'EXPR_PATH_UNAUTHORIZED');
+
+  const deniedBySource = deferredLoader();
+  const rt2 = new DocumentRuntime(ordersDocument(), {
+    host: { dataSources: deniedBySource },
+    evaluateHost: host,
+    initialValues: { query: 'open' },
+    permissions: { allowedDataKeys: ['orders'] },
+    allowedDataSources: ['other.source'],
+  });
+  await rt2.mount();
+  assert.equal(deniedBySource.calls.length, 0);
+  assert.equal(rt2.dataSources.metaFor('orders').status, 'error');
+  assert.equal(rt2.dataSources.metaFor('orders').error.code, 'EXPR_PATH_UNAUTHORIZED');
+});
+
+test('data-sources: params dedup uses deep equality so object key order is irrelevant (M13)', async () => {
+  const host = { now: () => new Date(0), locale: 'en' };
+  let calls = 0;
+  const state = {
+    values: { filter: { a: 1, b: 2 } },
+    meta: {},
+    data: {},
+    services: {},
+    permissions: {},
+    args: {},
+    initialValues: { filter: { a: 1, b: 2 } },
+  };
+  const ds = new DataSourceRuntime({
+    host: { dataSources: { load: async () => { calls += 1; return { call: calls }; } } },
+    state,
+    evaluateHost: host,
+  });
+  ds.register({ key: 'rows', source: 's', params: { filter: { $expr: 'values.filter' } } });
+  await ds.syncKey('rows');
+  assert.equal(calls, 1);
+  state.values.filter = { b: 2, a: 1 };
+  await ds.syncKey('rows');
+  assert.equal(calls, 1, 'reordered keys with the same values must not refetch');
+  state.values.filter = { a: 2, b: 2 };
+  await ds.syncKey('rows');
+  assert.equal(calls, 2);
+
+  const loader = deferredLoader();
+  const state2 = {
+    values: { filter: { a: 1, b: 2 } },
+    meta: {},
+    data: {},
+    services: {},
+    permissions: {},
+    args: {},
+    initialValues: { filter: { a: 1, b: 2 } },
+  };
+  const ds2 = new DataSourceRuntime({ host: { dataSources: loader }, state: state2, evaluateHost: host });
+  ds2.register({ key: 'rows', source: 's', params: { filter: { $expr: 'values.filter' } } });
+  const first = ds2.syncKey('rows');
+  await flush();
+  state2.values.filter = { b: 2, a: 1 };
+  const second = ds2.syncKey('rows');
+  await flush();
+  assert.equal(loader.calls.length, 1, 'reordered params while in flight share the request');
+  loader.settleNext([{ id: 'shared' }]);
+  await Promise.all([first, second]);
+  assert.deepEqual(ds2.dataFor('rows'), [{ id: 'shared' }]);
+});
+
+test('data-sources: hydration initialData seeds success without refetch and unchanged params skip sync (M14)', async () => {
+  const host = { now: () => new Date(0), locale: 'en' };
+  const calls = [];
+  const labels = [];
+  const rt = new DocumentRuntime(ordersDocument({ params: { q: { $expr: 'values.query' } } }), {
+    host: {
+      dataSources: {
+        load: async (request) => {
+          calls.push(request.params);
+          return [{ query: request.params.q }];
+        },
+      },
+    },
+    evaluateHost: host,
+    initialValues: { query: 'open' },
+    initialData: { orders: [{ id: 'seed' }] },
+    dataSourceHookObserver: (key, hook) => labels.push(`${key}:${hook}`),
+  });
+  await rt.mount();
+  assert.equal(calls.length, 0);
+  assert.deepEqual(rt.dataSources.dataFor('orders'), [{ id: 'seed' }]);
+  assert.equal(rt.dataSources.metaFor('orders').status, 'success');
+  assert.equal(rt.dataSources.metaFor('orders').requestId, null);
+  assert.deepEqual(labels, []);
+
+  await rt.syncDataSources();
+  assert.equal(calls.length, 0, 'sync with unchanged params keeps the seeded data');
+
+  rt.state.values.query = 'closed';
+  await rt.syncDataSources();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { q: 'closed' });
+  assert.deepEqual(rt.dataSources.dataFor('orders'), [{ query: 'closed' }]);
+
+  await rt.syncDataSources();
+  assert.equal(calls.length, 1, 'sync with the last successful params does not refetch');
+});
+
+test('data-sources: unknown kind fails loud before the host loader (N4)', async () => {
+  const loader = deferredLoader();
+  const rt = new DocumentRuntime(ordersDocument(), {
+    host: { dataSources: loader },
+    evaluateHost: { now: () => new Date(0), locale: 'en' },
+    initialValues: { query: 'open' },
+  });
+  rt.dataSources.register({ key: 'orders', source: 'values.query', kind: 'bogus-kind' });
+  await rt.mount();
+  assert.equal(loader.calls.length, 0);
+  const meta = rt.dataSources.metaFor('orders');
+  assert.equal(meta.status, 'error');
+  assert.equal(meta.error.code, 'DATA_SOURCE_KIND_INVALID');
+});
+
+test('data-sources: unmount cancels an in-flight load and aborts its signal (B8)', async () => {
+  const loader = deferredLoader();
+  const rt = new DocumentRuntime(ordersDocument(), {
+    host: { dataSources: loader },
+    evaluateHost: { now: () => new Date(0), locale: 'en' },
+    initialValues: { query: 'open' },
+  });
+  const mounting = rt.mount();
+  await flush();
+  assert.equal(loader.calls.length, 1);
+  const signal = loader.calls[0].request.signal;
+  assert.equal(signal.aborted, false);
+  rt.unmount();
+  assert.equal(signal.aborted, true);
+  loader.settleNext([{ id: 'late' }]);
+  await mounting;
+  await flush();
+  assert.equal(rt.dataSources.dataFor('orders'), null);
 });

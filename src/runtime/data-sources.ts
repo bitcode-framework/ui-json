@@ -40,6 +40,8 @@ export interface DataSourceRuntimeOptions {
   canLoadSource?: (source: string, key: string) => boolean;
   /** Sequentially invoked (with lifecycle order) whenever a non-empty hook array is about to run. */
   hookObserver?: (key: string, hook: DataSourceHookName) => void;
+  /** SSR preload: hooks are inert (never executed, observer never called). */
+  hooksInert?: boolean;
 }
 
 interface Attempt {
@@ -77,8 +79,17 @@ function deepEqualJson(a: unknown, b: unknown): boolean {
   return false;
 }
 
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`;
+}
+
+/** Deep-equality key: key order in objects is irrelevant (spec/data-v1.md §1.1). */
 function paramsKey(params: Record<string, unknown>): string {
-  return JSON.stringify(params);
+  return canonicalJson(params);
 }
 
 function evalWhenValue(raw: unknown, scope: ExpressionScope, host: EvaluateHost): boolean {
@@ -98,6 +109,7 @@ export class DataSourceRuntime {
   private readonly attempts = new Map<string, Attempt>();
   private readonly requestCounters = new Map<string, number>();
   private readonly inFlightParams = new Map<string, string>();
+  private readonly lastSuccessKeys = new Map<string, string>();
   private readonly options: DataSourceRuntimeOptions;
 
   constructor(options: DataSourceRuntimeOptions) {
@@ -186,6 +198,7 @@ export class DataSourceRuntime {
   }
 
   private async runHook(declaration: DataSourceDeclaration, hook: DataSourceHookName, scope: ExpressionScope): Promise<void> {
+    if (this.options.hooksInert === true) return;
     const list = declaration[hook];
     if (!Array.isArray(list) || list.length === 0) return;
     this.options.hookObserver?.(declaration.key, hook);
@@ -219,6 +232,7 @@ export class DataSourceRuntime {
     }
     if (!enabled) {
       this.cancelInFlight(key);
+      this.lastSuccessKeys.delete(key);
       this.setMeta(key, { status: 'idle', error: null, requestId: this.currentRequestId(key) });
       return;
     }
@@ -228,6 +242,10 @@ export class DataSourceRuntime {
     if (existing !== undefined && this.inFlightParams.get(key) === keyString) {
       // Dedup: same source+params already in flight -> share that request.
       await existing.promise;
+      return;
+    }
+    // Same evaluated params as the last successful load -> nothing changed, keep data (spec/data-v1.md §1.1, §1.2).
+    if (existing === undefined && this.lastSuccessKeys.get(key) === keyString && this.metaFor(key)?.status === 'success') {
       return;
     }
     await this.startLoad(key, declaration, params, scope, false);
@@ -250,14 +268,40 @@ export class DataSourceRuntime {
       throw new RuntimeError('UI_DATASOURCE_UNKNOWN', `Unknown data source '${key}'.`);
     }
     this.cancelInFlight(key);
+    this.lastSuccessKeys.delete(key);
     this.options.state.data[key] = null;
     this.setMeta(key, { status: 'idle', error: null, requestId: this.currentRequestId(key), stale: true });
   }
 
   /** Seeds a preloaded payload (SSR hydration) without fetching or running hooks. */
   seed(key: string, payload: unknown, status: DataSourceStatus = 'success'): void {
-    if (status === 'success') this.options.state.data[key] = cloneJsonValue(payload);
+    if (status === 'success') {
+      this.options.state.data[key] = cloneJsonValue(payload);
+      const declaration = this.declarations.get(key);
+      if (declaration !== undefined) {
+        try {
+          const params = this.evaluateParams(declaration, this.scope());
+          this.lastSuccessKeys.set(key, paramsKey(params));
+        } catch {
+          // Seeded data remains usable; params key is only used to skip a redundant refetch.
+        }
+      }
+    } else {
+      this.lastSuccessKeys.delete(key);
+    }
     this.setMeta(key, { status, error: null, requestId: this.currentRequestId(key) });
+  }
+
+  /**
+   * Seeds `data.<key>` + `meta.data.<key>` from hydrated payloads (spec/data-v1.md §1.2).
+   * Seeded keys are not refetched while their evaluated params stay unchanged.
+   */
+  seedInitialData(initialData: Record<string, unknown>): void {
+    for (const [key, payload] of Object.entries(initialData)) {
+      if (!this.declarations.has(key)) continue;
+      if (!Object.hasOwn(this.options.state.data, key)) continue;
+      this.seed(key, payload, 'success');
+    }
   }
 
   cancelInFlight(key: string): void {
@@ -291,6 +335,8 @@ export class DataSourceRuntime {
     scope: ExpressionScope,
     _manual: boolean,
   ): Promise<void> {
+    // Supersede any previous in-flight attempt (params change, manual refresh): the
+    // prior request is aborted and its eventual result is discarded (spec/data-v1.md §1.1).
     this.cancelInFlight(key);
     const requestId = this.nextRequestId(key);
     const controller = createAbortController();
@@ -305,7 +351,18 @@ export class DataSourceRuntime {
       return;
     }
 
+    if (declaration.kind !== undefined && KIND_CHECKS[declaration.kind] === undefined) {
+      const code = 'DATA_SOURCE_KIND_INVALID';
+      this.lastSuccessKeys.delete(key);
+      this.setMeta(key, { status: 'error', error: { code, message: `Unknown data source kind '${declaration.kind}'.` }, requestId });
+      const resultScope = this.withResult(scope, { ok: false, data: null, errors: {}, errorList: [{ code }], effects: [] });
+      await this.runHookSafely(declaration, 'onError', resultScope);
+      await this.runHookSafely(declaration, 'onSettled', resultScope);
+      return;
+    }
+
     if (this.options.canLoadSource !== undefined && !this.options.canLoadSource(declaration.source, key)) {
+      this.lastSuccessKeys.delete(key);
       const errorEntry = { code: 'EXPR_PATH_UNAUTHORIZED', message: `Data source '${key}' is not permitted.` };
       this.setMeta(key, { status: 'error', error: errorEntry, requestId });
       const resultScope = this.withResult(scope, { ok: false, data: null, errors: {}, errorList: [{ code: errorEntry.code }], effects: [] });
@@ -342,6 +399,7 @@ export class DataSourceRuntime {
       this.inFlightParams.delete(key);
 
       if (failed !== null) {
+        this.lastSuccessKeys.delete(key);
         this.setMeta(key, { status: 'error', error: failed, requestId });
         const resultScope = this.withResult(scope, { ok: false, data: null, errors: {}, errorList: [{ code: failed.code, message: failed.message }], effects: [] });
         await this.runHookSafely(declaration, 'onError', resultScope);
@@ -353,6 +411,7 @@ export class DataSourceRuntime {
         const check = KIND_CHECKS[declaration.kind];
         if (check !== undefined && !check(payload)) {
           const code = 'DATA_SOURCE_KIND_INVALID';
+          this.lastSuccessKeys.delete(key);
           this.setMeta(key, { status: 'error', error: { code, message: `Payload kind does not match '${declaration.kind}'.` }, requestId });
           const resultScope = this.withResult(scope, { ok: false, data: null, errors: {}, errorList: [{ code }], effects: [] });
           await this.runHookSafely(declaration, 'onError', resultScope);
@@ -362,6 +421,7 @@ export class DataSourceRuntime {
       }
 
       this.options.state.data[key] = cloneJsonValue(payload);
+      this.lastSuccessKeys.set(key, paramsKey(params));
       this.setMeta(key, { status: 'success', error: null, requestId });
       const resultScope = this.withResult(scope, { ok: true, data: cloneJsonValue(payload), errors: {}, errorList: [], effects: [] });
       await this.runHookSafely(declaration, 'onSuccess', resultScope);

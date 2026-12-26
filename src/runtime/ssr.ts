@@ -5,7 +5,9 @@ import { buildHydrationSnapshot, serializeHydrationSnapshot, compareHydrationSna
 import { cloneJsonValue } from './json.ts';
 import { RuntimeError } from './errors.ts';
 import type { Diagnostic } from '../expressions/errors.ts';
-import type { ExpressionScope } from '../expressions/types.ts';
+import type { EvaluateHost, ExpressionScope } from '../expressions/types.ts';
+import { DataSourceRuntime, type DataSourceDeclaration } from './data-sources.ts';
+import type { RuntimeHost } from './types.ts';
 
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -130,6 +132,25 @@ function inputValueFor(node: JsonRecord, bindings: JsonRecord | undefined, scope
   return null;
 }
 
+export interface SsrRedirectInfo {
+  location: string;
+  replace?: boolean;
+}
+
+export interface SsrRouteRenderInfo {
+  name?: string | null;
+  path: string;
+  params?: Record<string, string>;
+  query?: Record<string, string>;
+  meta?: Record<string, unknown>;
+  status?: number;
+  redirect?: SsrRedirectInfo;
+  guardTimeout?: boolean;
+  forbidden?: boolean;
+  notFound?: boolean;
+  error?: boolean;
+}
+
 export interface SsrRenderOptions {
   scope?: ExpressionScope;
   /** Preloaded `data.<key>` payloads (written into the hydration snapshot). */
@@ -139,10 +160,21 @@ export interface SsrRenderOptions {
   locale?: string;
   dir?: 'ltr' | 'rtl';
   clock?: number;
-  route?: { name?: string | null; path: string; params?: Record<string, string>; query?: Record<string, string>; meta?: Record<string, unknown> };
+  route?: SsrRouteRenderInfo;
   catalogVersion?: string;
   head?: Record<string, unknown> | null;
   maxSnapshotBytes?: number;
+  /** Explicit HTTP status/route outcomes (spec/router-v1.md §10). */
+  status?: number;
+  redirect?: SsrRedirectInfo;
+  guardTimeout?: boolean;
+  forbidden?: boolean;
+  notFound?: boolean;
+  error?: boolean;
+  /** Extra SSR diagnostics (for example preload diagnostics) recorded in the snapshot. */
+  extraDiagnostics?: Diagnostic[];
+  /** Preload configuration for `renderSsrDocumentAsync` (ignored by the sync renderer). */
+  preload?: SsrPreloadOptions;
 }
 
 export interface SsrRenderResult {
@@ -152,6 +184,24 @@ export interface SsrRenderResult {
   snapshotText: string;
   diagnostics: Diagnostic[];
   status: number;
+  /** Redirect Location header (only when status is 302/303). */
+  location?: string;
+}
+
+export interface SsrPreloadOptions {
+  /** Injected host data-source loader (hooks are inert during SSR preload). */
+  loader?: RuntimeHost['dataSources'];
+  /** Permission gate per `source` (same semantics as DataSourceRuntime.canLoadSource). */
+  canLoadSource?: (source: string, key: string) => boolean;
+  evaluateHost?: EvaluateHost;
+  /** Explicit preload policy per key: `ssr` | `both` (load) or `client` (skip). */
+  preload?: Record<string, 'ssr' | 'both' | 'client'>;
+}
+
+export interface SsrPreloadResult {
+  preloadedData: Record<string, unknown>;
+  preloadedMetaData: Record<string, Record<string, unknown>>;
+  diagnostics: Diagnostic[];
 }
 
 function escapeAttrValue(value: unknown): string {
@@ -201,13 +251,11 @@ function renderAttributes(node: JsonRecord, scope: ExpressionScope): string {
   }
   const style = node.style;
   if (isPlainObject(style)) {
-    const css = styleToCss(style as Record<string, unknown>);
+    const base = isPlainObject((style as JsonRecord).base)
+      ? ((style as JsonRecord).base as Record<string, unknown>)
+      : (style as Record<string, unknown>);
+    const css = styleToCss(base);
     if (css !== '') attrs.push(`style="${escapeHtmlAttribute(css)}"`);
-    const base = (style as JsonRecord).base;
-    if (isPlainObject(base)) {
-      const baseCss = styleToCss(base as Record<string, unknown>);
-      if (baseCss !== '') attrs.push(`style="${escapeHtmlAttribute(baseCss)}"`);
-    }
   }
   return attrs.join(' ');
 }
@@ -340,6 +388,102 @@ function hasErrorPlan(plan: RenderPlanResult): boolean {
 }
 
 /**
+ * SSR data source preload (spec/data-v1.md §1.2, §1.1): loads enabled document sources
+ * plus route requirements whose preload policy is `ssr`/`both`, with all lifecycle hooks
+ * inert. `client` requirements are skipped (data stays null, status idle). Reuses the
+ * DataSourceRuntime lifecycle (generation, abort, stale discard, kind checks, permissions)
+ * without running hooks or effects.
+ */
+export async function preloadSsrDataSources(
+  compiled: CompiledDocument,
+  options: SsrPreloadOptions & { scope?: ExpressionScope } = {},
+): Promise<SsrPreloadResult> {
+  const scope = options.scope ?? {};
+  const initialMeta: JsonRecord = isPlainObject(scope.meta) ? cloneJsonValue(scope.meta) : {};
+  if (!isPlainObject(initialMeta.data)) initialMeta.data = {};
+  const initialData: JsonRecord = isPlainObject(scope.data) ? cloneJsonValue(scope.data) : {};
+  const state = {
+    values: isPlainObject(scope.values) ? cloneJsonValue(scope.values) : {},
+    meta: initialMeta,
+    data: initialData,
+    services: isPlainObject(scope.services) ? cloneJsonValue(scope.services) : {},
+    permissions: isPlainObject(scope.permissions) ? cloneJsonValue(scope.permissions) : {},
+    args: isPlainObject(scope.args) ? cloneJsonValue(scope.args) : {},
+    initialValues: isPlainObject(scope.values) ? cloneJsonValue(scope.values) : {},
+  };
+  const routeEntries = new Map<string, JsonRecord>();
+  for (const entry of compiled.requirements.route.dataSources ?? []) {
+    if (isPlainObject(entry) && typeof entry.key === 'string') routeEntries.set(entry.key, entry as JsonRecord);
+  }
+  const policyFor = (key: string): 'ssr' | 'both' | 'client' => {
+    const explicit = options.preload?.[key];
+    if (explicit !== undefined) return explicit;
+    const routeEntry = routeEntries.get(key);
+    const routePreload = routeEntry?.preload;
+    if (routePreload === 'client' || routePreload === 'ssr' || routePreload === 'both') return routePreload;
+    return 'ssr';
+  };
+  const declarations: DataSourceDeclaration[] = [];
+  const declaredKeys = new Set<string>();
+  for (const requirement of compiled.requirements.dataSources) {
+    declaredKeys.add(requirement.key);
+    const routeEntry = routeEntries.get(requirement.key);
+    const params = routeEntry !== undefined && routeEntry.params !== undefined ? routeEntry.params : requirement.params;
+    const when = routeEntry !== undefined && routeEntry.when !== undefined ? routeEntry.when : requirement.when;
+    declarations.push({
+      key: requirement.key,
+      source: requirement.source,
+      ...(requirement.kind !== undefined ? { kind: requirement.kind } : {}),
+      ...(params !== undefined ? { params } : {}),
+      ...(when !== undefined ? { when } : {}),
+    });
+  }
+  for (const [key, routeEntry] of routeEntries) {
+    if (declaredKeys.has(key)) continue;
+    if (typeof routeEntry.source !== 'string') continue;
+    declarations.push({
+      key,
+      source: routeEntry.source,
+      ...(typeof routeEntry.kind === 'string' ? { kind: routeEntry.kind } : {}),
+      ...(routeEntry.params !== undefined ? { params: routeEntry.params } : {}),
+      ...(routeEntry.when !== undefined ? { when: routeEntry.when } : {}),
+    });
+  }
+  const active: DataSourceDeclaration[] = [];
+  for (const declaration of declarations) {
+    if (policyFor(declaration.key) === 'client') {
+      if (!Object.hasOwn(state.data, declaration.key)) state.data[declaration.key] = null;
+      (state.meta.data as JsonRecord)[declaration.key] = { status: 'idle', error: null, requestId: null };
+      continue;
+    }
+    active.push(declaration);
+  }
+  const runtime = new DataSourceRuntime({
+    host: { dataSources: options.loader },
+    state,
+    evaluateHost: options.evaluateHost ?? {},
+    canLoadSource: options.canLoadSource,
+    hooksInert: true,
+  });
+  runtime.registerAll(active);
+  await runtime.sync();
+  const diagnostics: Diagnostic[] = [];
+  for (const key of runtime.keys()) {
+    const meta = runtime.metaFor(key);
+    if (meta !== undefined && meta.status === 'error' && isPlainObject(meta.error)) {
+      const code = typeof meta.error.code === 'string' ? meta.error.code : 'DATA_SOURCE_FAILED';
+      const message = typeof meta.error.message === 'string' ? meta.error.message : code;
+      diagnostics.push(makeDiagnostic(code, key, message));
+    }
+  }
+  return {
+    preloadedData: cloneJsonValue(state.data) as Record<string, unknown>,
+    preloadedMetaData: cloneJsonValue(state.meta.data) as Record<string, Record<string, unknown>>,
+    diagnostics,
+  };
+}
+
+/**
  * Reference SSR renderer (§3.1): renders `RenderPlan(web-ssr)` to escaped HTML,
  * emits the head block, and writes the hydration snapshot JSON island.
  * A node failure renders an accessible diagnostic fallback (`SSR_RENDER_ERROR`).
@@ -359,7 +503,7 @@ export function renderSsrDocument(compiled: CompiledDocument, options: SsrRender
   const plan = renderPlan(compiled, { profile: 'web-ssr', scope });
   const renderDiagnostics = collectRenderDiagnostics(plan);
   const errored = hasErrorPlan(plan);
-  const diagnostics: Diagnostic[] = [...renderDiagnostics];
+  const diagnostics: Diagnostic[] = [...(options.extraDiagnostics ?? []), ...renderDiagnostics];
   if (errored) {
     diagnostics.push(makeDiagnostic('SSR_RENDER_ERROR', 'root', 'SSR render failed; accessible diagnostic fallback emitted.'));
   }
@@ -411,11 +555,86 @@ export function renderSsrDocument(compiled: CompiledDocument, options: SsrRender
   const bodyHtml = renderNodeToHtml(plan.root, scope);
   const headHtml = buildHeadHtml(options.head ?? null, locale, dir);
   const snapshotIsland = `<script type="application/json" data-bc-hydration>${escapeJsonIsland(serialized.text)}</script>`;
-  const html = errored
-    ? `<html lang="${escapeHtmlAttribute(locale)}" dir="${dir}"><head>${headHtml}</head><body>${bodyHtml}${snapshotIsland}</body></html>`
-    : bodyHtml + (headHtml !== '' ? `<!--head:${headHtml}-->` : '') + snapshotIsland;
-  const status = errored ? 500 : 200;
-  return { html, plan, snapshot, snapshotText: serialized.text, diagnostics, status };
+
+  // SSR HTTP status mapping (spec/router-v1.md §10, spec/profiles-v1.md §3.1):
+  // redirect (302/303) -> guard timeout (503) -> render/guard error (500) ->
+  // forbidden (403) -> notFound (404) -> explicit status -> 200.
+  let status = 200;
+  let location: string | undefined;
+  const redirect = options.redirect ?? options.route?.redirect;
+  if (redirect !== undefined) {
+    location = redirect.location;
+    status = redirect.replace === true ? 303 : 302;
+  } else if (options.guardTimeout === true || options.route?.guardTimeout === true) {
+    status = 503;
+  } else if (errored || options.error === true || options.route?.error === true) {
+    status = 500;
+  } else if (options.forbidden === true || options.route?.forbidden === true) {
+    status = 403;
+  } else if (options.notFound === true || options.route?.notFound === true) {
+    status = 404;
+  } else {
+    const requested = options.status ?? options.route?.status;
+    if (requested === 302) status = 302;
+    else if (requested === 303) status = 303;
+    else if (requested === 403) status = 403;
+    else if (requested === 404) status = 404;
+    else if (requested === 500) status = 500;
+    else if (requested === 503) status = 503;
+    else status = 200;
+  }
+
+  // Redirect responses carry an empty body + Location header (router-v1 §10).
+  const html = status === 302 || status === 303
+    ? ''
+    : `<html lang="${escapeHtmlAttribute(locale)}" dir="${dir}"><head>${headHtml}</head><body>${bodyHtml}${snapshotIsland}</body></html>`;
+  return {
+    html,
+    plan,
+    snapshot,
+    snapshotText: serialized.text,
+    diagnostics,
+    status,
+    ...(location !== undefined ? { location } : {}),
+  };
+}
+
+/**
+ * Async SSR entry point that performs the data-source preload pass (injected loader,
+ * hooks inert, `ssr`/`both` loaded, `client` skipped) and then renders the full HTML
+ * document; use this when the document has client `dataSources` or route requirements.
+ */
+export async function renderSsrDocumentAsync(
+  compiled: CompiledDocument,
+  options: SsrRenderOptions = {},
+): Promise<SsrRenderResult> {
+  const mergedScope = buildSsrScope(options);
+  if (options.preload !== undefined && options.preload.loader !== undefined) {
+    const preload = await preloadSsrDataSources(compiled, {
+      ...options.preload,
+      scope: mergedScope,
+    });
+    const preloadedData = { ...(options.preloadedData ?? {}), ...preload.preloadedData };
+    const preloadedMetaData = { ...(options.preloadedMetaData ?? {}), ...preload.preloadedMetaData };
+    return renderSsrDocument(compiled, {
+      ...options,
+      preloadedData,
+      preloadedMetaData,
+      extraDiagnostics: [...(options.extraDiagnostics ?? []), ...preload.diagnostics],
+    });
+  }
+  return renderSsrDocument(compiled, options);
+}
+
+function buildSsrScope(options: SsrRenderOptions): ExpressionScope {
+  return {
+    values: options.scope?.values ?? {},
+    meta: options.scope?.meta ?? {},
+    data: options.scope?.data ?? {},
+    services: options.scope?.services ?? {},
+    permissions: options.scope?.permissions ?? {},
+    args: options.scope?.args ?? {},
+  };
 }
 
 export interface HydrationCompareResult {

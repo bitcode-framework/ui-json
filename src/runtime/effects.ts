@@ -1,13 +1,14 @@
-import { exprError } from '../expressions/errors.ts';
 import { evaluateExpression } from '../expressions/evaluate.ts';
 import { parseExpressionText } from '../expressions/text.ts';
-import type { EvaluateHost, Expression, ExpressionScope, LogicFunctionCall } from '../expressions/types.ts';
+import { parsePath, type PathAccessor } from '../expressions/path.ts';
+import { authorizePathAccess } from '../expressions/permission.ts';
+import type { EvaluateHost, Expression, ExpressionScope, LogicFunctionCall, PermissionSnapshot } from '../expressions/types.ts';
 import { compileValue, type CompiledValue } from '../compiler/value.ts';
 import { isCompiledValueMarker } from '../compiler/actions.ts';
 import { isPlainObject, type JsonRecord } from '../validation/common.ts';
 import { cloneJsonValue } from './json.ts';
 import { RuntimeError, diagnosticOf } from './errors.ts';
-import { getPathValue, setPathValue } from './form.ts';
+import { getPathValue } from './form.ts';
 import type { ActionResult, RuntimeAbortSignal, RuntimeHost } from './types.ts';
 
 export interface DocumentRuntimeState {
@@ -30,6 +31,8 @@ export interface EffectContext {
   dataSourceKeys?: ReadonlySet<string>;
   nodeIds?: ReadonlySet<string>;
   signal?: RuntimeAbortSignal;
+  /** When it returns true the effect array stops without running further effects. */
+  shouldCancel?: () => boolean;
   /** Form runtime accessors (wired by the document runtime). */
   resetForm?: (formId?: string) => void;
   knownFormIds?: ReadonlySet<string>;
@@ -45,6 +48,7 @@ export interface EffectOutcome {
 
 const META_RESERVED_WRITE_KEYS: ReadonlySet<string> = new Set([
   'pending', 'errors', 'touched', 'dirty', 'data', 'loading', 'loaded', 'hasData',
+  'mode', 'locale', 'dir',
 ]);
 
 const VALUE_ROOTS: ReadonlySet<string> = new Set(['values', 'meta', 'data', 'services', 'permissions', 'args']);
@@ -58,20 +62,16 @@ function evalAstIn(ast: Expression, scope: ExpressionScope, host: EvaluateHost):
   return evaluateExpression(ast, scope, host);
 }
 
-function parseTextExpr(text: string): Expression {
-  return parseExpressionText(text);
-}
-
 function evalPlanValue(raw: unknown, scope: ExpressionScope, host: EvaluateHost): unknown {
   if (raw === undefined) return undefined;
   if (isCompiledValueMarker(raw)) return evalCompiledValue(raw.$compiledValue, scope, host);
   if (isCompiledValue(raw)) return evalCompiledValue(raw, scope, host);
   if (isPlainObject(raw) && Object.hasOwn(raw, '$expr')) {
     const inner = raw['$expr'];
-    if (typeof inner === 'string') return evalAstIn(parseTextExpr(inner), scope, host);
+    if (typeof inner === 'string') return evalAstIn(parseExpressionText(inner), scope, host);
     if (isPlainObject(inner) && typeof inner.kind === 'string') return evalAstIn(inner as unknown as Expression, scope, host);
     if (isCompiledValue(inner)) return evalCompiledValue(inner, scope, host);
-    throw exprError('EXPR_NODE_INVALID', 'Invalid $expr plan value.');
+    throw new RuntimeError('EXPR_NODE_INVALID', 'Invalid $expr plan value.');
   }
   if (isPlainObject(raw) && Object.hasOwn(raw, '$literal')) {
     return cloneJsonValue(raw['$literal']);
@@ -88,17 +88,7 @@ function evalPlanValue(raw: unknown, scope: ExpressionScope, host: EvaluateHost)
     for (const [key, child] of Object.entries(raw)) out[key] = evalPlanValue(child, scope, host);
     return out;
   }
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim();
-    if (/^(?:values|meta|data|services|permissions|args|\$self|\$parent|\$root)(?:[.\[]|$)/.test(trimmed) || trimmed.includes('(')) {
-      try {
-        return evalAstIn(parseTextExpr(trimmed), scope, host);
-      } catch {
-        return raw;
-      }
-    }
-    return raw;
-  }
+  if (typeof raw === 'string') return raw;
   return cloneJsonValue(raw);
 }
 
@@ -131,53 +121,169 @@ function evalEffectValuePosition(raw: unknown, scope: ExpressionScope, host: Eva
   return evalPlanValue(raw, scope, host);
 }
 
-function pathRoot(path: unknown): string | null {
-  if (typeof path !== 'string') return null;
-  const dot = path.indexOf('.');
-  const bracket = path.indexOf('[');
-  const cut = dot === -1 ? (bracket === -1 ? path.length : bracket) : bracket === -1 ? dot : Math.min(dot, bracket);
-  const root = path.slice(0, cut);
-  return VALUE_ROOTS.has(root) || root.startsWith('$') ? root : root;
+function rootOfPath(path: string): string {
+  const match = /^([^.[\]]*)/.exec(path);
+  return match === null ? '' : (match[1] as string);
 }
 
-function segmentsAfterRoot(path: string): string[] {
-  const root = pathRoot(path) ?? '';
-  const rest = path.slice(root.length);
-  return rest.split('.').filter((s) => s !== '' && s !== undefined).map((s) => s.replace(/\[(\d+)\]$/, '$1'));
+type EffectPathParse =
+  | { ok: true; root: string; accessors: PathAccessor[] }
+  | { ok: false; code: string; message: string };
+
+function parseEffectPath(path: unknown): EffectPathParse {
+  if (typeof path !== 'string' || path === '') {
+    return { ok: false, code: 'EXPR_PATH_MALFORMED', message: 'Effect path must be a non-empty string.' };
+  }
+  const root = rootOfPath(path);
+  if (!VALUE_ROOTS.has(root)) {
+    return { ok: false, code: 'UI_EFFECT_PATH_ROOT_INVALID', message: `Effect path root '${root}' is not valid.` };
+  }
+  const parsed = parsePath(path);
+  if (!parsed.ok) {
+    return { ok: false, code: 'EXPR_PATH_MALFORMED', message: parsed.message };
+  }
+  return { ok: true, root: parsed.parsed.root, accessors: parsed.parsed.accessors };
 }
 
-function setStatePath(state: DocumentRuntimeState, path: string, value: unknown): void {
-  const root = pathRoot(path);
-  if (root === null) throw new RuntimeError('EXPR_PATH_MALFORMED', `Malformed effect path '${path}'.`);
-  let bucket: Record<string, unknown>;
+type ResolvedAccessor = { kind: 'property'; name: string } | { kind: 'index'; value: number };
+
+function resolveAccessors(accessors: readonly PathAccessor[], scope: ExpressionScope): ResolvedAccessor[] {
+  return accessors.map((accessor) => {
+    if (accessor.kind === 'property') return accessor;
+    if (typeof accessor.value === 'number') return { kind: 'index', value: accessor.value };
+    const sigilValue =
+      accessor.value === '$index' ? scope.$index
+        : accessor.value === '$self' ? scope.$self
+          : accessor.value === '$parent' ? scope.$parent
+            : scope.$root;
+    if (typeof sigilValue === 'number' && Number.isSafeInteger(sigilValue) && sigilValue >= 0) {
+      return { kind: 'index', value: sigilValue };
+    }
+    throw new RuntimeError('EXPR_PATH_MALFORMED', `Index sigil '${accessor.value}' did not resolve to a non-negative integer.`);
+  });
+}
+
+function relativePathOf(accessors: readonly ResolvedAccessor[]): string {
+  let out = '';
+  for (const accessor of accessors) {
+    if (accessor.kind === 'property') out += out === '' ? accessor.name : `.${accessor.name}`;
+    else out += `[${accessor.value}]`;
+  }
+  return out;
+}
+
+function stateBucket(state: DocumentRuntimeState, root: string): Record<string, unknown> {
   switch (root) {
-    case 'values': bucket = state.values; break;
-    case 'meta': bucket = state.meta; break;
-    case 'data': bucket = state.data; break;
-    case 'services': bucket = state.services; break;
-    case 'permissions': bucket = state.permissions; break;
-    case 'args': bucket = state.args; break;
+    case 'values': return state.values;
+    case 'meta': return state.meta;
+    case 'data': return state.data;
+    case 'services': return state.services;
+    case 'permissions': return state.permissions;
+    case 'args': return state.args;
     default:
       throw new RuntimeError('UI_EFFECT_PATH_ROOT_INVALID', `Effect path root '${root}' is not writable.`);
   }
-  const relative = segmentsAfterRoot(path).join('.');
-  if (relative === '') throw new RuntimeError('EXPR_PATH_MALFORMED', `Effect path '${path}' has no segments.`);
-  setPathValue(bucket, relative, value);
 }
 
-function getStatePath(state: DocumentRuntimeState, path: string): unknown {
-  const root = pathRoot(path);
-  if (root === null) return undefined;
-  const relative = segmentsAfterRoot(path).join('.');
-  switch (root) {
-    case 'values': return relative === '' ? state.values : getPathValue(state.values, relative);
-    case 'meta': return relative === '' ? state.meta : getPathValue(state.meta, relative);
-    case 'data': return relative === '' ? state.data : getPathValue(state.data, relative);
-    case 'services': return relative === '' ? state.services : getPathValue(state.services, relative);
-    case 'permissions': return relative === '' ? state.permissions : getPathValue(state.permissions, relative);
-    case 'args': return relative === '' ? state.args : getPathValue(state.args, relative);
-    default: return undefined;
+function getAccessorValue(container: unknown, accessors: readonly ResolvedAccessor[]): unknown {
+  let current: unknown = container;
+  for (const accessor of accessors) {
+    if (current === null || current === undefined) return undefined;
+    if (Array.isArray(current)) {
+      current = current[accessor.kind === 'index' ? accessor.value : Number(accessor.name)];
+    } else if (isPlainObject(current)) {
+      current = current[accessor.kind === 'property' ? accessor.name : String(accessor.value)];
+    } else {
+      return undefined;
+    }
   }
+  return current;
+}
+
+function setAccessorValue(container: Record<string, unknown> | unknown[], accessors: readonly ResolvedAccessor[], value: unknown): void {
+  let current: Record<string, unknown> | unknown[] = container;
+  for (let i = 0; i < accessors.length - 1; i += 1) {
+    const accessor = accessors[i] as ResolvedAccessor;
+    const next = accessors[i + 1] as ResolvedAccessor;
+    const wantArray = next.kind === 'index';
+    const key = accessor.kind === 'property' ? accessor.name : accessor.value;
+    let child: unknown;
+    if (Array.isArray(current)) {
+      const index = typeof key === 'number' ? key : Number(key);
+      child = current[index];
+      if (child === undefined || child === null || typeof child !== 'object') {
+        child = wantArray ? [] : {};
+        current[index] = child;
+      }
+    } else {
+      const property = String(key);
+      child = current[property];
+      if (child === undefined || child === null || typeof child !== 'object') {
+        child = wantArray ? [] : {};
+        current[property] = child;
+      }
+    }
+    current = child as Record<string, unknown> | unknown[];
+  }
+  const last = accessors[accessors.length - 1] as ResolvedAccessor;
+  if (Array.isArray(current)) {
+    current[last.kind === 'index' ? last.value : Number(last.name)] = value;
+  } else {
+    current[last.kind === 'property' ? last.name : String(last.value)] = value;
+  }
+}
+
+function replaceObjectContents(target: Record<string, unknown>, source: unknown): void {
+  for (const key of Object.keys(target)) delete target[key];
+  if (isPlainObject(source)) {
+    for (const [key, value] of Object.entries(source)) target[key] = cloneJsonValue(value);
+  }
+}
+
+function deepEqualJson(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== typeof b) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, i) => deepEqualJson(item, b[i]));
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    return ka.every((key) => deepEqualJson(a[key], b[key]));
+  }
+  return false;
+}
+
+function updateDirtyForPath(state: DocumentRuntimeState, relativePath: string, accessors: readonly ResolvedAccessor[]): void {
+  if (!isPlainObject(state.meta.dirty)) state.meta.dirty = {};
+  const dirty = state.meta.dirty as JsonRecord;
+  if (accessors.length === 0) {
+    const keys = new Set<string>([
+      ...Object.keys(isPlainObject(state.values) ? state.values : {}),
+      ...Object.keys(isPlainObject(state.initialValues) ? state.initialValues : {}),
+    ]);
+    for (const key of keys) {
+      dirty[key] = !deepEqualJson(state.values[key], state.initialValues[key]);
+    }
+    return;
+  }
+  const current = getPathValue(state.values, relativePath);
+  const initial = getPathValue(state.initialValues, relativePath);
+  dirty[relativePath] = !deepEqualJson(current, initial);
+}
+
+function isValueWriteAllowed(permissions: Record<string, unknown>, accessors: readonly ResolvedAccessor[], value: unknown): boolean {
+  const snapshot = permissions as PermissionSnapshot;
+  if (accessors.length === 0) {
+    // Whole-root replacement: every written top-level field must be allowed.
+    if (!isPlainObject(value)) return false;
+    return Object.keys(value).every((key) =>
+      authorizePathAccess('values', { kind: 'property', name: key }, snapshot).allowed);
+  }
+  const first = accessors[0] as ResolvedAccessor;
+  if (first.kind !== 'property') return false;
+  return authorizePathAccess('values', first, snapshot).allowed;
 }
 
 interface EffectResult {
@@ -194,12 +300,27 @@ function failure(code: string, message: string, path?: string): EffectResult {
 function applySetValue(effect: JsonRecord, ctx: EffectContext): EffectResult {
   const path = effect.path;
   if (typeof path !== 'string') return failure('UI_EFFECT_PATH_ROOT_INVALID', 'setValue requires a string path.');
-  const root = pathRoot(path);
-  if (root !== 'values') return failure('UI_EFFECT_PATH_ROOT_INVALID', `setValue path must start with 'values.' (got '${path}').`, path);
+  if (rootOfPath(path) !== 'values') {
+    return failure('UI_EFFECT_PATH_ROOT_INVALID', `setValue path must start with 'values.' (got '${path}').`, path);
+  }
+  const parsed = parseEffectPath(path);
+  if (!parsed.ok) return failure(parsed.code, parsed.message, path);
   if (!Object.hasOwn(effect, 'value')) return failure('UI_SCHEMA_INVALID', 'setValue requires value.', path);
   try {
+    const accessors = resolveAccessors(parsed.accessors, ctx.scope);
     const value = evalEffectValuePosition(effect.value, ctx.scope, ctx.evaluateHost);
-    setStatePath(ctx.state, path, cloneJsonValue(value));
+    if (!isValueWriteAllowed(ctx.state.permissions, accessors, value)) {
+      return failure('UI_BIND_INVALID', `Writing '${path}' is not permitted by permissions.allowedValueFields.`, path);
+    }
+    if (accessors.length === 0) {
+      if (!isPlainObject(value)) {
+        return failure('EXPR_PATH_MALFORMED', `setValue on the values root requires an object value.`, path);
+      }
+      replaceObjectContents(ctx.state.values, value);
+    } else {
+      setAccessorValue(ctx.state.values, accessors, cloneJsonValue(value));
+    }
+    updateDirtyForPath(ctx.state, relativePathOf(accessors), accessors);
     return { ok: true };
   } catch (error) {
     const d = diagnosticOf(error, 'ACTION_EFFECT_FAILED');
@@ -210,22 +331,28 @@ function applySetValue(effect: JsonRecord, ctx: EffectContext): EffectResult {
 function applySetMeta(effect: JsonRecord, ctx: EffectContext): EffectResult {
   const path = effect.path;
   if (typeof path !== 'string') return failure('UI_EFFECT_PATH_ROOT_INVALID', 'setMeta requires a string path.');
-  const root = pathRoot(path);
-  if (root !== 'meta') return failure('UI_EFFECT_PATH_ROOT_INVALID', `setMeta path must start with 'meta.' (got '${path}').`, path);
-  const segments = segmentsAfterRoot(path);
-  const first = segments[0];
+  if (rootOfPath(path) !== 'meta') {
+    return failure('UI_EFFECT_PATH_ROOT_INVALID', `setMeta path must start with 'meta.' (got '${path}').`, path);
+  }
+  const parsed = parseEffectPath(path);
+  if (!parsed.ok) return failure(parsed.code, parsed.message, path);
+  if (parsed.accessors.length === 0) {
+    return failure('EXPR_PATH_MALFORMED', 'setMeta requires a path below meta.', path);
+  }
+  const firstAccessor = parsed.accessors[0];
+  const first = firstAccessor?.kind === 'property' ? firstAccessor.name : undefined;
   if (first !== undefined && META_RESERVED_WRITE_KEYS.has(first)) {
     return failure('UI_META_RESERVED_WRITE', `meta.${first} is reserved and cannot be written by setMeta.`, path);
   }
   if (!Object.hasOwn(effect, 'meta') && !Object.hasOwn(effect, 'value')) return failure('UI_SCHEMA_INVALID', 'setMeta requires meta.', path);
   try {
+    const accessors = resolveAccessors(parsed.accessors, ctx.scope);
     const value = evalEffectValuePosition(Object.hasOwn(effect, 'meta') ? effect.meta : effect.value, ctx.scope, ctx.evaluateHost);
     if (!isPlainObject(value)) return failure('UI_EFFECT_PATH_ROOT_INVALID', 'setMeta value must be an object.', path);
-    const relative = segments.join('.');
-    const existing = relative === '' ? ctx.state.meta : getPathValue(ctx.state.meta, relative);
+    const existing = getAccessorValue(ctx.state.meta, accessors);
     const merged: JsonRecord = isPlainObject(existing) ? { ...existing } : {};
     for (const [key, child] of Object.entries(value)) merged[key] = cloneJsonValue(child);
-    setStatePath(ctx.state, path, merged);
+    setAccessorValue(ctx.state.meta, accessors, merged);
     return { ok: true };
   } catch (error) {
     const d = diagnosticOf(error, 'ACTION_EFFECT_FAILED');
@@ -235,12 +362,13 @@ function applySetMeta(effect: JsonRecord, ctx: EffectContext): EffectResult {
 
 function applySetError(effect: JsonRecord, ctx: EffectContext): EffectResult {
   const path = effect.path;
-  if (typeof path !== 'string') return failure('UI_EFFECT_PATH_ROOT_INVALID', 'setError requires a string path.');
-  const root = pathRoot(path);
-  if (root !== null && root !== 'values' && VALUE_ROOTS.has(root)) {
+  if (typeof path !== 'string' || path === '') return failure('UI_EFFECT_PATH_ROOT_INVALID', 'setError requires a string path.');
+  const root = rootOfPath(path);
+  if (VALUE_ROOTS.has(root) && root !== 'values') {
     return failure('UI_EFFECT_PATH_ROOT_INVALID', `setError path must be values-relative (got '${path}').`, path);
   }
-  const relative = root === 'values' ? segmentsAfterRoot(path).join('.') : path;
+  const relative = root === 'values' ? path.slice('values'.length).replace(/^\./, '') : path;
+  if (relative === '') return failure('EXPR_PATH_MALFORMED', 'setError requires a path below values.', path);
   if (!Object.hasOwn(effect, 'error') && !Object.hasOwn(effect, 'value')) {
     return failure('UI_SCHEMA_INVALID', 'setError requires error.', path);
   }
@@ -278,13 +406,6 @@ function applyResetForm(effect: JsonRecord, ctx: EffectContext): EffectResult {
   }
   try {
     ctx.resetForm(formId);
-    ctx.state.values = cloneJsonValue(ctx.state.initialValues) as Record<string, unknown>;
-    ctx.state.meta.errors = {};
-    ctx.state.meta.touched = {};
-    ctx.state.meta.dirty = {};
-    if (isPlainObject(ctx.state.meta.pending)) {
-      /* pending entries are owned by the action executor; keep them */
-    }
     return { ok: true };
   } catch (error) {
     const d = diagnosticOf(error, 'ACTION_EFFECT_FAILED');
@@ -518,6 +639,9 @@ export async function executeEffects(effects: unknown, ctx: EffectContext): Prom
   const list = Array.isArray(effects) ? effects : [];
   const diagnostics: EffectOutcome['diagnostics'] = [];
   for (const item of list) {
+    if (ctx.shouldCancel?.() === true) {
+      return { ok: false, diagnostics, failedCode: 'ACTION_CANCELLED' };
+    }
     if (!isPlainObject(item)) {
       diagnostics.push({ code: 'ACTION_EFFECT_FAILED', message: 'Effect entries must be objects.' });
       ctx.host.diagnosticSink?.(makeEffectDiagnostic('ACTION_EFFECT_FAILED', 'Effect entries must be objects.'));
@@ -531,11 +655,36 @@ export async function executeEffects(effects: unknown, ctx: EffectContext): Prom
       return { ok: false, diagnostics, failedCode: code };
     }
   }
+  if (ctx.shouldCancel?.() === true) {
+    return { ok: false, diagnostics, failedCode: 'ACTION_CANCELLED' };
+  }
   return { ok: true, diagnostics };
 }
 
 function makeEffectDiagnostic(code: string, message: string, path?: string): ReturnType<typeof diagnosticOf> {
   return diagnosticOf(new RuntimeError(code, message, path), code);
+}
+
+function getStatePath(state: DocumentRuntimeState, path: string): unknown {
+  if (typeof path !== 'string' || path === '') return undefined;
+  const root = rootOfPath(path);
+  if (!VALUE_ROOTS.has(root)) return undefined;
+  let bucket: Record<string, unknown>;
+  try {
+    bucket = stateBucket(state, root);
+  } catch {
+    return undefined;
+  }
+  const parsed = parsePath(path);
+  if (!parsed.ok) return undefined;
+  const resolved: ResolvedAccessor[] = [];
+  for (const accessor of parsed.parsed.accessors) {
+    if (accessor.kind === 'property') resolved.push(accessor);
+    else if (typeof accessor.value === 'number') resolved.push({ kind: 'index', value: accessor.value });
+    else return undefined;
+  }
+  if (resolved.length === 0) return bucket;
+  return getAccessorValue(bucket, resolved);
 }
 
 export { evalPlanValue as evaluatePlanValue, getStatePath };

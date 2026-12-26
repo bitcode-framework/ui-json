@@ -207,6 +207,8 @@ export interface LogicRuntimeOptions {
   uses?: Record<string, { path: string; version?: string; sha256?: string }>;
   /** External module contents keyed by local path (`logic@<path>` / `<module>::logic@<relative>`). */
   modules?: Record<string, unknown>;
+  /** Content digest used to verify `uses.sha256` pins. Defaults to canonical-JSON SHA-256 hex. */
+  hashContent?: (content: unknown) => string;
 }
 
 export interface DispatchScope extends ExpressionScope {

@@ -349,6 +349,12 @@ export interface FormRuntimeOptions {
   host?: EvaluateHost;
   resolveValidator?: ValidatorResolver;
   diagnosticSink?: RuntimeDiagnosticSink;
+  /**
+   * Live values tree shared with the document runtime (`DocumentRuntime.state.values`).
+   * When provided, every form instance reads/writes this same object so `setValue`
+   * and field edits stay in sync (spec/data-v1.md §7.3).
+   */
+  sharedValues?: Record<string, unknown>;
 }
 
 export class FormRuntime {
@@ -356,11 +362,13 @@ export class FormRuntime {
   private readonly host: EvaluateHost;
   private readonly resolveValidator: ValidatorResolver | undefined;
   private readonly sink: RuntimeDiagnosticSink | undefined;
+  private readonly sharedValues: Record<string, unknown> | undefined;
 
   constructor(options: FormRuntimeOptions = {}) {
     this.host = options.host ?? {};
     this.resolveValidator = options.resolveValidator;
     this.sink = options.diagnosticSink;
+    this.sharedValues = options.sharedValues;
   }
 
   registerForm(input: {
@@ -372,11 +380,12 @@ export class FormRuntime {
   }): FormInstanceState {
     const mode: ValidationMode =
       input.mode === 'onChange' || input.mode === 'onBlur' ? input.mode : 'onSubmit';
-    const initialValues = cloneJsonValue(input.initialValues ?? input.currentValues ?? {}) as Record<string, unknown>;
+    const initialValues = cloneJsonValue(input.initialValues ?? input.currentValues ?? this.sharedValues ?? {}) as Record<string, unknown>;
+    const liveValues = this.sharedValues ?? cloneJsonValue(initialValues) as Record<string, unknown>;
     const state: FormInstanceState = {
       id: input.id,
       mode,
-      values: cloneJsonValue(initialValues) as Record<string, unknown>,
+      values: liveValues,
       initialValues: cloneJsonValue(initialValues) as Record<string, unknown>,
       touched: {},
       dirty: {},
@@ -396,6 +405,10 @@ export class FormRuntime {
 
   hasForm(id: string): boolean {
     return this.instances.has(id);
+  }
+
+  hasAnyForm(): boolean {
+    return this.instances.size > 0;
   }
 
   private emit(diagnostic: Diagnostic): void {
@@ -469,14 +482,21 @@ export class FormRuntime {
     for (const pattern of Object.keys(form.rules)) {
       for (const field of expandWildcard(pattern, form.values)) fields.add(field);
     }
-    const errors: Record<string, ValidationErrorEntry> = {};
+    // §7.3 step 3: previously mapped server errors for fields that are not validated
+    // in this pass stay present and keep the form invalid.
+    const preserved: Record<string, ValidationErrorEntry> = {};
+    for (const [field, entry] of Object.entries(form.errors)) {
+      if (!fields.has(field)) preserved[field] = entry;
+    }
+    const localErrors: Record<string, ValidationErrorEntry> = {};
     for (const field of [...fields].sort()) {
       form.touched[field] = true;
       const first = this.validateField(formId, field, scope);
-      if (first !== null) errors[field] = first;
+      if (first !== null) localErrors[field] = first;
     }
-    form.errors = { ...errors };
-    return { valid: Object.keys(errors).length === 0, errors: cloneJsonValue(errors) as Record<string, ValidationErrorEntry> };
+    const combined: Record<string, ValidationErrorEntry> = { ...preserved, ...localErrors };
+    form.errors = combined;
+    return { valid: Object.keys(combined).length === 0, errors: cloneJsonValue(combined) as Record<string, ValidationErrorEntry> };
   }
 
   onFieldChange(formId: string, field: string, value: unknown, scope: ExpressionScope = {}): void {
@@ -495,18 +515,35 @@ export class FormRuntime {
     if (form.mode === 'onBlur' || form.mode === 'onChange' || form.submitted) this.validateField(formId, field, scope);
   }
 
-  resetForm(formId?: string): void {
+  /**
+   * Resets values in place (so a shared values tree keeps its identity) and clears
+   * errors/touched/dirty for this form only. Returns the values paths owned by the
+   * form so the document runtime can clear only those `meta.*` entries (spec/data-v1.md §7.3).
+   */
+  resetForm(formId?: string): string[] {
     const form = formId === undefined ? this.firstForm() : this.instances.get(formId);
     if (form === undefined) {
       this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId ?? '', 'Unknown form for resetForm.'));
-      return;
+      return [];
     }
-    form.values = cloneJsonValue(form.initialValues) as Record<string, unknown>;
+    const cleared = new Set<string>([
+      ...Object.keys(form.errors),
+      ...Object.keys(form.touched),
+      ...Object.keys(form.dirty),
+    ]);
+    for (const pattern of Object.keys(form.rules)) {
+      if (!pattern.includes('[*]')) { cleared.add(pattern); continue; }
+      for (const field of expandWildcard(pattern, form.values)) cleared.add(field);
+    }
+    const next = cloneJsonValue(form.initialValues) as Record<string, unknown>;
+    for (const key of Object.keys(form.values)) delete form.values[key];
+    for (const [key, value] of Object.entries(next)) form.values[key] = value;
     form.errors = {};
     form.touched = {};
     form.dirty = {};
     form.submitted = false;
     form.submitInFlight = false;
+    return [...cleared];
   }
 
   /** `setError` writes `meta.errors.<path>`; `null` clears. */

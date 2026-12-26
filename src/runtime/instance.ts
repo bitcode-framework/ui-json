@@ -1,7 +1,11 @@
-import type { CompiledDocument } from '../compiler/types.ts';
-import type { EvaluateHost, ExpressionScope } from '../expressions/types.ts';
+import type { CompiledDocument, CompiledNode } from '../compiler/types.ts';
+import type { CompiledValue } from '../compiler/value.ts';
+import { evaluateExpression } from '../expressions/evaluate.ts';
+import { authorizePathAccess } from '../expressions/permission.ts';
+import type { EvaluateHost, ExpressionScope, PermissionSnapshot } from '../expressions/types.ts';
 import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
-import { cloneJson } from '../compiler/value.ts';
+import { BUILTIN_NORMALIZED } from '../components/builtin.ts';
+import { normalizeManifest, type NormalizedManifest } from '../components/manifest.ts';
 import { LogicRuntime, logicSourceFromCompiled } from './logic.ts';
 import { ActionExecutor } from './actions.ts';
 import { FormRuntime, type FieldValidationRule } from './form.ts';
@@ -12,6 +16,7 @@ import type { ActionResult, RuntimeHost } from './types.ts';
 import { createAbortController } from './types.ts';
 import type { Diagnostic } from '../expressions/errors.ts';
 import { RuntimeError } from './errors.ts';
+import { cloneJsonValue } from './json.ts';
 
 export interface DocumentRuntimeOptions {
   host?: RuntimeHost;
@@ -29,8 +34,14 @@ export interface DocumentRuntimeOptions {
   logicsModules?: Record<string, unknown>;
   logicUses?: Record<string, { path: string; version?: string; sha256?: string }>;
   profileActions?: readonly string[] | null;
+  /** web-ssr/email/print: action/command/hook/effect descriptors are inert. */
+  profileInert?: boolean;
   /** Observes data-source hook execution (lifecycle labels) when hooks run. */
   dataSourceHookObserver?: (key: string, hook: 'onStart' | 'onSuccess' | 'onError' | 'onSettled') => void;
+  /** Custom component manifests used to resolve event payload declarations. */
+  manifests?: readonly unknown[];
+  /** Host allowlist of data source names (in addition to `permissions.allowedDataKeys`). */
+  allowedDataSources?: readonly string[];
 }
 
 function collectNodeIds(compiled: CompiledDocument): Set<string> {
@@ -45,13 +56,46 @@ function collectNodeIds(compiled: CompiledDocument): Set<string> {
   return ids;
 }
 
-function initialValuesFromCompiled(compiled: CompiledDocument): Record<string, unknown> {
+function evaluateStateValue(value: CompiledValue, scope: ExpressionScope, host: EvaluateHost): unknown {
+  switch (value.kind) {
+    case 'literal':
+      return cloneJsonValue(value.value);
+    case 'expr':
+      return evaluateExpression(value.ast, scope, host);
+    case 'array':
+      return value.items.map((item) => evaluateStateValue(item, scope, host));
+    case 'object': {
+      const out: JsonRecord = {};
+      for (const [key, child] of Object.entries(value.value)) out[key] = evaluateStateValue(child, scope, host);
+      return out;
+    }
+    case 'bind':
+      throw new RuntimeError('UI_BIND_NOT_BINDABLE', `State initializer cannot use $bind ('${value.path}').`);
+  }
+}
+
+/**
+ * Evaluates document `state` initializers (spec/data-v1.md §7.2 step 3): each `$expr` runs
+ * once with a scope containing only `args.<inputs>`; JSON literals are frozen as-is;
+ * expression failures are fail-loud (`EXPR_*`), never a silent null.
+ */
+function initialValuesFromCompiled(
+  compiled: CompiledDocument,
+  args: Record<string, unknown>,
+  host: EvaluateHost,
+): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   if (compiled.state === undefined) return values;
+  const scope: ExpressionScope = {
+    values: {},
+    meta: {},
+    data: {},
+    services: {},
+    permissions: {},
+    args: cloneJsonValue(args),
+  };
   for (const [name, declared] of Object.entries(compiled.state)) {
-    if (declared.kind === 'literal') values[name] = cloneJson(declared.value);
-    else if (declared.kind === 'object' || declared.kind === 'array') values[name] = cloneJson(declared);
-    else values[name] = null;
+    values[name] = evaluateStateValue(declared, scope, host);
   }
   return values;
 }
@@ -62,6 +106,7 @@ function dataSourceDeclarations(compiled: CompiledDocument): DataSourceDeclarati
     declarations.push({
       key: requirement.key,
       source: requirement.source,
+      ...(requirement.kind !== undefined ? { kind: requirement.kind } : {}),
       ...(requirement.params !== undefined ? { params: requirement.params } : {}),
       ...(requirement.when !== undefined ? { when: requirement.when } : {}),
       ...(requirement.onStart !== undefined ? { onStart: requirement.onStart } : {}),
@@ -73,26 +118,116 @@ function dataSourceDeclarations(compiled: CompiledDocument): DataSourceDeclarati
   return declarations;
 }
 
-function formDeclarations(compiled: CompiledDocument): Array<{ id: string; mode?: string; rules?: Record<string, FieldValidationRule[]> }> {
-  const forms: Array<{ id: string; mode?: string; rules?: Record<string, FieldValidationRule[]> }> = [];
-  const walk = (node: unknown): void => {
-    if (Array.isArray(node)) { node.forEach(walk); return; }
-    if (!isPlainObject(node)) return;
-    if (node.type === 'ui/form' && typeof node.id === 'string') {
-      const props = isPlainObject(node.props) ? (node.props as JsonRecord) : {};
-      const validation = props.validation;
-      let mode: string | undefined;
-      let rules: Record<string, FieldValidationRule[]> | undefined;
-      if (isPlainObject(validation)) {
-        if (typeof validation.mode === 'string') mode = validation.mode;
-        if (isPlainObject(validation.rules)) rules = validation.rules as Record<string, FieldValidationRule[]>;
+interface FormDeclaration {
+  id: string;
+  mode?: string;
+  rules: Record<string, FieldValidationRule[]>;
+}
+
+/**
+ * Derives form declarations from `compiled.validation` (the compiler strips
+ * `props.validation`/`props.rules` into `validationMap[<node key>]`):
+ * rules are grouped by values path, attached to the enclosing `ui/form` node.
+ */
+function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
+  const forms: FormDeclaration[] = [];
+  const byId = new Map<string, FormDeclaration>();
+  const addRules = (form: FormDeclaration, descriptors: readonly unknown[]): void => {
+    for (const raw of descriptors) {
+      if (!isPlainObject(raw)) continue;
+      const descriptor = raw as JsonRecord;
+      if (typeof descriptor.path !== 'string' || typeof descriptor.type !== 'string') continue;
+      if (typeof descriptor.mode === 'string') form.mode = descriptor.mode;
+      const rule: FieldValidationRule = { type: descriptor.type };
+      for (const [key, value] of Object.entries(descriptor)) {
+        if (key === 'path' || key === 'mode') continue;
+        rule[key] = cloneJsonValue(value);
       }
-      forms.push({ id: node.id, mode, rules });
+      if (!Object.hasOwn(form.rules, descriptor.path)) form.rules[descriptor.path] = [];
+      (form.rules[descriptor.path] as FieldValidationRule[]).push(rule);
     }
-    for (const child of Object.values(node)) walk(child);
   };
-  walk(compiled.root);
+  const walk = (node: unknown, formId: string | undefined): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, formId);
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    let currentForm = formId;
+    if (node.type === 'ui/form' && typeof node.id === 'string') {
+      const declaration: FormDeclaration = { id: node.id, rules: {} };
+      forms.push(declaration);
+      byId.set(node.id, declaration);
+      currentForm = node.id;
+    }
+    if (currentForm !== undefined && typeof node.key === 'string') {
+      const descriptors = compiled.validation[node.key];
+      const form = byId.get(currentForm);
+      if (form !== undefined && Array.isArray(descriptors)) addRules(form, descriptors);
+    }
+    for (const field of ['children', 'else', 'empty', 'fallback', 'callChildren']) {
+      const child = (node as JsonRecord)[field];
+      if (child !== undefined) walk(child, currentForm);
+    }
+    if (Array.isArray(node.branches)) {
+      for (const branch of node.branches) {
+        if (isPlainObject(branch)) walk(branch.then, currentForm);
+      }
+    }
+    if (isPlainObject(node.slots)) {
+      for (const slot of Object.values(node.slots)) {
+        if (isPlainObject(slot)) walk(slot.children, currentForm);
+      }
+    }
+  };
+  walk(compiled.root, undefined);
   return forms;
+}
+
+function findNodeForDispatch(root: CompiledNode, nodeKey: string, trigger: string, descriptor: unknown): JsonRecord | null {
+  let byId: JsonRecord | null = null;
+  let byKey: JsonRecord | null = null;
+  let byDescriptor: JsonRecord | null = null;
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    if (typeof node.kind === 'string' && typeof node.key === 'string') {
+      if (nodeKey !== '' && node.id === nodeKey && byId === null) byId = node;
+      if (nodeKey !== '' && node.key === nodeKey && byKey === null) byKey = node;
+      if (byDescriptor === null && isPlainObject(node.events) && Object.hasOwn(node.events, trigger) && node.events[trigger] === descriptor) {
+        byDescriptor = node;
+      }
+    }
+    for (const field of ['children', 'else', 'empty', 'fallback', 'callChildren']) {
+      const child = (node as JsonRecord)[field];
+      if (child !== undefined) walk(child);
+    }
+    if (Array.isArray(node.branches)) {
+      for (const branch of node.branches) {
+        if (isPlainObject(branch)) walk(branch.then);
+      }
+    }
+    if (isPlainObject(node.slots)) {
+      for (const slot of Object.values(node.slots)) {
+        if (isPlainObject(slot)) walk(slot.children);
+      }
+    }
+  };
+  walk(root);
+  return byId ?? byKey ?? byDescriptor;
+}
+
+function buildEventPayloadIndex(manifests?: readonly unknown[]): Map<string, NormalizedManifest> {
+  const index = new Map<string, NormalizedManifest>();
+  for (const [type, manifest] of Object.entries(BUILTIN_NORMALIZED)) index.set(type, manifest);
+  for (const raw of manifests ?? []) {
+    if (!isPlainObject(raw) || typeof raw.type !== 'string') continue;
+    index.set(raw.type, normalizeManifest(raw));
+  }
+  return index;
 }
 
 export class DocumentRuntime {
@@ -105,21 +240,29 @@ export class DocumentRuntime {
   private readonly host: RuntimeHost;
   private readonly evaluateHost: EvaluateHost;
   private readonly nodeScope: ExpressionScope;
+  private readonly compiled: CompiledDocument;
+  private readonly manifestIndex: Map<string, NormalizedManifest>;
+  private readonly initialValuesSnapshot: Record<string, unknown>;
 
   constructor(compiled: CompiledDocument, options: DocumentRuntimeOptions = {}) {
+    this.compiled = compiled;
     this.host = options.host ?? {};
     this.evaluateHost = options.evaluateHost ?? {};
+    this.manifestIndex = buildEventPayloadIndex(options.manifests);
 
-    const initialValues = options.initialValues ?? initialValuesFromCompiled(compiled);
+    const initialValues = options.initialValues !== undefined
+      ? options.initialValues
+      : initialValuesFromCompiled(compiled, options.args ?? {}, this.evaluateHost);
     this.state = {
-      values: cloneJson(initialValues) as Record<string, unknown>,
-      meta: cloneJson(options.initialMeta ?? {}) as Record<string, unknown>,
-      data: cloneJson(options.initialData ?? {}) as Record<string, unknown>,
-      services: cloneJson(options.services ?? {}) as Record<string, unknown>,
-      permissions: cloneJson(options.permissions ?? {}) as Record<string, unknown>,
-      args: cloneJson(options.args ?? {}) as Record<string, unknown>,
-      initialValues: cloneJson(initialValues) as Record<string, unknown>,
+      values: cloneJsonValue(initialValues) as Record<string, unknown>,
+      meta: cloneJsonValue(options.initialMeta ?? {}) as Record<string, unknown>,
+      data: cloneJsonValue(options.initialData ?? {}) as Record<string, unknown>,
+      services: cloneJsonValue(options.services ?? {}) as Record<string, unknown>,
+      permissions: cloneJsonValue(options.permissions ?? {}) as Record<string, unknown>,
+      args: cloneJsonValue(options.args ?? {}) as Record<string, unknown>,
+      initialValues: cloneJsonValue(initialValues) as Record<string, unknown>,
     };
+    this.initialValuesSnapshot = cloneJsonValue(initialValues) as Record<string, unknown>;
     if (!isPlainObject(this.state.meta.pending)) this.state.meta.pending = {};
     if (!isPlainObject(this.state.meta.errors)) this.state.meta.errors = {};
     if (!isPlainObject(this.state.meta.touched)) this.state.meta.touched = {};
@@ -148,6 +291,7 @@ export class DocumentRuntime {
 
     const forms = new FormRuntime({
       host: this.evaluateHost,
+      sharedValues: this.state.values,
       resolveValidator: (name) => {
         if (!this.logic.hasExport(name)) return null;
         if (this.logic.exportKind(name) !== 'computed') return null;
@@ -176,8 +320,9 @@ export class DocumentRuntime {
         currentValues: this.state.values,
       });
     }
-    const knownFormIds = new Set(forms instanceof FormRuntime ? [...formDeclarations(compiled).map((f) => f.id), ...(options.formIds ?? [])] : []);
+    const knownFormIds = new Set([...formDeclarations(compiled).map((f) => f.id), ...(options.formIds ?? [])]);
 
+    const allowedDataSources = options.allowedDataSources;
     this.dataSources = new DataSourceRuntime({
       host: this.host,
       state: this.state,
@@ -188,10 +333,17 @@ export class DocumentRuntime {
         resetForm: (formId) => this.resetForm(formId),
         knownFormIds,
       },
-      canLoadSource: undefined,
+      canLoadSource: (source, key) => {
+        if (allowedDataSources !== undefined && !allowedDataSources.includes(source)) return false;
+        const snapshot = this.state.permissions as PermissionSnapshot;
+        return authorizePathAccess('data', { kind: 'property', name: key }, snapshot).allowed;
+      },
       hookObserver: options.dataSourceHookObserver,
     });
     this.dataSources.registerAll(dataSourceDeclarations(compiled));
+    if (isPlainObject(options.initialData)) {
+      this.dataSources.seedInitialData(options.initialData as Record<string, unknown>);
+    }
 
     this.actions = new ActionExecutor({
       host: this.host,
@@ -206,6 +358,7 @@ export class DocumentRuntime {
       resetForm: (formId) => this.resetForm(formId),
       knownFormIds,
       profileActions: options.profileActions ?? null,
+      profileInert: options.profileInert === true,
     });
 
     this.overlays = new OverlayManager({ enabled: true });
@@ -227,10 +380,32 @@ export class DocumentRuntime {
     };
   }
 
+  private resolveDispatchNode(nodeKey: string, trigger: string, descriptor: unknown): { nodeKey: string; node: JsonRecord | null } {
+    const node = findNodeForDispatch(this.compiled.root, nodeKey, trigger, descriptor);
+    if (node === null) return { nodeKey: nodeKey === '' ? 'node' : nodeKey, node: null };
+    const resolvedKey = typeof node.id === 'string' ? node.id : typeof node.key === 'string' ? node.key : (nodeKey === '' ? 'node' : nodeKey);
+    return { nodeKey: resolvedKey, node };
+  }
+
+  /** Builds `args` per spec/data-v1.md §3.3: `args.event` always; `args.value` only when declared. */
+  private buildEventScopeArgs(node: JsonRecord | null, trigger: string, eventArgs?: Record<string, unknown>): Record<string, unknown> {
+    const event = eventArgs !== undefined ? cloneJsonValue(eventArgs) : {};
+    const args: Record<string, unknown> = { ...this.state.args, event };
+    const type = typeof node?.type === 'string' ? node.type : undefined;
+    const manifest = type !== undefined ? this.manifestIndex.get(type) : undefined;
+    const payloadDeclaration = manifest?.events?.[trigger]?.payload;
+    if (payloadDeclaration !== undefined && Object.hasOwn(payloadDeclaration, 'value')) {
+      args.value = event.value;
+    }
+    return args;
+  }
+
   /** Dispatches a node event (trigger) with the given payload args. */
   async dispatchEvent(nodeKey: string, trigger: string, descriptor: unknown, eventArgs?: Record<string, unknown>): Promise<ActionResult> {
-    const scope = this.currentScope(eventArgs !== undefined ? { args: { ...this.state.args, ...eventArgs } } : {});
-    return this.actions.dispatchList(descriptor, { scope, nodeKey, trigger });
+    const resolved = this.resolveDispatchNode(nodeKey, trigger, descriptor);
+    const args = this.buildEventScopeArgs(resolved.node, trigger, eventArgs);
+    const scope = this.currentScope({ args });
+    return this.actions.dispatchList(descriptor, { scope, nodeKey: resolved.nodeKey, trigger });
   }
 
   /** §7.3 submit pipeline: validate all; invalid -> emit invalid, no submit action. */
@@ -247,7 +422,7 @@ export class DocumentRuntime {
       this.syncFormMeta(formId);
       return { valid: false, errors: validation.errors };
     }
-    this.host.events?.emit?.({ event: 'submit', payload: { values: cloneJson(this.state.values) } });
+    this.host.events?.emit?.({ event: 'submit', payload: { values: cloneJsonValue(this.state.values) } });
     this.syncFormMeta(formId);
     if (submitDescriptor === undefined) return { valid: true, errors: {} };
     form.submitInFlight = true;
@@ -263,19 +438,42 @@ export class DocumentRuntime {
     }
   }
 
+  /** Field change bridge: updates form values/touched/dirty/validation and syncs `meta`. */
+  onFieldChange(formId: string, field: string, value: unknown): void {
+    if (!this.forms.hasForm(formId)) return;
+    this.forms.onFieldChange(formId, field, value, this.currentScope());
+    this.syncFormMeta(formId);
+  }
+
+  /** Field blur bridge: marks touched and validates per form mode. */
+  onFieldBlur(formId: string, field: string): void {
+    if (!this.forms.hasForm(formId)) return;
+    this.forms.onFieldBlur(formId, field, this.currentScope());
+    this.syncFormMeta(formId);
+  }
+
   resetForm(formId?: string): void {
-    this.forms.resetForm(formId);
-    const form = formId === undefined ? undefined : this.forms.getForm(formId);
-    if (form !== undefined) {
-      this.state.values = cloneJson(form.values) as Record<string, unknown>;
-      this.state.meta.errors = cloneJson(form.errors) as Record<string, unknown>;
-      this.state.meta.touched = cloneJson(form.touched) as Record<string, unknown>;
-      this.state.meta.dirty = cloneJson(form.dirty) as Record<string, unknown>;
-    } else {
-      this.state.values = cloneJson(this.state.initialValues) as Record<string, unknown>;
+    if (formId !== undefined && !this.forms.hasForm(formId)) {
+      this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId, `Unknown form '${formId}'.`));
+      return;
+    }
+    if (formId === undefined && !this.forms.hasAnyForm()) {
+      replaceValuesInPlace(this.state.values, this.initialValuesSnapshot);
       this.state.meta.errors = {};
       this.state.meta.touched = {};
       this.state.meta.dirty = {};
+      return;
+    }
+    const cleared = this.forms.resetForm(formId);
+    const form = formId === undefined ? undefined : this.forms.getForm(formId);
+    if (form !== undefined && this.state.values !== form.values) {
+      replaceValuesInPlace(this.state.values, form.values);
+    }
+    const clearedSet = new Set(cleared);
+    for (const bucket of [this.state.meta.errors, this.state.meta.touched, this.state.meta.dirty]) {
+      if (!isPlainObject(bucket)) continue;
+      for (const path of clearedSet) delete (bucket as JsonRecord)[path];
+      // Keep entries owned by other forms / generic server errors.
     }
   }
 
@@ -285,7 +483,7 @@ export class DocumentRuntime {
     this.state.meta.errors = { ...(isPlainObject(this.state.meta.errors) ? this.state.meta.errors : {}), ...form.errors };
     this.state.meta.touched = { ...(isPlainObject(this.state.meta.touched) ? this.state.meta.touched : {}), ...form.touched };
     this.state.meta.dirty = { ...(isPlainObject(this.state.meta.dirty) ? this.state.meta.dirty : {}), ...form.dirty };
-    this.state.values = form.values;
+    if (this.state.values !== form.values) replaceValuesInPlace(this.state.values, form.values);
   }
 
   /** Mounts the document runtime: loads enabled data sources. */
@@ -300,6 +498,7 @@ export class DocumentRuntime {
 
   /** Cancels all in-flight work (unmount). */
   unmount(): void {
+    this.actions.cancelAll();
     this.dataSources.cancelAll();
     this.overlays.reset();
   }
@@ -307,15 +506,20 @@ export class DocumentRuntime {
   /** Snapshot of runtime state for hydration seeding / tests. */
   snapshot(): { values: Record<string, unknown>; meta: Record<string, unknown>; data: Record<string, unknown> } {
     return {
-      values: cloneJson(this.state.values) as Record<string, unknown>,
-      meta: cloneJson(this.state.meta) as Record<string, unknown>,
-      data: cloneJson(this.state.data) as Record<string, unknown>,
+      values: cloneJsonValue(this.state.values) as Record<string, unknown>,
+      meta: cloneJsonValue(this.state.meta) as Record<string, unknown>,
+      data: cloneJsonValue(this.state.data) as Record<string, unknown>,
     };
   }
 
   createAbortSignal(): { signal: ReturnType<typeof createAbortController>['signal'] } {
     return { signal: createAbortController().signal };
   }
+}
+
+function replaceValuesInPlace(target: Record<string, unknown>, source: Record<string, unknown>): void {
+  for (const key of Object.keys(target)) delete target[key];
+  for (const [key, value] of Object.entries(source)) target[key] = cloneJsonValue(value);
 }
 
 export function createDocumentRuntime(compiled: CompiledDocument, options: DocumentRuntimeOptions = {}): DocumentRuntime {

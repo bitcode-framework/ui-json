@@ -459,6 +459,17 @@ re-run steps 1–3/state initializers or seed fields; preloaded dataSources foll
   `lines[1].qty`; when item keys are dynamic, the stable itemKey/index segment is used
   deterministically). `meta.errors`/`touched`/`dirty` entries are per instance path; resetting one
   item does not clear siblings. Duplicate item keys are `UI_FOR_KEY_DUPLICATE` (existing).
+- `$for` field name resolution: a field `name` inside a `$for` resolves per item against the loop
+  array path and the item's source index (`$index` semantics; `where` filters items without
+  reindexing). A name that starts with the loop array path plus an index/wildcard segment
+  (`lines[0].qty`, `lines[*].qty`, `lines[$index].qty`) is rebased to the current item's source
+  index; any other concrete values-relative path (`qty`) is relative to the item
+  (`lines[0].qty`, `lines[1].qty`). `$expr` names are evaluated per item; the loop `items`
+  expression must resolve to a values path (`values.…`, `args.<loopVar>.<path>`, `$self.<path>`)
+  for per-item resolution - unknown/non-values expressions stay conservative (treated as mounted,
+  path unrebased). `$for where`-excluded items and untaken `$if` branches are unmounted for that
+  item path: their rules are not validated and their `touched`/`errors` entries are not created,
+  while previously stored entries are retained.
 - Composite instances: field components inside a composite receive values via bindable inputs
   bound to caller values paths; errors/touched/dirty are keyed by the **outer** bound values path
   (`billing.address.zip`), not by internal `args` names. A composite with no caller binding keeps
@@ -476,7 +487,8 @@ re-run steps 1–3/state initializers or seed fields; preloaded dataSources foll
 - `$if` unmount: values, `meta.errors`, `meta.touched` and `meta.dirty` entries of an unmounted
   subtree are **retained** (not cleared, not validated while unmounted); remounting the same
   branch/path restores the same entries. Only `resetForm` (or explicit `setError null`/value reset)
-  clears them.
+  clears them. A mapped server error on an unmounted field (with or without a local rule for that
+  path) stays in `meta.errors` but is non-blocking: submit skips it and the form can be valid.
 - **Submit pipeline** (`ui/form` submit event, `submit` command or form submit action):
   1. Determine the form's mounted fields in deterministic document order (nested `$for` per item,
      composite per instance path).
@@ -537,9 +549,13 @@ below are closed, and server errors are auto-mapped (§2).
 - `rules` (optional map): values path -> non-empty array of rules. Path grammar supports concrete
   paths (`customer`, `lines[0].qty`, `billing.address.zip`) and the `[*]` wildcard segment
   meaning "every item at this array level" (`lines[*].qty` applies to each `lines[i].qty`
-  instance); wildcard keys never appear in `meta.errors` (concrete paths do). Invalid path syntax
-  is `FORM_PATH_INVALID`; a rule key that is not a syntactically valid path is schema/semantic
-  rejected.
+  instance); wildcard keys never appear in `meta.errors` (concrete paths do). Wildcard expansion
+  produces the canonical concrete bracket paths (`lines[0].qty`, never `lines.0.qty`; nested
+  wildcards expand every array level, e.g. `groups[*].items[*].qty` -> `groups[0].items[0].qty`)
+  matching the concrete values-path grammar, and every entry stored in `meta.errors`/`touched`/
+  `dirty`, `validateField`/`onFieldChange` field names and validation results uses that bracket
+  form. Invalid path syntax is `FORM_PATH_INVALID`; a rule key that is not a syntactically valid
+  path is schema/semantic rejected.
 - Field `props.rules`: non-empty array of rules evaluated for that field's values path; effective
   rules for a path = form-level `rules[path]`/`rules[wildcardPath]` first, then field rules in
   declared order, then enclosing form-level `rules` for wildcard matches; duplicates are allowed

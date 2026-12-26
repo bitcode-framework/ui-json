@@ -276,7 +276,7 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `expressions/core-edge.json` | `expressions` | 45 |
 | `expressions/core-lambda.json` | `expressions` | 31 |
 | `expressions/core-format.json` | `expressions` | 13 |
-| `logic/sample.json` | `logic` | 3 (schema-valid, SKIP) |
+| `logic/sample.json` | `logic` | 8 (executed) |
 | `document/sample.json` | `document` | 3 (executed) |
 | `document/valid.json` | `document` | 4 (executed) |
 | `document/diagnostics.json` | `document` | 27 (executed) |
@@ -287,8 +287,8 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `profiles/sample.json` | `profiles` | 2 (executed) |
 | `profiles/valid.json` | `profiles` | 8 (executed) |
 | `profiles/rejections.json` | `profiles` | 26 (executed) |
-| `actions/sample.json` | `actions` | 2 (schema-valid, SKIP) |
-| `ssr/sample.json` | `ssr` | 1 (schema-valid, SKIP) |
+| `actions/sample.json` | `actions` | 6 (executed) |
+| `ssr/sample.json` | `ssr` | 3 (executed) |
 | `text-expressions/sample.json` | `text-expressions` | 3 (executed) |
 | `text-expressions/grammar.json` | `text-expressions` | 30 (executed) |
 | `text-expressions/sugar.json` | `text-expressions` | 11 (executed) |
@@ -303,14 +303,14 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `styles/sample.json` | `styles` | 2 (executed) |
 | `styles/catalog.json` | `styles` | 14 (executed) |
 | `styles/diagnostics.json` | `styles` | 49 (executed) |
-| `data-sources/sample.json` | `data-sources` | 3 (schema-valid, SKIP) |
+| `data-sources/sample.json` | `data-sources` | 5 (executed) |
 | `components/sample.json` | `components` | 4 (executed) |
 | `components/manifests.json` | `components` | 111 (executed) |
 | `components/registry.json` | `components` | 19 (executed) |
 | `components/composite-contract.json` | `components` | 9 (executed) |
 | `codec/sample.json` | `codec` | 7 (schema-valid, SKIP) |
 
-Totals: 13 suites / 786 cases (770 executed and passing, 16 skipped in 5 suites).
+Totals: 13 suites / 799 cases (792 executed and passing, 7 skipped in 1 suite).
 
 ## 7. Versioning
 

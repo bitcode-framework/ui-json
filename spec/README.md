@@ -139,13 +139,14 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 
 `src/expressions/` is the expression reference core (pure TypeScript, zero runtime dependencies,
 no host/Node access), `src/validation/`, `src/components/`, `src/style/`, `src/profile/`,
-`src/router/`, `src/form/` and `src/compiler/` are the WP-UJ-03 static compile plane, and
-`src/conformance/` is the pure conformance runner module; `scripts/` and `test/` remain
-non-production checks. The v1 contract (spec, schema, examples, conformance cases) is complete for
-every edition-v1 feature; the reference runner executes 8 of 13 suites (770 cases) and reports the
-remaining suites explicitly as `SKIP` (logic/actions/data-sources/ssr/codec, 16 cases) until their
-runtime WPs land (logic/action runtime WP-UJ-04, Go module WP-UJ-05, playground/codecs/manifest
-generator WP-UJ-06). Permanent non-goals are recorded per spec (no raw method bag,
+`src/router/`, `src/form/` and `src/compiler/` are the WP-UJ-03 static compile plane,
+`src/runtime/` is the WP-UJ-04 runtime reference (logic, actions/effects, dataSources, form
+runtime, overlays, SSR renderer), and `src/conformance/` is the pure conformance runner module;
+`scripts/` and `test/` remain non-production checks. The v1 contract (spec, schema, examples,
+conformance cases) is complete for every edition-v1 feature; the reference runner executes 12 of
+13 suites (792 cases) and reports the remaining suite explicitly as `SKIP` (codec, 7 cases) until
+its runtime WP lands (Go module WP-UJ-05, playground/codecs/manifest generator WP-UJ-06).
+Permanent non-goals are recorded per spec (no raw method bag,
 hidden overlay registry, `$fragment`, raw CSS/SCSS, CEL cost model, unbounded loops, Compose/
 SwiftUI targets, AOT document codegen).
 

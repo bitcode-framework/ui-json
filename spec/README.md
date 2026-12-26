@@ -2,7 +2,8 @@
 
 Status: **normative v1 specification (locked contract + Amendment 1 + Amendment 2 + Amendment 3),
 complete for edition v1 with zero feature deferral (WP-UJ-02d), + TypeScript reference core for
-expressions (WP-UJ-02/02b/02c)**. The v1 spec covers Style AST + `className` utility sugar, expression
+expressions (WP-UJ-02/02b/02c) and the static compile plane (WP-UJ-03: document validation,
+components, style, profiles/hydration, router, form rules, compiler/RenderPlan)**. The v1 spec covers Style AST + `className` utility sugar, expression
 text grammar + nested lambdas, component manifest + typed commands + scoped slots + version pin,
 router (nested routes/`$outlet`/layout slots/async guards/keep-alive/transitions/route data/head +
 standalone document head), data/meta/forms/validation, runtime (race-safe dataSources, concurrency/
@@ -58,7 +59,7 @@ of the parts listed in [conformance-v1.md](conformance-v1.md) for the features i
 | [router-v1.md](router-v1.md) | `RouterDocument` + standalone `DocumentHead`, nested routes/relative+index paths, `$outlet` + named layout slots, async guards, keep-alive, transitions, requirements/preload, head/SEO/JSON-LD, meta inheritance, error boundaries, SSR HTTP mapping, diagnostics. |
 | [codec-v1.md](codec-v1.md) | Canonical JSON, JSONC comments, YAML 1.2 data-mode + `!expr`/`!logic` tags/restrictions/round-trip, typed UI-XML v1 uniform grammar, version/deprecation/migration policy, Q66/Q75/TS dist final, codec package placement, formatter, tooling diagnostics. |
 | [diagnostics-v1.md](diagnostics-v1.md) | Diagnostic shape, final code registry (full v1 completeness codes), ownership/severity, stable paths, removed codes. |
-| [conformance-v1.md](conformance-v1.md) | Manifest/fixture wrappers, 13 suites/case forms, expect kinds, runner contract (SKIP rules), frozen expression fixtures. |
+| [conformance-v1.md](conformance-v1.md) | Manifest/fixture wrappers, 13 suites/case forms, expect kinds, runner contract (implemented suites + SKIP rules), frozen expression fixtures. |
 
 ## Schema map (`schema/v1/`)
 
@@ -131,18 +132,20 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 | WP-UJ-02b | In-place v1 spec revision to locked contract (+Amendment 1/2), Style AST, new specs/schemas/examples/tests, TS toolchain | Done |
 | WP-UJ-02d | v1 completeness (Amendment 3, zero deferral): every remaining v1 feature finalized in spec/schema/examples/conformance/tests; six profiles; Q66/Q75/TS dist pinned | Done (this WP) |
 | WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Done (this WP) |
-| WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Planned |
+| WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Done (this WP) |
 | WP-UJ-04 | Logic layer runtime (Layer P + Layer H) and logic/action conformance | Planned |
 | WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
 | WP-UJ-06 | Playground + manifest generator tooling | Planned |
 
 `src/expressions/` is the expression reference core (pure TypeScript, zero runtime dependencies,
-no host/Node access) and `src/conformance/` is the pure conformance runner module; `scripts/` and
-`test/` remain non-production checks. The v1 contract (spec, schema, examples, conformance cases)
-is complete for every edition-v1 feature; runtime implementations not yet shipped (document
-validation/compiler WP-UJ-03, logic/action runtime WP-UJ-04, Go module WP-UJ-05,
-playground/codecs/manifest generator WP-UJ-06) report explicit `SKIP` in the reference
-runner and land in those later WPs. Permanent non-goals are recorded per spec (no raw method bag,
+no host/Node access), `src/validation/`, `src/components/`, `src/style/`, `src/profile/`,
+`src/router/`, `src/form/` and `src/compiler/` are the WP-UJ-03 static compile plane, and
+`src/conformance/` is the pure conformance runner module; `scripts/` and `test/` remain
+non-production checks. The v1 contract (spec, schema, examples, conformance cases) is complete for
+every edition-v1 feature; the reference runner executes 8 of 13 suites (767 cases) and reports the
+remaining suites explicitly as `SKIP` (logic/actions/data-sources/ssr/codec, 16 cases) until their
+runtime WPs land (logic/action runtime WP-UJ-04, Go module WP-UJ-05, playground/codecs/manifest
+generator WP-UJ-06). Permanent non-goals are recorded per spec (no raw method bag,
 hidden overlay registry, `$fragment`, raw CSS/SCSS, CEL cost model, unbounded loops, Compose/
 SwiftUI targets, AOT document codegen).
 

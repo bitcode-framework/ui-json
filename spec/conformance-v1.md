@@ -58,16 +58,16 @@ rejected. `expect` is a strict closed object per `kind` (§4).
 |---|---|---|
 | `expressions` | **implemented** (214 cases) | `expressionCase` |
 | `logic` | reserved/skipped | `logicCase` |
-| `document` | reserved/skipped | `documentCase` |
-| `render-plan` | reserved/skipped | `renderPlanCase` |
-| `profiles` | reserved/skipped | `profileCase` |
+| `document` | **implemented** (46 cases, WP-UJ-03) | `documentCase` |
+| `render-plan` | **implemented** (43 cases, WP-UJ-03) | `renderPlanCase` |
+| `profiles` | **implemented** (36 cases, WP-UJ-03) | `profileCase` |
 | `actions` | reserved/skipped | `actionCase` |
 | `ssr` | reserved/skipped | `ssrCase` |
 | `text-expressions` | **implemented** (133 cases, WP-UJ-02c) | `textExpressionCase` |
-| `router` | reserved/skipped | `routerCase` |
-| `styles` | reserved/skipped | `styleCase` |
+| `router` | **implemented** (87 cases, WP-UJ-03) | `routerCase` |
+| `styles` | **implemented** (65 cases, WP-UJ-03) | `styleCase` |
 | `data-sources` | reserved/skipped | `dataSourceCase` |
-| `components` | reserved/skipped | `componentCase` |
+| `components` | **implemented** (143 cases, WP-UJ-03) | `componentCase` |
 | `codec` | reserved/skipped (codecs WP-UJ-06) | `codecCase` |
 
 ### 3.1 `expressionCase`
@@ -245,18 +245,22 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 
 - A runner loads the manifest and every listed fixture, validates wrappers, and dispatches each
   suite through the same case semantics. The TypeScript reference runner (`src/conformance/`)
-  implements `expressions` and `text-expressions`; all other suites are reported with status
-  `skipped` and per-case skipped entries (never passed, never silently ignored, never fake-passed).
+  implements `expressions`, `text-expressions`, `document`, `render-plan`, `profiles`, `router`,
+  `styles` and `components` (WP-UJ-03); the remaining suites (`logic`, `actions`, `ssr`,
+  `data-sources`, `codec`) are reported with status `skipped` and per-case skipped entries (never
+  passed, never silently ignored, never fake-passed).
 - Fixed defaults: clock `2026-01-01T00:00:00.000Z`, locale `en`. The clock option must be a full
   ISO-8601 instant (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:?\d{2})$`)
   with valid calendar/clock components and offset in range.
 - `--suite <name>` filters suites; unknown or non-manifest suites are fatal.
 - A fatal wrapper error exits non-zero before executing cases.
 - `expressions` output must remain `PASS expressions: 214/214 cases, 0 failed`; `text-expressions`
-  output must be `PASS text-expressions: 133/133 cases, 0 failed`. New suites
-  (`logic`, `document`, `render-plan`, `profiles`, `actions`, `ssr`, `router`, `styles`,
-  `data-sources`, `components`, `codec`) must print explicit `SKIP` lines until implemented, never
-  be omitted or counted as passed.
+  output must be `PASS text-expressions: 133/133 cases, 0 failed`. The WP-UJ-03 implemented suites
+  must print `PASS document: 46/46 cases, 0 failed`, `PASS render-plan: 43/43 cases, 0 failed`,
+  `PASS profiles: 36/36 cases, 0 failed`, `PASS router: 87/87 cases, 0 failed`,
+  `PASS styles: 65/65 cases, 0 failed` and `PASS components: 143/143 cases, 0 failed`. The remaining
+  suites (`logic`, `actions`, `ssr`, `data-sources`, `codec`) must print explicit `SKIP` lines
+  until implemented, never be omitted or counted as passed.
 - `conformance/expressions/*.json` is frozen: 13 files, 214 cases; 9 legacy files are byte-identical
   to their original sha256 (pinned by `test/fixtures-legacy.test.mjs`; 4 v1 files pinned by the same
   suite). No WP may modify these fixtures.
@@ -272,22 +276,41 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `expressions/core-edge.json` | `expressions` | 45 |
 | `expressions/core-lambda.json` | `expressions` | 31 |
 | `expressions/core-format.json` | `expressions` | 13 |
-| `logic/sample.json` | `logic` | logic fixture (schema-valid, SKIP) |
-| `document/sample.json` | `document` | document fixture (schema-valid, SKIP) |
-| `profiles/sample.json` | `profiles` | capability cases (new wrapper shape, SKIP) |
-| `render-plan/sample.json` | `render-plan` | plan fixture (schema-valid, SKIP) |
-| `actions/sample.json` | `actions` | action trace fixture (schema-valid, SKIP) |
-| `ssr/sample.json` | `ssr` | SSR fixture (schema-valid, SKIP) |
-| `text-expressions/sample.json` | `text-expressions` | 3 text grammar cases (nested lambda/sugar, executed) |
-| `text-expressions/grammar.json` | `text-expressions` | 22 precedence/literal/path/optional/call-form cases (executed) |
-| `text-expressions/sugar.json` | `text-expressions` | 10 A5 sugar/null-check/optional-path cases (executed) |
-| `text-expressions/lambdas.json` | `text-expressions` | 10 lambda/nested-depth-2 cases (executed) |
-| `text-expressions/errors.json` | `text-expressions` | 30 syntax/path/arity/lambda/limit error cases (executed) |
-| `router/sample.json` | `router` | router fixture (nested/guard/head, schema-valid, SKIP) |
-| `styles/sample.json` | `styles` | style fixture (`className`/container/transition, schema-valid, SKIP) |
-| `data-sources/sample.json` | `data-sources` | race/status trace fixture (schema-valid, SKIP) |
-| `components/sample.json` | `components` | manifest/slot/version fixture (schema-valid, SKIP) |
-| `codec/sample.json` | `codec` | JSONC/YAML/XML decode/error fixture (schema-valid, SKIP) |
+| `logic/sample.json` | `logic` | 3 (schema-valid, SKIP) |
+| `document/sample.json` | `document` | 3 (executed) |
+| `document/valid.json` | `document` | 4 (executed) |
+| `document/diagnostics.json` | `document` | 27 (executed) |
+| `document/raw-html.json` | `document` | 12 (executed) |
+| `render-plan/sample.json` | `render-plan` | 2 (executed) |
+| `render-plan/control-flow.json` | `render-plan` | 23 (executed) |
+| `render-plan/elements.json` | `render-plan` | 18 (executed) |
+| `profiles/sample.json` | `profiles` | 2 (executed) |
+| `profiles/valid.json` | `profiles` | 8 (executed) |
+| `profiles/rejections.json` | `profiles` | 26 (executed) |
+| `actions/sample.json` | `actions` | 2 (schema-valid, SKIP) |
+| `ssr/sample.json` | `ssr` | 1 (schema-valid, SKIP) |
+| `text-expressions/sample.json` | `text-expressions` | 3 (executed) |
+| `text-expressions/grammar.json` | `text-expressions` | 30 (executed) |
+| `text-expressions/sugar.json` | `text-expressions` | 11 (executed) |
+| `text-expressions/lambdas.json` | `text-expressions` | 15 (executed) |
+| `text-expressions/errors.json` | `text-expressions` | 39 (executed) |
+| `text-expressions/operators.json` | `text-expressions` | 27 (executed) |
+| `text-expressions/limits.json` | `text-expressions` | 8 (executed) |
+| `router/sample.json` | `router` | 3 (executed) |
+| `router/matching.json` | `router` | 13 (executed) |
+| `router/guards-redirects.json` | `router` | 15 (executed) |
+| `router/validation.json` | `router` | 56 (executed) |
+| `styles/sample.json` | `styles` | 2 (executed) |
+| `styles/catalog.json` | `styles` | 14 (executed) |
+| `styles/diagnostics.json` | `styles` | 49 (executed) |
+| `data-sources/sample.json` | `data-sources` | 3 (schema-valid, SKIP) |
+| `components/sample.json` | `components` | 4 (executed) |
+| `components/manifests.json` | `components` | 111 (executed) |
+| `components/registry.json` | `components` | 19 (executed) |
+| `components/composite-contract.json` | `components` | 9 (executed) |
+| `codec/sample.json` | `codec` | 7 (schema-valid, SKIP) |
+
+Totals: 13 suites / 783 cases (767 executed and passing, 16 skipped in 5 suites).
 
 ## 7. Versioning
 

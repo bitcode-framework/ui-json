@@ -178,6 +178,10 @@ Rules:
   field errors. Server-mapped errors use `code: "SERVER"` when the action result provides no code
   and overwrite any local error at the same path; they are cleared by `setError { path, error:
   null }`, `resetForm`, or a subsequent successful validation of that path.
+- `meta.errors`, `meta.touched` and `meta.dirty` mirror the current form runtime state: entries
+  contributed by a form are updated and removed when that form's state changes (a successful
+  validation removes the path from `meta.errors`), while entries owned by other forms or written
+  directly by the host/`setError` are preserved.
 - `setError { path, error }`: `path` is values-relative and writes `meta.errors.<path>`. `error`
   is an `ErrorEntry`, a string, or `null`:
   - a string is shorthand for `{ "messageKey": "<string>" }` (resolved by the host catalog;
@@ -528,7 +532,8 @@ below are closed, and server errors are auto-mapped (§2).
 - `mode` (optional, default `"onSubmit"`): closed enum `"onSubmit"` (validate only on submit/validate
   command), `"onBlur"` (submit plus validate field on blur), `"onChange"` (submit plus validate
   field on change/blur). Mode affects when field-level validation runs; submit always validates all
-  fields regardless of mode.
+  mounted fields regardless of mode, and fields inside unmounted `$if` branches are skipped
+  (existing errors/touched/dirty entries are retained but do not block submit).
 - `rules` (optional map): values path -> non-empty array of rules. Path grammar supports concrete
   paths (`customer`, `lines[0].qty`, `billing.address.zip`) and the `[*]` wildcard segment
   meaning "every item at this array level" (`lines[*].qty` applies to each `lines[i].qty`

@@ -156,8 +156,9 @@ separate style/data root schema.
   node+trigger dedup), `DataSourceRuntime` (attempt ids, stale discard, kind checks), `FormRuntime`
   (§7.4 validation modes), `OverlayManager` (LIFO) and `KeepAliveCache`, all external side effects
   behind injected host adapters (missing adapter fails loud, never a silent no-op), the reference
-  SSR renderer (`renderSsrDocument`, escaped HTML, `data-ui-key` stylesheet for style layers,
-  hydration island, client-plan parity), and the `DocumentRuntime` facade
+  SSR renderer (`renderSsrDocument`, escaped HTML, layered `data-ui-key` stylesheet for every style
+  layer — base/state/ancestor-container/breakpoint `@layer` order, base never inline — hydration
+  island, client-plan parity), and the `DocumentRuntime` facade
   (`mount`/`unmount`/`dispatchEvent`/`submitForm`; `ui/form` submit routes through one validated
   pipeline; id-less `ui/form` and rule-bearing documents without a form use deterministic form ids
   `ui/form:<n>` / `$document` (`DOCUMENT_FORM_ID`)).

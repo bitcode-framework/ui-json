@@ -85,6 +85,14 @@ export function isEmptyValue(value: unknown): boolean {
   return false;
 }
 
+/** True when the value tree contains at least one non-empty leaf (§7.2 step 7). */
+function hasNonEmptyValue(value: unknown): boolean {
+  if (isEmptyValue(value)) return false;
+  if (Array.isArray(value)) return value.some((item) => hasNonEmptyValue(item));
+  if (isPlainObject(value)) return Object.values(value).some((item) => hasNonEmptyValue(item));
+  return true;
+}
+
 function lengthOf(value: unknown): number {
   if (typeof value === 'string' || Array.isArray(value)) return value.length;
   return -1;
@@ -403,6 +411,11 @@ export class FormRuntime {
     return this.instances.get(id);
   }
 
+  /** Registered form instance ids in deterministic registration order. */
+  formIds(): string[] {
+    return [...this.instances.keys()];
+  }
+
   hasForm(id: string): boolean {
     return this.instances.has(id);
   }
@@ -470,8 +483,16 @@ export class FormRuntime {
     }
   }
 
-  /** §7.3 submit validation: every field, regardless of mode; marks all touched. */
-  validateAll(formId: string, scope: ExpressionScope = {}): { valid: boolean; errors: Record<string, ValidationErrorEntry> } {
+  /**
+   * §7.3 submit validation: every mounted field, regardless of mode; marks validated fields
+   * touched. Unmounted `$if` subtree fields (`options.skipField`) are not validated, their
+   * existing errors/touched entries are retained, and they do not block validity (§7.3 step 1-3).
+   */
+  validateAll(
+    formId: string,
+    scope: ExpressionScope = {},
+    options: { skipField?: (field: string) => boolean } = {},
+  ): { valid: boolean; errors: Record<string, ValidationErrorEntry> } {
     const form = this.instances.get(formId);
     if (form === undefined) {
       this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId, `Unknown form '${formId}'.`));
@@ -482,21 +503,69 @@ export class FormRuntime {
     for (const pattern of Object.keys(form.rules)) {
       for (const field of expandWildcard(pattern, form.values)) fields.add(field);
     }
+    const skipField = options.skipField;
+    const isSkipped = (field: string): boolean => skipField !== undefined && skipField(field);
     // §7.3 step 3: previously mapped server errors for fields that are not validated
-    // in this pass stay present and keep the form invalid.
+    // in this pass stay present and keep the form invalid; entries for unmounted fields
+    // are retained but do not block (§7.3 step 1-3, §7.4 `$if` unmount).
     const preserved: Record<string, ValidationErrorEntry> = {};
+    const retainedUnmounted = new Set<string>();
     for (const [field, entry] of Object.entries(form.errors)) {
-      if (!fields.has(field)) preserved[field] = entry;
+      if (!fields.has(field)) {
+        preserved[field] = entry;
+      } else if (isSkipped(field)) {
+        preserved[field] = entry;
+        retainedUnmounted.add(field);
+      }
     }
     const localErrors: Record<string, ValidationErrorEntry> = {};
     for (const field of [...fields].sort()) {
+      if (isSkipped(field)) continue;
       form.touched[field] = true;
       const first = this.validateField(formId, field, scope);
       if (first !== null) localErrors[field] = first;
     }
     const combined: Record<string, ValidationErrorEntry> = { ...preserved, ...localErrors };
     form.errors = combined;
-    return { valid: Object.keys(combined).length === 0, errors: cloneJsonValue(combined) as Record<string, ValidationErrorEntry> };
+    const blocking: Record<string, ValidationErrorEntry> = {};
+    for (const [field, entry] of Object.entries(combined)) {
+      if (retainedUnmounted.has(field)) continue;
+      blocking[field] = entry;
+    }
+    return {
+      valid: Object.keys(blocking).length === 0,
+      errors: cloneJsonValue(blocking) as Record<string, ValidationErrorEntry>,
+    };
+  }
+
+  /**
+   * §7.2 step 7: when the form mode is `onChange` and the initial values are non-empty,
+   * validation runs once after mount. Does not mark touched and does not emit submit/invalid.
+   */
+  validateInitialValues(
+    formId: string,
+    scope: ExpressionScope = {},
+    options: { skipField?: (field: string) => boolean } = {},
+  ): Record<string, ValidationErrorEntry> {
+    const form = this.instances.get(formId);
+    if (form === undefined) {
+      this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId, `Unknown form '${formId}'.`));
+      return {};
+    }
+    if (form.mode !== 'onChange') return {};
+    if (!hasNonEmptyValue(form.initialValues)) return {};
+    const fields = new Set<string>();
+    for (const pattern of Object.keys(form.rules)) {
+      for (const field of expandWildcard(pattern, form.values)) fields.add(field);
+    }
+    const skipField = options.skipField;
+    const errors: Record<string, ValidationErrorEntry> = {};
+    for (const field of [...fields].sort()) {
+      if (skipField !== undefined && skipField(field)) continue;
+      const first = this.validateField(formId, field, scope);
+      if (first !== null) errors[field] = first;
+    }
+    return cloneJsonValue(errors) as Record<string, ValidationErrorEntry>;
   }
 
   onFieldChange(formId: string, field: string, value: unknown, scope: ExpressionScope = {}): void {

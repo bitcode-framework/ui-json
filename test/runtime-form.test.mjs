@@ -425,3 +425,245 @@ test('form: a document with no validation rules registers no implicit form (F3)'
   const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
   assert.equal(rt.forms.hasAnyForm(), false);
 });
+
+test('form: syncFormMeta mirrors form.errors exactly, preserves unrelated server errors and clears server errors on success (R3-F2a)', async () => {
+  const compiled = compileDocument({
+    name: 'meta-mirror',
+    state: { name: '', email: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: {
+          mode: 'onSubmit',
+          rules: { name: [{ type: 'required' }], email: [{ type: 'required' }] },
+        },
+      },
+      children: [
+        { type: 'ui/input-text', props: { name: 'name', value: { $bind: 'values.name' }, labelKey: 'n' } },
+        { type: 'ui/input-text', props: { name: 'email', value: { $bind: 'values.email' }, labelKey: 'e' } },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, {
+    host,
+    evaluateHost: host,
+    initialMeta: { errors: { unrelated: { messageKey: 'server.unrelated' } } },
+  });
+  const invalid = await rt.submitForm('f');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(rt.state.meta.errors).sort(), ['email', 'name', 'unrelated']);
+  assert.equal(rt.state.meta.errors.name.code, 'VALIDATION_REQUIRED');
+  assert.equal(rt.state.meta.errors.email.code, 'VALIDATION_REQUIRED');
+
+  // Successful re-validation removes both local errors from form.errors AND meta.errors.
+  rt.state.values.name = 'Ada';
+  rt.state.values.email = 'ada@example.test';
+  const valid = await rt.submitForm('f');
+  assert.equal(valid.valid, true);
+  assert.deepEqual(rt.forms.getForm('f').errors, {});
+  assert.deepEqual(rt.state.meta.errors, { unrelated: { messageKey: 'server.unrelated' } });
+
+  // Server-mapped error is cleared by the next successful validation of that path.
+  const serverRt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  serverRt.state.values.name = 'Ada';
+  serverRt.state.values.email = 'ada@example.test';
+  serverRt.forms.applyServerErrors('f', { name: 'server.dup' }, []);
+  serverRt.onFieldChange('f', 'email', 'ada@example.test');
+  assert.deepEqual(serverRt.state.meta.errors.name, { code: 'VALIDATION_FAILED', messageKey: 'server.dup' });
+  const serverValid = await serverRt.submitForm('f');
+  assert.equal(serverValid.valid, true);
+  assert.equal(serverRt.state.meta.errors.name, undefined);
+  assert.deepEqual(serverRt.state.meta.errors, {});
+});
+
+test('form: syncFormMeta keeps other forms errors when one form re-validates (R3-F2a)', async () => {
+  const compiled = compileDocument({
+    name: 'two-forms-meta',
+    state: { a: '', b: '' },
+    root: {
+      type: 'ui/card',
+      children: [
+        {
+          type: 'ui/form',
+          id: 'f1',
+          props: { titleKey: 'a.t', validation: { mode: 'onSubmit', rules: { a: [{ type: 'required' }] } } },
+          children: [{ type: 'ui/input-text', props: { name: 'a', value: { $bind: 'values.a' }, labelKey: 'a' } }],
+        },
+        {
+          type: 'ui/form',
+          id: 'f2',
+          props: { titleKey: 'b.t', validation: { mode: 'onSubmit', rules: { b: [{ type: 'required' }] } } },
+          children: [{ type: 'ui/input-text', props: { name: 'b', value: { $bind: 'values.b' }, labelKey: 'b' } }],
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  assert.equal((await rt.submitForm('f1')).valid, false);
+  assert.equal((await rt.submitForm('f2')).valid, false);
+  assert.deepEqual(Object.keys(rt.state.meta.errors).sort(), ['a', 'b']);
+
+  rt.state.values.a = 'ok';
+  assert.equal((await rt.submitForm('f1')).valid, true);
+  assert.deepEqual(Object.keys(rt.state.meta.errors), ['b']);
+  rt.state.values.b = 'ok';
+  assert.equal((await rt.submitForm('f2')).valid, true);
+  assert.deepEqual(rt.state.meta.errors, {});
+});
+
+test('form: submit skips unmounted $if branch rules (field-level and form-level) and retains unmounted errors/touched (R3-F2b)', async () => {
+  const doc = (show) => ({
+    name: 'if-rules',
+    state: { show, name: 'x' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onSubmit', rules: { name: [{ type: 'minLength', value: 3 }] } },
+      },
+      children: [
+        {
+          $if: 'values.show',
+          then: {
+            type: 'ui/input-text',
+            props: {
+              name: 'name',
+              value: { $bind: 'values.name' },
+              labelKey: 'n',
+              rules: [{ type: 'email' }],
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  const hiddenCompiled = compileDocument(doc(false), { profile: 'web' });
+  const hiddenRt = new DocumentRuntime(hiddenCompiled, { host, evaluateHost: host });
+  const hiddenResult = await hiddenRt.submitForm('f');
+  assert.equal(hiddenResult.valid, true, 'unmounted branch field-level and form-level rules are skipped');
+  assert.deepEqual(hiddenResult.errors, {});
+  assert.deepEqual(hiddenRt.forms.getForm('f').errors, {});
+  assert.deepEqual(hiddenRt.state.meta.errors, {});
+  assert.deepEqual(hiddenRt.state.meta.touched, {});
+
+  const shownCompiled = compileDocument(doc(true), { profile: 'web' });
+  const shownRt = new DocumentRuntime(shownCompiled, { host, evaluateHost: host });
+  const invalid = await shownRt.submitForm('f');
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.errors.name.code, 'VALIDATION_MINLENGTH');
+  assert.equal(shownRt.state.meta.touched.name, true);
+
+  // Unmounting the branch retains existing errors/touched but they no longer block submit.
+  shownRt.state.values.show = false;
+  const unmounted = await shownRt.submitForm('f');
+  assert.equal(unmounted.valid, true);
+  assert.deepEqual(unmounted.errors, {});
+  assert.equal(shownRt.forms.getForm('f').errors.name.code, 'VALIDATION_MINLENGTH');
+  assert.equal(shownRt.state.meta.errors.name.code, 'VALIDATION_MINLENGTH');
+  assert.equal(shownRt.state.meta.touched.name, true);
+});
+
+test('form: unmounted $if branch with required rule is skipped on submit (R3-F2b)', async () => {
+  const compiled = compileDocument({
+    name: 'if-required',
+    state: { show: false, name: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $if: 'values.show',
+          then: {
+            type: 'ui/input-text',
+            props: {
+              name: 'name',
+              value: { $bind: 'values.name' },
+              labelKey: 'n',
+              rules: [{ type: 'required' }],
+            },
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const result = await rt.submitForm('f');
+  assert.equal(result.valid, true);
+  assert.deepEqual(rt.state.meta.errors, {});
+  assert.deepEqual(rt.state.meta.touched, {});
+
+  rt.state.values.show = true;
+  const shown = await rt.submitForm('f');
+  assert.equal(shown.valid, false);
+  assert.equal(shown.errors.name.code, 'VALIDATION_REQUIRED');
+});
+
+test('form: mount runs one validation pass for onChange forms with non-empty initial values (R3-F2c)', async () => {
+  const compiled = compileDocument({
+    name: 'mount-change',
+    state: { email: 'not-an-email' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onChange', rules: { email: [{ type: 'email' }] } },
+      },
+      children: [{ type: 'ui/input-text', props: { name: 'email', value: { $bind: 'values.email' }, labelKey: 'e' } }],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  assert.deepEqual(rt.state.meta.errors, {});
+  let validationCalls = 0;
+  const originalValidateInitial = rt.forms.validateInitialValues.bind(rt.forms);
+  rt.forms.validateInitialValues = (...args) => {
+    validationCalls += 1;
+    return originalValidateInitial(...args);
+  };
+  await rt.mount();
+  assert.equal(validationCalls, 1);
+  assert.equal(rt.state.meta.errors.email.code, 'VALIDATION_EMAIL');
+  assert.deepEqual(rt.state.meta.touched, {});
+  assert.equal(rt.forms.getForm('f').submitted, false);
+  await rt.mount();
+  assert.equal(validationCalls, 1, 'initial validation runs once per runtime');
+
+  // Subsequent successful change validation clears the stale error.
+  rt.onFieldChange('f', 'email', 'ada@example.test');
+  assert.equal(rt.state.meta.errors.email, undefined);
+  assert.deepEqual(rt.state.meta.errors, {});
+
+  // Empty initial values and onSubmit modes do not run initial validation.
+  const emptyCompiled = compileDocument({
+    name: 'mount-empty',
+    state: { email: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t', validation: { mode: 'onChange', rules: { email: [{ type: 'email' }] } } },
+      children: [{ type: 'ui/input-text', props: { name: 'email', value: { $bind: 'values.email' }, labelKey: 'e' } }],
+    },
+  }, { profile: 'web' });
+  const emptyRt = new DocumentRuntime(emptyCompiled, { host, evaluateHost: host });
+  await emptyRt.mount();
+  assert.deepEqual(emptyRt.state.meta.errors, {});
+
+  const onSubmitCompiled = compileDocument({
+    name: 'mount-submit-mode',
+    state: { email: 'not-an-email' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t', validation: { mode: 'onSubmit', rules: { email: [{ type: 'email' }] } } },
+      children: [{ type: 'ui/input-text', props: { name: 'email', value: { $bind: 'values.email' }, labelKey: 'e' } }],
+    },
+  }, { profile: 'web' });
+  const onSubmitRt = new DocumentRuntime(onSubmitCompiled, { host, evaluateHost: host });
+  await onSubmitRt.mount();
+  assert.deepEqual(onSubmitRt.state.meta.errors, {});
+});

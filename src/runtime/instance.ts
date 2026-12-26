@@ -1,8 +1,8 @@
-import type { CompiledDocument, CompiledNode } from '../compiler/types.ts';
+import type { CompiledComponentNode, CompiledDocument, CompiledNode } from '../compiler/types.ts';
 import type { CompiledValue } from '../compiler/value.ts';
 import { evaluateExpression } from '../expressions/evaluate.ts';
 import { authorizePathAccess } from '../expressions/permission.ts';
-import type { EvaluateHost, ExpressionScope, PermissionSnapshot } from '../expressions/types.ts';
+import type { EvaluateHost, Expression, ExpressionScope, PermissionSnapshot } from '../expressions/types.ts';
 import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
 import { BUILTIN_NORMALIZED } from '../components/builtin.ts';
 import { normalizeManifest, type NormalizedManifest } from '../components/manifest.ts';
@@ -281,6 +281,231 @@ function findFormNode(root: CompiledNode, formId: string): JsonRecord | null {
   return found;
 }
 
+interface FormMountInfo {
+  mounted: Set<string>;
+  unmounted: Set<string>;
+}
+
+function makeLoopScope(
+  scope: ExpressionScope,
+  item: unknown,
+  index: number,
+  asName: string,
+  indexName: string,
+): ExpressionScope {
+  const args: Record<string, unknown> = { ...(scope.args ?? {}) };
+  args[asName] = item;
+  args[indexName] = index;
+  return {
+    ...scope,
+    $self: item,
+    $parent: scope.$self,
+    $root: scope.$root ?? scope.$self ?? item,
+    $index: index,
+    args,
+  };
+}
+
+function stripValuesPrefix(path: string): string {
+  return path.startsWith('values.') ? path.slice('values.'.length) : path;
+}
+
+/** Resolves a compiled field `name` prop to a values-relative field path. */
+function evaluateFieldName(
+  compiled: CompiledValue | undefined,
+  scope: ExpressionScope,
+  host: EvaluateHost,
+): string | null {
+  if (compiled === undefined) return null;
+  if (compiled.kind === 'literal') {
+    return typeof compiled.value === 'string' && compiled.value !== '' ? compiled.value : null;
+  }
+  if (compiled.kind === 'bind') {
+    const path = stripValuesPrefix(compiled.path);
+    return path !== '' ? path : null;
+  }
+  if (compiled.kind === 'expr') {
+    try {
+      const value = evaluateExpression(compiled.ast, scope, host);
+      return typeof value === 'string' && value !== '' ? value : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function fieldPathOfNode(
+  node: CompiledComponentNode,
+  scope: ExpressionScope,
+  host: EvaluateHost,
+): string | null {
+  const fromName = evaluateFieldName(node.props.name, scope, host);
+  if (fromName !== null) return fromName;
+  for (const binding of node.bindings) {
+    if (binding.prop !== 'name') continue;
+    const path = stripValuesPrefix(binding.path);
+    if (path !== '') return path;
+  }
+  return null;
+}
+
+/**
+ * Computes, per form id, which field paths are currently mounted vs inside untaken `$if`
+ * branches (and filtered-out `$for` items). Uses the same `$if`/`$for`/slot selection rules as
+ * the render plan; unknown/failing expressions are conservative (treated as mounted) and composite
+ * boundaries are opaque (their internal scope is local, so their children count as mounted).
+ */
+function collectFormMountInfo(
+  compiled: CompiledDocument,
+  scope: ExpressionScope,
+  host: EvaluateHost,
+): Map<string, FormMountInfo> {
+  const byForm = new Map<string, FormMountInfo>();
+  const ensure = (formId: string): FormMountInfo => {
+    let info = byForm.get(formId);
+    if (info === undefined) {
+      info = { mounted: new Set(), unmounted: new Set() };
+      byForm.set(formId, info);
+    }
+    return info;
+  };
+  const evalBoolean = (expr: Expression, evalScope: ExpressionScope): boolean | null => {
+    try {
+      const value = evaluateExpression(expr, evalScope, host);
+      return typeof value === 'boolean' ? value : null;
+    } catch {
+      return null;
+    }
+  };
+  const walk = (
+    node: unknown,
+    currentFormId: string | undefined,
+    mounted: boolean,
+    evalScope: ExpressionScope,
+    evaluateControlFlow: boolean,
+  ): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, currentFormId, mounted, evalScope, evaluateControlFlow);
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    const record = node as JsonRecord;
+    const kind = typeof record.kind === 'string' ? record.kind : '';
+    let formId = currentFormId;
+    if (record.type === 'ui/form') {
+      if (typeof record.id === 'string' && record.id !== '') formId = record.id;
+      else if (typeof record.key === 'string' && record.key !== '') formId = record.key;
+    }
+    if (kind === 'if') {
+      const branches = Array.isArray(record.branches) ? record.branches : [];
+      if (!mounted || !evaluateControlFlow) {
+        for (const branch of branches) {
+          if (isPlainObject(branch)) walk(branch.then, formId, mounted, evalScope, evaluateControlFlow);
+        }
+        if (record.else !== undefined) walk(record.else, formId, mounted, evalScope, evaluateControlFlow);
+        return;
+      }
+      let taken = false;
+      for (const branch of branches) {
+        if (!isPlainObject(branch)) continue;
+        if (taken) {
+          walk(branch.then, formId, false, evalScope, evaluateControlFlow);
+          continue;
+        }
+        const condition = evalBoolean(branch.when as Expression, evalScope);
+        if (condition === true) {
+          walk(branch.then, formId, true, evalScope, evaluateControlFlow);
+          taken = true;
+        } else if (condition === false) {
+          walk(branch.then, formId, false, evalScope, evaluateControlFlow);
+        } else {
+          walk(branch.then, formId, true, evalScope, evaluateControlFlow);
+          taken = true;
+        }
+      }
+      if (record.else !== undefined) {
+        walk(record.else, formId, !taken, evalScope, evaluateControlFlow);
+      }
+      return;
+    }
+    if (kind === 'for') {
+      if (!mounted || !evaluateControlFlow) {
+        walk(record.children, formId, mounted, evalScope, evaluateControlFlow);
+        if (record.empty !== undefined) walk(record.empty, formId, false, evalScope, evaluateControlFlow);
+        return;
+      }
+      let items: unknown;
+      try {
+        items = evaluateExpression(record.items as Expression, evalScope, host);
+      } catch {
+        items = undefined;
+      }
+      if (!Array.isArray(items)) {
+        walk(record.children, formId, true, evalScope, evaluateControlFlow);
+        if (record.empty !== undefined) walk(record.empty, formId, false, evalScope, evaluateControlFlow);
+        return;
+      }
+      const asName = typeof record.as === 'string' ? record.as : 'item';
+      const indexName = typeof record.index === 'string' ? record.index : 'index';
+      const where = record.where as Expression | undefined;
+      let retained = 0;
+      for (let index = 0; index < items.length; index += 1) {
+        const loopScope = makeLoopScope(evalScope, items[index], index, asName, indexName);
+        const included = where === undefined ? true : evalBoolean(where, loopScope) !== false;
+        if (included) retained += 1;
+        walk(record.children, formId, included, loopScope, evaluateControlFlow);
+      }
+      if (record.empty !== undefined) {
+        walk(record.empty, formId, retained === 0, evalScope, evaluateControlFlow);
+      }
+      return;
+    }
+    if (kind === 'slot') {
+      const callChildren = Array.isArray(record.callChildren) ? record.callChildren : [];
+      if (callChildren.length > 0) {
+        walk(callChildren, formId, mounted, evalScope, evaluateControlFlow);
+        if (record.fallback !== undefined) walk(record.fallback, formId, false, evalScope, evaluateControlFlow);
+      } else if (record.fallback !== undefined) {
+        walk(record.fallback, formId, mounted, evalScope, evaluateControlFlow);
+      }
+      return;
+    }
+    if (kind === 'fragment') {
+      walk(record.children, formId, mounted, evalScope, evaluateControlFlow);
+      return;
+    }
+    if (kind === 'component') {
+      const component = record as unknown as CompiledComponentNode;
+      const field = fieldPathOfNode(component, evalScope, host);
+      if (field !== null) {
+        const info = ensure(formId ?? DOCUMENT_FORM_ID);
+        (mounted ? info.mounted : info.unmounted).add(field);
+      }
+      const childEvaluateControlFlow = evaluateControlFlow && component.boundary !== true;
+      walk(component.children, formId, mounted, evalScope, childEvaluateControlFlow);
+      if (isPlainObject(component.slots)) {
+        for (const slot of Object.values(component.slots)) {
+          if (isPlainObject(slot)) {
+            walk(slot.children, formId, mounted, evalScope, childEvaluateControlFlow);
+          }
+        }
+      }
+      if (component.callChildren !== undefined) {
+        walk(component.callChildren, formId, mounted, evalScope, childEvaluateControlFlow);
+      }
+    }
+  };
+  walk(compiled.root, undefined, true, scope, true);
+  return byForm;
+}
+
+/** Builds a `skipField` predicate: truly unmounted fields only (mounted anywhere wins). */
+function skipFieldFor(info: FormMountInfo | undefined): (field: string) => boolean {
+  if (info === undefined) return () => false;
+  return (field) => info.unmounted.has(field) && !info.mounted.has(field);
+}
+
 function errorListFromErrors(errors: Record<string, unknown>): ActionErrorEntry[] {
   const list: ActionErrorEntry[] = [];
   for (const [field, raw] of Object.entries(errors)) {
@@ -318,6 +543,9 @@ export class DocumentRuntime {
   private readonly compiled: CompiledDocument;
   private readonly manifestIndex: Map<string, NormalizedManifest>;
   private readonly initialValuesSnapshot: Record<string, unknown>;
+  /** Keys each form currently contributes to `meta.errors`/`meta.touched`/`meta.dirty`. */
+  private readonly formMetaOwned = new Map<string, { errors: Set<string>; touched: Set<string>; dirty: Set<string> }>();
+  private initialValidationDone = false;
 
   constructor(compiled: CompiledDocument, options: DocumentRuntimeOptions = {}) {
     this.compiled = compiled;
@@ -539,7 +767,8 @@ export class DocumentRuntime {
     }
     // §7.3 step 4: a second submit while one is pending is ignored with no state change.
     if (form.submitInFlight) return { valid: false, errors: { ...form.errors } };
-    const validation = this.forms.validateAll(formId, this.currentScope());
+    const mountInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost).get(formId);
+    const validation = this.forms.validateAll(formId, this.currentScope(), { skipField: skipFieldFor(mountInfo) });
     if (!validation.valid) {
       // §7.3 step 3: invalid -> emit invalid, no submit emit, no submit action, no pending.
       this.host.events?.emit?.({ event: 'invalid', payload: { errors: validation.errors } });
@@ -598,7 +827,9 @@ export class DocumentRuntime {
       this.state.meta.dirty = {};
       return;
     }
+    const targetFormId = formId ?? this.forms.formIds()[0];
     const cleared = this.forms.resetForm(formId);
+    if (targetFormId !== undefined) this.formMetaOwned.delete(targetFormId);
     const form = formId === undefined ? undefined : this.forms.getForm(formId);
     if (form !== undefined && this.state.values !== form.values) {
       replaceValuesInPlace(this.state.values, form.values);
@@ -614,15 +845,73 @@ export class DocumentRuntime {
   private syncFormMeta(formId: string): void {
     const form = this.forms.getForm(formId);
     if (form === undefined) return;
-    this.state.meta.errors = { ...(isPlainObject(this.state.meta.errors) ? this.state.meta.errors : {}), ...form.errors };
-    this.state.meta.touched = { ...(isPlainObject(this.state.meta.touched) ? this.state.meta.touched : {}), ...form.touched };
-    this.state.meta.dirty = { ...(isPlainObject(this.state.meta.dirty) ? this.state.meta.dirty : {}), ...form.dirty };
+    let owned = this.formMetaOwned.get(formId);
+    if (owned === undefined) {
+      owned = { errors: new Set(), touched: new Set(), dirty: new Set() };
+      this.formMetaOwned.set(formId, owned);
+    }
+    this.syncMetaBucket('errors', form.errors, owned.errors, formId);
+    this.syncMetaBucket('touched', form.touched, owned.touched, formId);
+    this.syncMetaBucket('dirty', form.dirty, owned.dirty, formId);
     if (this.state.values !== form.values) replaceValuesInPlace(this.state.values, form.values);
   }
 
-  /** Mounts the document runtime: loads enabled data sources. */
+  /**
+   * Mirrors one form bucket into `meta.<bucket>` exactly: keys the form no longer contributes
+   * are removed (restored from another form if that form still contributes them), while keys not
+   * owned by this form (other forms, generic/unrelated server errors, `setError` effects) are
+   * preserved untouched.
+   */
+  private syncMetaBucket(
+    bucketName: 'errors' | 'touched' | 'dirty',
+    entries: Record<string, unknown>,
+    owned: Set<string>,
+    formId: string,
+  ): void {
+    const current = isPlainObject(this.state.meta[bucketName])
+      ? (this.state.meta[bucketName] as JsonRecord)
+      : {};
+    const next: JsonRecord = { ...current };
+    for (const field of owned) {
+      if (Object.hasOwn(entries, field)) continue;
+      let replacement: { found: boolean; value?: unknown } = { found: false };
+      for (const otherId of this.forms.formIds()) {
+        if (otherId === formId) continue;
+        const other = this.forms.getForm(otherId);
+        if (other === undefined) continue;
+        const otherEntries = bucketName === 'errors'
+          ? other.errors
+          : bucketName === 'touched' ? other.touched : other.dirty;
+        if (Object.hasOwn(otherEntries, field)) {
+          replacement = { found: true, value: otherEntries[field] };
+        }
+      }
+      if (replacement.found) next[field] = replacement.value;
+      else delete next[field];
+    }
+    for (const [field, value] of Object.entries(entries)) next[field] = value;
+    this.state.meta[bucketName] = next;
+    owned.clear();
+    for (const field of Object.keys(entries)) owned.add(field);
+  }
+
+  /**
+   * Mounts the document runtime: loads enabled data sources, then runs the §7.2 step 7 initial
+   * validation pass for `onChange` forms with non-empty initial values (once per instance).
+   */
   async mount(): Promise<void> {
     await this.dataSources.sync();
+    if (this.initialValidationDone) return;
+    this.initialValidationDone = true;
+    const mountInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost);
+    for (const formId of this.forms.formIds()) {
+      const form = this.forms.getForm(formId);
+      if (form === undefined || form.mode !== 'onChange') continue;
+      this.forms.validateInitialValues(formId, this.currentScope(), {
+        skipField: skipFieldFor(mountInfo.get(formId)),
+      });
+      this.syncFormMeta(formId);
+    }
   }
 
   /** Loads (or reloads) data sources after a scope change. */

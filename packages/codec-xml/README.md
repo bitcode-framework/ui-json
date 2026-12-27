@@ -33,10 +33,12 @@ const compact = encodeUiXml(value, { form: 'compact' });
 
 ### Forms
 
-- `typed`: uniform `<node>`/`<props>`/`<children>` grammar from `spec/codec-v1.md` §3.2. This is
+- `typed`: uniform `<field name="KEY">` fields with `<object>`, `<array>`, `<string>`,
+  `<number>`, `<boolean>`, `<null/>` values from `spec/codec-v1.md` §3.2. This is
   the default output of `encodeUiXml`.
 - `compact`: element shorthand (`<ui/text text="..."/>`) that mirrors the frozen fixture
-  `conformance/codec/sample.json`. `decodeUiXml` auto-detects either form (`form: 'auto'`).
+  `conformance/codec/sample.json`; root string members are emitted as root attributes so the
+  output auto-detects as compact. `decodeUiXml` auto-detects either form (`form: 'auto'`).
   The conformance adapter uses `form: 'compact'` so the frozen expected output is reproduced
   byte-for-byte.
 

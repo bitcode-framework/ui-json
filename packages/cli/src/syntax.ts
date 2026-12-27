@@ -1,5 +1,6 @@
 import { extname } from 'node:path';
-import { CodecError, decodeJson, decodeJsonc } from '../../codec-jsonc/src/index.ts';
+import { isCodecError, decodeJson, decodeJsonc } from '../../codec-jsonc/src/index.ts';
+import type { CodecError } from '../../codec-jsonc/src/index.ts';
 import { decodeYaml } from '../../codec-yaml/src/index.ts';
 import { decodeUiXml } from '../../codec-xml/src/index.ts';
 import { makeCliDiagnostic, usageError } from './diagnostics.ts';
@@ -70,7 +71,7 @@ export function decodeFileText(text: string, syntax: AuthoringSyntax, file?: str
   try {
     return { value: decodeAuthoringText(syntax, text), diagnostics: [] };
   } catch (error) {
-    if (error instanceof CodecError) {
+    if (isCodecError(error)) {
       return { diagnostics: [codecErrorToDiagnostic(error, file)] };
     }
     const message = error instanceof Error ? error.message : String(error);

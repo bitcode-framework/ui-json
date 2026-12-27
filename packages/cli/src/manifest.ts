@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { CodecError, decodeJsonc } from '../../codec-jsonc/src/index.ts';
+import { isCodecError, decodeJsonc } from '../../codec-jsonc/src/index.ts';
 import { compareVersions, parseRange, parseVersion } from '../../../src/components/semver.ts';
 import type { SemverVersion, VersionRange } from '../../../src/components/semver.ts';
 import { validateManifest as validateComponentManifest } from '../../../src/components/manifest.ts';
@@ -46,6 +46,23 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function payloadTypeEqual(a: unknown, b: unknown): boolean {
   return deepEqual(a, b);
+}
+
+function compareRemainingFields(
+  oldDecl: Record<string, unknown>,
+  newDecl: Record<string, unknown>,
+  handled: readonly string[],
+  path: string,
+  label: string,
+  out: ManifestChange[],
+): void {
+  const keys = new Set([...Object.keys(oldDecl), ...Object.keys(newDecl)]);
+  for (const key of [...keys].sort()) {
+    if (handled.includes(key)) continue;
+    if (!deepEqual(oldDecl[key], newDecl[key])) {
+      out.push({ level: 'patch', path: `${path}.${key}`, message: `${label} '${key}' changed` });
+    }
+  }
 }
 
 function comparePayloadMap(
@@ -96,12 +113,14 @@ function comparePropMaps(oldProps: unknown, newProps: unknown, out: ManifestChan
     if (!oldRequired && newRequired) {
       out.push({ level: 'major', path: `${path}.required`, message: `prop '${name}' became required` });
     } else if (oldRequired && !newRequired) {
-      out.push({ level: 'none', path: `${path}.required`, message: `prop '${name}' is no longer required` });
+      out.push({ level: 'patch', path: `${path}.required`, message: `prop '${name}' is no longer required` });
     }
     const oldBindable = oldDecl.bindable === true;
     const newBindable = newDecl.bindable === true;
     if (oldBindable && !newBindable) {
       out.push({ level: 'major', path: `${path}.bindable`, message: `prop '${name}' is no longer bindable` });
+    } else if (!oldBindable && newBindable) {
+      out.push({ level: 'patch', path: `${path}.bindable`, message: `prop '${name}' became bindable` });
     }
     if (!deepEqual(oldDecl.default, newDecl.default)) {
       out.push({ level: 'patch', path: `${path}.default`, message: `prop '${name}' default changed` });
@@ -109,6 +128,7 @@ function comparePropMaps(oldProps: unknown, newProps: unknown, out: ManifestChan
     if (!deepEqual(oldDecl.description, newDecl.description)) {
       out.push({ level: 'patch', path: `${path}.description`, message: `prop '${name}' description changed` });
     }
+    compareRemainingFields(oldDecl, newDecl, ['type', 'required', 'bindable', 'default', 'description'], path, `prop '${name}' field`, out);
   }
   for (const name of Object.keys(newMap).sort()) {
     if (Object.hasOwn(oldMap, name)) continue;
@@ -131,6 +151,7 @@ function compareEvents(oldEvents: unknown, newEvents: unknown, out: ManifestChan
       continue;
     }
     comparePayloadMap(asRecord(oldMap[name]).payload, asRecord(newMap[name]).payload, `${path}.payload`, out);
+    compareRemainingFields(asRecord(oldMap[name]), asRecord(newMap[name]), ['payload'], path, `event '${name}' field`, out);
   }
   for (const name of Object.keys(newMap).sort()) {
     if (Object.hasOwn(oldMap, name)) continue;
@@ -169,6 +190,7 @@ function compareCommands(oldCommands: unknown, newCommands: unknown, out: Manife
     if (!deepEqual(oldDist.forward, newDist.forward)) {
       out.push({ level: 'major', path: `${path}.forward`, message: `command '${name}' forward changed` });
     }
+    compareRemainingFields(oldDist, newDist, ['params', 'result', 'forward'], path, `command '${name}' field`, out);
   }
   for (const name of Object.keys(newMap).sort()) {
     if (Object.hasOwn(oldMap, name)) continue;
@@ -192,6 +214,8 @@ function compareSlotAccept(oldAccept: unknown, newAccept: unknown, path: string,
     }
     if (oldDecl.required !== true && newDecl.required === true) {
       out.push({ level: 'major', path: `${argPath}.required`, message: `slot accept arg '${arg}' became required` });
+    } else if (oldDecl.required === true && newDecl.required !== true) {
+      out.push({ level: 'patch', path: `${argPath}.required`, message: `slot accept arg '${arg}' is no longer required` });
     }
     if (!deepEqual(oldDecl.default, newDecl.default)) {
       out.push({ level: 'patch', path: `${argPath}.default`, message: `slot accept arg '${arg}' default changed` });
@@ -199,6 +223,7 @@ function compareSlotAccept(oldAccept: unknown, newAccept: unknown, path: string,
     if (!deepEqual(oldDecl.description, newDecl.description)) {
       out.push({ level: 'patch', path: `${argPath}.description`, message: `slot accept arg '${arg}' description changed` });
     }
+    compareRemainingFields(oldDecl, newDecl, ['type', 'required', 'default', 'description'], argPath, `slot accept arg '${arg}' field`, out);
   }
   for (const arg of Object.keys(newMap).sort()) {
     if (Object.hasOwn(oldMap, arg)) continue;
@@ -224,6 +249,8 @@ function compareSlots(oldSlots: unknown, newSlots: unknown, out: ManifestChange[
     const newDecl = asRecord(newMap[name]);
     if (oldDecl.required !== true && newDecl.required === true) {
       out.push({ level: 'major', path: `${path}.required`, message: `slot '${name}' became required` });
+    } else if (oldDecl.required === true && newDecl.required !== true) {
+      out.push({ level: 'patch', path: `${path}.required`, message: `slot '${name}' is no longer required` });
     }
     if (!deepEqual(oldDecl.description, newDecl.description)) {
       out.push({ level: 'patch', path: `${path}.description`, message: `slot '${name}' description changed` });
@@ -231,6 +258,7 @@ function compareSlots(oldSlots: unknown, newSlots: unknown, out: ManifestChange[
     if (!deepEqual(asRecord(oldDecl.accept), asRecord(newDecl.accept))) {
       compareSlotAccept(oldDecl.accept, newDecl.accept, `${path}.accept`, out);
     }
+    compareRemainingFields(oldDecl, newDecl, ['required', 'description', 'accept'], path, `slot '${name}' field`, out);
   }
   for (const name of Object.keys(newMap).sort()) {
     if (Object.hasOwn(oldMap, name)) continue;
@@ -303,10 +331,13 @@ function compareDataSources(oldDs: unknown, newDs: unknown, out: ManifestChange[
     }
     if (oldDecl.required !== true && newDecl.required === true) {
       out.push({ level: 'major', path: `${path}.required`, message: `dataSource '${key}' became required` });
+    } else if (oldDecl.required === true && newDecl.required !== true) {
+      out.push({ level: 'patch', path: `${path}.required`, message: `dataSource '${key}' is no longer required` });
     }
     if (!deepEqual(oldDecl.description, newDecl.description)) {
       out.push({ level: 'patch', path: `${path}.description`, message: `dataSource '${key}' description changed` });
     }
+    compareRemainingFields(oldDecl, newDecl, ['source', 'kind', 'required', 'description'], path, `dataSource '${key}' field`, out);
   }
   for (const key of Object.keys(newMap).sort()) {
     if (Object.hasOwn(oldMap, key)) continue;
@@ -541,7 +572,7 @@ function readJsonFile(file: string, path: string): { value?: unknown; diagnostic
   try {
     return { value: decodeJsonc(text) };
   } catch (error) {
-    if (error instanceof CodecError) {
+    if (isCodecError(error)) {
       return {
         diagnostic: makeCliDiagnostic(error.code, error.message, {
           file: resolve(file),
@@ -706,9 +737,19 @@ export function runManifestCheck(options: ManifestCheckOptions): ManifestCheckRe
   try {
     committed = decodeJsonc(committedText);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const code = error instanceof CodecError ? error.code : 'CODEC_JSON_INVALID';
-    diagnostics.push(makeCliDiagnostic(code, message, { file: manifestPath, path: 'manifest' }));
+    if (isCodecError(error)) {
+      diagnostics.push(
+        makeCliDiagnostic(error.code, error.message, {
+          file: manifestPath,
+          path: 'manifest',
+          ...(error.line !== undefined ? { line: error.line } : {}),
+          ...(error.column !== undefined ? { column: error.column } : {}),
+        }),
+      );
+    } else {
+      const message = error instanceof Error ? error.message : String(error);
+      diagnostics.push(makeCliDiagnostic('CODEC_JSON_INVALID', message, { file: manifestPath, path: 'manifest' }));
+    }
     return { diagnostics, exitCode: 1, drift: false };
   }
   if (!isPlainObject(committed)) {

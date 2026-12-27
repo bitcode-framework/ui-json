@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
-import { CodecError, decodeJson, decodeJsonc, encodeJson } from '../../codec-jsonc/src/index.ts';
+import { CodecError, decodeJson, decodeJsonc, encodeJson, isCodecError } from '../../codec-jsonc/src/index.ts';
 import { decodeYaml } from '../../codec-yaml/src/index.ts';
 import { decodeUiXml } from '../../codec-xml/src/index.ts';
 import { compileDocument } from '../../../src/compiler/compile.ts';
@@ -26,6 +26,7 @@ export interface CodegenDiagnostic {
   message: string;
   file?: string;
   path?: string;
+  nodePath?: string;
   line?: number;
   column?: number;
 }
@@ -154,11 +155,15 @@ function collectManifests(raw: unknown, out: ManifestRecord[]): void {
   }
 }
 
-function loadManifests(options: CodegenOptions, diagnostics: CodegenDiagnostic[]): ManifestRecord[] {
+function loadManifests(
+  options: CodegenOptions,
+  cwd: string,
+  diagnostics: CodegenDiagnostic[],
+): ManifestRecord[] {
   const manifests: ManifestRecord[] = [];
   collectManifests(options.manifests, manifests);
   if (options.manifestDir !== undefined) {
-    const dir = resolve(options.manifestDir);
+    const dir = resolve(cwd, options.manifestDir);
     if (!existsSync(dir) || !statSync(dir).isDirectory()) {
       diagnostics.push({
         code: 'UI_CODEGEN_INPUT_NOT_FOUND',
@@ -196,7 +201,7 @@ function decodeDocumentText(filePath: string, text: string): unknown {
 }
 
 function codecDiagnostic(error: unknown, filePath: string): CodegenDiagnostic {
-  if (error instanceof CodecError) {
+  if (isCodecError(error)) {
     return {
       code: error.code,
       severity: 'error',
@@ -456,7 +461,7 @@ export function generateUiJsonWrappers(options: CodegenOptions = {}): CodegenRes
     return { ok: false, documentsDir, outDir, generated: [], files: [], removed: [], diagnostics };
   }
 
-  const manifests = loadManifests(options, diagnostics);
+  const manifests = loadManifests(options, dirs.cwd, diagnostics);
   if (diagnostics.some((diagnostic) => diagnostic.severity === 'error')) {
     return { ok: false, documentsDir, outDir, generated: [], files: [], removed: [], diagnostics };
   }
@@ -505,7 +510,7 @@ export function generateUiJsonWrappers(options: CodegenOptions = {}): CodegenRes
           message: diagnostic.message,
           file: filePath,
           ...(diagnostic.path !== undefined ? { path: diagnostic.path } : {}),
-          ...(diagnostic.nodePath !== undefined ? { path: diagnostic.nodePath } : {}),
+          ...(diagnostic.nodePath !== undefined ? { nodePath: diagnostic.nodePath } : {}),
         });
       }
       continue;
@@ -517,6 +522,7 @@ export function generateUiJsonWrappers(options: CodegenOptions = {}): CodegenRes
         message: diagnostic.message,
         file: filePath,
         ...(diagnostic.path !== undefined ? { path: diagnostic.path } : {}),
+        ...(diagnostic.nodePath !== undefined ? { nodePath: diagnostic.nodePath } : {}),
       });
     }
     if (compiled.diagnostics.some((diagnostic) => diagnostic.severity === 'error')) continue;

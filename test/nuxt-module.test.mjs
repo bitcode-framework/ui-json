@@ -143,6 +143,16 @@ test('nuxt helpers: toUseHeadInput maps the router head descriptor into Nuxt use
   assert.deepEqual(toUseHeadInput({ dir: 'auto' }), {});
 });
 
+test('nuxt helpers: toUseHeadInput escapes JSON-LD so it cannot close the script element', () => {
+  const jsonLd = { '@type': 'WebPage', name: '</script><script>alert(1)</script>' };
+  const input = toUseHeadInput({ jsonLd });
+  const serialized = JSON.stringify(input);
+  assert.equal(serialized.includes('</script'), false);
+  assert.equal(serialized.includes('\\u003c'), true);
+  assert.equal(input.script[0].type, 'application/ld+json');
+  assert.deepEqual(JSON.parse(input.script[0].innerHTML), jsonLd);
+});
+
 test('nuxt helpers: codegenDiagnosticToDiagnostic keeps code/severity and appends file positions', () => {
   const plain = codegenDiagnosticToDiagnostic({
     code: 'UI_TOOLING_ENVELOPE_INVALID',

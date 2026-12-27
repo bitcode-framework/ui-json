@@ -5,6 +5,8 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decodeJsonc, encodeJson } from '../packages/codec-jsonc/src/index.ts';
+import { canonicalizeExpressions } from '../packages/cli/src/canonicalize.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(root, 'packages', 'cli', 'src', 'cli.ts');
@@ -352,7 +354,7 @@ test('migrate rewrites the v0 surface to v1 control nodes with diagnostics', () 
       ],
     }),
   );
-  const preview = run(['migrate', '--from', 'v0', '--to', 'v1', v0]);
+  const preview = run(['migrate', '--from', 'v0', '--to', 'v1', '--json', v0]);
   assert.equal(preview.status, 0, preview.stderr);
   const migrated = JSON.parse(preview.stdout);
   assert.equal(migrated.root.type, 'ui/card');
@@ -386,7 +388,7 @@ test('migrate reports ambiguous changes and refuses --write', () => {
     JSON.stringify({ name: 'ambiguous', root: { $fragment: 'legacy', children: [] } }),
   );
   const before = readFileSync(ambiguous, 'utf8');
-  const preview = run(['migrate', '--from', 'v0', '--to', 'v1', ambiguous]);
+  const preview = run(['migrate', '--from', 'v0', '--to', 'v1', '--json', ambiguous]);
   assert.equal(preview.status, 1);
   const codes = parseJsonOutput(preview.stderr).map((d) => d.code);
   assert.ok(codes.includes('UI_MIGRATE_AMBIGUOUS_FRAGMENT'));
@@ -639,4 +641,100 @@ test('conformance CLI full run matches scripts/run-conformance.mjs output', () =
     /total: 864 passed, 0 failed, 0 skipped \(2026-01-01T00:00:00\.000Z, locale en\)/,
   );
   assert.equal(existsSync(path.join(root, 'conformance', 'codec', 'sample.json')), true);
+});
+
+test('yaml and xml codec errors keep their original code and positions through validate, format and codec', () => {
+  const dupYaml = writeFile('dup-key.yaml', 'name: page\nroot:\n  type: ui/text\nname: again\n');
+  for (const args of [
+    ['validate', dupYaml, '--kind', 'ui-json', '--json'],
+    ['format', dupYaml, '--json'],
+  ]) {
+    const result = run(args);
+    assert.equal(result.status, 1, args.join(' '));
+    const stream = args[0] === 'validate' ? result.stdout : result.stderr;
+    const diags = parseJsonOutput(stream);
+    const diag = diags.find((d) => d.code === 'CODEC_YAML_DUPLICATE_KEY');
+    assert.ok(diag, `${args[0]}: ${JSON.stringify(diags)}`);
+    assert.equal(diag.line, 4);
+    assert.equal(diag.column, 1);
+    assert.equal(diag.path, 'name');
+  }
+  const codecYaml = run(['codec', 'decode', '--syntax', 'yaml', '--in', dupYaml]);
+  assert.equal(codecYaml.status, 1);
+  assert.match(codecYaml.stderr, /CODEC_YAML_DUPLICATE_KEY/);
+  assert.match(codecYaml.stderr, /line 4, column 1/);
+
+  const badXml = writeFile(
+    'bad-tag.xml',
+    '<?xml version="1.0"?><ui-document><field name="a"></ui-document>',
+  );
+  for (const args of [
+    ['validate', badXml, '--kind', 'ui-json', '--json'],
+    ['format', badXml, '--json'],
+  ]) {
+    const result = run(args);
+    assert.equal(result.status, 1, args.join(' '));
+    const stream = args[0] === 'validate' ? result.stdout : result.stderr;
+    const diags = parseJsonOutput(stream);
+    assert.ok(
+      diags.some((d) => d.code === 'CODEC_XML_INVALID' && d.line === 1 && d.column === 51),
+      `${args[0]}: ${JSON.stringify(diags)}`,
+    );
+  }
+  const codecXml = run(['codec', 'decode', '--syntax', 'xml', '--in', badXml]);
+  assert.equal(codecXml.status, 1);
+  assert.match(codecXml.stderr, /CODEC_XML_INVALID/);
+  assert.match(codecXml.stderr, /line 1, column 51/);
+});
+
+test('format and canonicalize preserve own __proto__ keys without prototype pollution', () => {
+  const protoFile = writeFile('proto.json', '{"__proto__": {"polluted": true}, "a": 1}');
+  const formatted = run(['format', protoFile]);
+  assert.equal(formatted.status, 0, formatted.stderr);
+  assert.equal({}.polluted, undefined);
+  const parsed = JSON.parse(formatted.stdout);
+  assert.equal(Object.hasOwn(parsed, '__proto__'), true);
+  assert.deepEqual(parsed.__proto__, { polluted: true });
+  assert.equal(parsed.a, 1);
+  assert.match(formatted.stdout, /"__proto__": \{/);
+
+  const canonical = canonicalizeExpressions(decodeJsonc('{"__proto__": {"polluted": true}, "a": 1}'));
+  assert.deepEqual(canonical.diagnostics, []);
+  assert.equal({}.polluted, undefined);
+  assert.equal(Object.hasOwn(canonical.value, '__proto__'), true);
+  assert.deepEqual(canonical.value.__proto__, { polluted: true });
+  assert.equal(
+    encodeJson(canonical.value),
+    '{\n  "__proto__": {\n    "polluted": true\n  },\n  "a": 1\n}\n',
+  );
+});
+
+test('migrate emits human diagnostics by default and JSON only with --json', () => {
+  const v0 = writeFile(
+    'migrate-human.json',
+    JSON.stringify({
+      name: 'legacy',
+      blocks: [{ blockId: 'ui/card', children: [{ componentRef: 'ui/text' }] }],
+    }),
+  );
+  const human = run(['migrate', '--from', 'v0', '--to', 'v1', v0]);
+  assert.equal(human.status, 0, human.stderr);
+  assert.match(human.stderr, /UI_MIGRATE_BLOCKS_TO_ROOT/);
+  assert.throws(() => JSON.parse(human.stderr));
+
+  const json = run(['migrate', '--from', 'v0', '--to', 'v1', '--json', v0]);
+  assert.equal(json.status, 0, json.stderr);
+  const diags = parseJsonOutput(json.stderr);
+  assert.ok(diags.some((d) => d.code === 'UI_MIGRATE_BLOCKS_TO_ROOT'));
+});
+
+test('manifest check keeps line and column for an invalid committed manifest', () => {
+  const bad = writeFile('invalid-manifest.json', '{\n  "type": "acme/input-mask",\n  "props": {\n');
+  const result = run(['manifest', 'check', '--manifest', bad]);
+  assert.equal(result.status, 1);
+  const diags = parseJsonOutput(result.stderr);
+  const diag = diags.find((d) => d.code === 'CODEC_JSON_INVALID');
+  assert.ok(diag, JSON.stringify(diags));
+  assert.equal(typeof diag.line, 'number');
+  assert.equal(typeof diag.column, 'number');
 });

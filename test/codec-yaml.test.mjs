@@ -445,3 +445,41 @@ test('isCodecError recognises yaml codec errors only', () => {
   assert.equal(isCodecError(caught), true);
   assert.equal(isCodecError(new Error('plain')), false);
 });
+
+test('yaml encoder quotes << mapping keys so encoded output decodes back', () => {
+  const flat = { '<<': 1 };
+  const nested = { a: { '<<': 1 } };
+  assert.equal(needsYamlQuotes('<<'), true);
+  assert.equal(encodeYaml(flat), '"<<": 1\n');
+  assert.equal(encodeYaml(nested), 'a:\n  "<<": 1\n');
+  assert.deepEqual(decodeYaml(encodeYaml(flat)), flat);
+  assert.deepEqual(decodeYaml(encodeYaml(nested)), nested);
+});
+
+test('yaml decoder keeps overflowing numeric literals as strings instead of non-finite numbers', () => {
+  const decoded = decodeYaml('pos: 1e999\nneg: -1e999\nfinite: 1e308\n');
+  assert.equal(decoded.pos, '1e999');
+  assert.equal(decoded.neg, '-1e999');
+  assert.equal(decoded.finite, 1e308);
+  for (const value of Object.values(decoded)) {
+    if (typeof value === 'number') assert.equal(Number.isFinite(value), true);
+  }
+});
+
+test('yaml encoder escapes DEL and C1 control characters inside quoted scalars', () => {
+  for (const value of ['\u007f', '\u0080', '\u0085', '\u009f', 'a\u007fb\u0085c']) {
+    const encoded = encodeYaml({ a: value });
+    assert.equal(/[\u007f-\u009f]/.test(encoded), false, JSON.stringify(encoded));
+    assert.deepEqual(decodeYaml(encoded), { a: value });
+  }
+  assert.ok(encodeYaml({ a: '\u007f' }).includes('\\u007f'));
+  assert.ok(encodeYaml({ a: '\u0085' }).includes('\\u0085'));
+});
+
+test('yaml encoder preserves negative zero', () => {
+  const encoded = encodeYaml({ a: -0, list: [-0] });
+  assert.equal(encoded, 'a: -0\nlist:\n  - -0\n');
+  const decoded = decodeYaml(encoded);
+  assert.equal(Object.is(decoded.a, -0), true);
+  assert.equal(Object.is(decoded.list[0], -0), true);
+});

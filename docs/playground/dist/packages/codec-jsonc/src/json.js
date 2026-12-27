@@ -351,7 +351,7 @@ function serialize(value, depth) {
         if (!Number.isFinite(value)) {
             throw new CodecError('CODEC_JSON_INVALID', 'Non-finite number is not a JSON value.');
         }
-        return JSON.stringify(value);
+        return Object.is(value, -0) ? '-0' : JSON.stringify(value);
     }
     if (Array.isArray(value)) {
         if (value.length === 0)

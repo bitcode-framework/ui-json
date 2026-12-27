@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CodecError, encodeJson } from '../../codec-jsonc/src/index.ts';
+import { isCodecError, encodeJson } from '../../codec-jsonc/src/index.ts';
 import { encodeYaml } from '../../codec-yaml/src/index.ts';
 import { encodeUiXml } from '../../codec-xml/src/index.ts';
 import { UI_XML_ROOTS } from '../../codec-xml/src/decode.ts';
@@ -140,7 +140,7 @@ export function runFormat(options: FormatOptions): FormatRunResult {
       output = encodeFormatted(canonical.value, outputSyntax, xmlRoot);
     } catch (error) {
       const diagnostic =
-        error instanceof CodecError
+        isCodecError(error)
           ? codecErrorToDiagnostic(error, file)
           : makeCliDiagnostic('CODEC_JSON_INVALID', error instanceof Error ? error.message : String(error), {
               file,

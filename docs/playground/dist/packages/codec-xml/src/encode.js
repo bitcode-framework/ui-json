@@ -92,7 +92,7 @@ function encodeTypedValue(value, path) {
         if (!Number.isFinite(value)) {
             throw new CodecError('CODEC_JSON_INVALID', `Non-finite number at ${path}.`, { path });
         }
-        return `<number>${JSON.stringify(value)}</number>`;
+        return `<number>${Object.is(value, -0) ? '-0' : JSON.stringify(value)}</number>`;
     }
     if (Array.isArray(value)) {
         if (value.length === 0)
@@ -148,11 +148,12 @@ function encodeCompactElement(name, value, path) {
         throw new CodecError('CODEC_XML_INVALID', `Compact UI-XML cannot represent an empty object at ${path}.`, { path });
     }
     const allStrings = entries.length > 0 && entries.every(([, child]) => typeof child === 'string');
+    const isRoot = path.length === 0;
     let attributes = '';
     let children = '';
     for (const [key, child] of entries) {
         const childPath = joinPath(path, key);
-        if (allStrings) {
+        if (allStrings && !isRoot) {
             children += encodeCompactElement(key, child, childPath);
             continue;
         }

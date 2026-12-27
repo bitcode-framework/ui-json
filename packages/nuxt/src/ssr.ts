@@ -235,7 +235,7 @@ export function toUseHeadInput(
     out.link = [{ rel: 'canonical', href: head.canonical }];
   }
   if (head.jsonLd !== undefined && head.jsonLd !== null) {
-    out.script = [{ type: 'application/ld+json', innerHTML: JSON.stringify(head.jsonLd) }];
+    out.script = [{ type: 'application/ld+json', innerHTML: escapeJsonIsland(JSON.stringify(head.jsonLd)) }];
   }
   const htmlAttrs: Record<string, string> = {};
   if (typeof head.lang === 'string') htmlAttrs.lang = head.lang;

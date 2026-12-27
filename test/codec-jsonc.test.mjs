@@ -205,7 +205,7 @@ test('canonical JSON encode round-trips every JSON value shape and is idempotent
   ];
   for (const value of values) {
     const encoded = encodeJson(value);
-    assert.deepEqual(decodeJsonc(encoded), JSON.parse(JSON.stringify(value)));
+    assert.deepEqual(decodeJsonc(encoded), value);
     assert.equal(encodeJson(decodeJsonc(encoded)), encoded);
   }
 });
@@ -231,4 +231,42 @@ test('isCodecError recognises codec errors only', () => {
   }
   assert.equal(isCodecError(caught), true);
   assert.equal(isCodecError(new Error('plain')), false);
+});
+
+test('isCodecError recognises structurally identical errors from other codec packages', async () => {
+  const { decodeYaml } = await import('../packages/codec-yaml/src/index.ts');
+  const { decodeUiXml } = await import('../packages/codec-xml/src/index.ts');
+  let yamlError;
+  try {
+    decodeYaml('a: [');
+  } catch (error) {
+    yamlError = error;
+  }
+  let xmlError;
+  try {
+    decodeUiXml('<ui-document>');
+  } catch (error) {
+    xmlError = error;
+  }
+  assert.equal(isCodecError(yamlError), true);
+  assert.equal(isCodecError(xmlError), true);
+  assert.equal(isCodecError({ name: 'CodecError', code: 'CODEC_JSON_INVALID' }), false);
+});
+
+test('canonical JSON encode preserves negative zero', () => {
+  assert.equal(encodeJson(-0), '-0\n');
+  assert.equal(Object.is(decodeJsonc('-0'), -0), true);
+  const encoded = encodeJson({ a: -0, list: [-0] });
+  assert.equal(Object.is(decodeJsonc(encoded).a, -0), true);
+  assert.equal(Object.is(decodeJsonc(encoded).list[0], -0), true);
+  assert.equal(encoded, '{\n  "a": -0,\n  "list": [\n    -0\n  ]\n}\n');
+});
+
+test('jsonc decode keeps an own __proto__ key without mutating prototypes', () => {
+  const decoded = decodeJsonc('{"__proto__": {"polluted": true}, "a": 1}');
+  assert.equal(Object.hasOwn(decoded, '__proto__'), true);
+  assert.deepEqual(decoded.__proto__, { polluted: true });
+  assert.equal(Object.getPrototypeOf(decoded), Object.prototype);
+  assert.equal({}.polluted, undefined);
+  assert.deepEqual(Object.keys(decoded), ['__proto__', 'a']);
 });

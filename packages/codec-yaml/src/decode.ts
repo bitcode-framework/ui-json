@@ -108,6 +108,10 @@ function convertScalar(node: Scalar, ctx: DecodeContext, path: string | undefine
     if (node.type === 'PLAIN' && NON_FINITE_RE.test(node.source ?? '')) {
       return node.source;
     }
+    if (typeof node.value === 'number' && !Number.isFinite(node.value)) {
+      // Overflowing numeric literals (e.g. 1e999) are not JSON values; keep the source text.
+      return node.source ?? '';
+    }
     return node.value;
   }
   if (tag === '!expr' || tag === '!logic') {

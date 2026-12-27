@@ -533,6 +533,198 @@ test('manifest check --base on CLI with git-style file ref accepts a bumped vers
   assert.ok(downgraded.diagnostics.some((d) => d.code === 'UI_VERSION_INCOMPATIBLE'));
 });
 
+test('generateManifest resolves leading-pipe, leading-newline and generic multiline aliases', () => {
+  const contract = [
+    'export interface SampleContract {',
+    '  size: Size;',
+    '  data: Data;',
+    '  items: Items;',
+    '}',
+    'export type Size =',
+    "  | 'sm'",
+    "  | 'md';",
+    'export type Data =',
+    '  | { a: string }',
+    '  | { b: number };',
+    'export type Items =',
+    '  | string[];',
+    'const trailing = 1;',
+    '',
+  ].join('\n');
+  const result = generateManifest({
+    contractText: contract,
+    config: { ...nativeConfig, profiles: ['web'], implementation: { web: './web.ts' } },
+  });
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(result.manifest.props.size, { type: 'string', required: true });
+  assert.deepEqual(result.manifest.props.data, { type: 'object', required: true });
+  assert.deepEqual(result.manifest.props.items, { type: 'array', required: true });
+
+  const terminated = generateManifest({
+    contractText: [
+      'export interface SampleContract {',
+      '  value: Value;',
+      '}',
+      'export type Value = string',
+      'const trailing = 1;',
+      '',
+    ].join('\n'),
+    config: { ...nativeConfig, profiles: ['web'], implementation: { web: './web.ts' } },
+  });
+  assert.deepEqual(terminated.diagnostics, []);
+  assert.deepEqual(terminated.manifest.props.value, { type: 'string', required: true });
+});
+
+test('generateManifest and orderManifest preserve __proto__ keys without prototype pollution', () => {
+  const protoDefault = JSON.parse('{"__proto__":{"polluted":true},"safe":1}');
+  const result = generateManifest({
+    contractText: 'export interface SampleContract {\n  payload?: Payload;\n}\n',
+    config: { ...nativeConfig, props: { payload: { default: protoDefault } } },
+  });
+  assert.deepEqual(result.diagnostics, []);
+  const generatedDefault = result.manifest.props.payload.default;
+  assert.equal(Object.hasOwn(generatedDefault, '__proto__'), true);
+  assert.deepEqual(generatedDefault.__proto__, { polluted: true });
+  assert.equal(generatedDefault.safe, 1);
+  assert.equal({}.polluted, undefined);
+  assert.match(result.text, /"__proto__"/);
+
+  const ordered = orderManifest(
+    JSON.parse(
+      '{"type":"acme/sample","version":"1.0.0","tier":"native","profiles":["web"],"implementation":{"web":"./web.ts"},"props":{"__proto__":{"type":"string"}},"events":{"__proto__":{"payload":{}}},"commands":{"__proto__":{}},"slots":{"__proto__":{"required":false}},"dataSources":{"__proto__":{"source":"crm.orders.list","kind":"list"}},"dependencies":{"__proto__":"^1.0.0"}}',
+    ),
+  );
+  for (const key of ['props', 'events', 'commands', 'slots', 'dataSources', 'dependencies']) {
+    assert.equal(Object.hasOwn(ordered[key], '__proto__'), true, key);
+    assert.equal(Object.getPrototypeOf(ordered[key]), Object.prototype, key);
+  }
+  assert.equal({}.polluted, undefined);
+  assert.match(canonicalManifestText(ordered), /"__proto__"/);
+});
+
+test('runSemverGuard requires a patch bump for downgraded declarations and other declaration field changes', () => {
+  const base = {
+    type: 'acme/sample',
+    version: '1.0.0',
+    tier: 'native',
+    implementation: { web: './web.ts' },
+    profiles: ['web'],
+    props: {
+      label: { type: 'string', required: true, bindable: false, description: 'Label.' },
+      count: { type: 'number' },
+    },
+    events: { openChange: { payload: { open: 'boolean' } } },
+    commands: { focus: {} },
+    slots: {
+      header: {
+        required: true,
+        description: 'Header.',
+        accept: { title: { type: 'string', required: true } },
+      },
+    },
+    dataSources: { orders: { source: 'crm.orders.list', kind: 'list', required: true } },
+  };
+
+  const transitions = [
+    {
+      name: 'prop required true->false',
+      next: { ...base, props: { ...base.props, label: { ...base.props.label, required: false } } },
+      path: 'props.label.required',
+    },
+    {
+      name: 'prop bindable false->true',
+      next: { ...base, props: { ...base.props, label: { ...base.props.label, bindable: true } } },
+      path: 'props.label.bindable',
+    },
+    {
+      name: 'slot required true->false',
+      next: { ...base, slots: { header: { ...base.slots.header, required: false } } },
+      path: 'slots.header.required',
+    },
+    {
+      name: 'slot accept required true->false',
+      next: {
+        ...base,
+        slots: {
+          header: {
+            ...base.slots.header,
+            accept: { title: { type: 'string', required: false } },
+          },
+        },
+      },
+      path: 'slots.header.accept.title.required',
+    },
+    {
+      name: 'dataSource required true->false',
+      next: { ...base, dataSources: { orders: { ...base.dataSources.orders, required: false } } },
+      path: 'dataSources.orders.required',
+    },
+    {
+      name: 'prop extra field changed',
+      next: { ...base, props: { ...base.props, label: { ...base.props.label, extra: 'x' } } },
+      path: 'props.label.extra',
+    },
+    {
+      name: 'event extra field changed',
+      next: { ...base, events: { openChange: { ...base.events.openChange, extra: 'x' } } },
+      path: 'events.openChange.extra',
+    },
+    {
+      name: 'command extra field changed',
+      next: { ...base, commands: { focus: { extra: 'x' } } },
+      path: 'commands.focus.extra',
+    },
+    {
+      name: 'slot extra field changed',
+      next: { ...base, slots: { header: { ...base.slots.header, extra: 'x' } } },
+      path: 'slots.header.extra',
+    },
+    {
+      name: 'slot accept extra field changed',
+      next: {
+        ...base,
+        slots: {
+          header: {
+            ...base.slots.header,
+            accept: { title: { type: 'string', required: true, extra: 'x' } },
+          },
+        },
+      },
+      path: 'slots.header.accept.title.extra',
+    },
+    {
+      name: 'dataSource extra field changed',
+      next: { ...base, dataSources: { orders: { ...base.dataSources.orders, extra: 'x' } } },
+      path: 'dataSources.orders.extra',
+    },
+  ];
+
+  for (const { name, next, path: expectedPath } of transitions) {
+    const changes = classifyManifestChanges(base, next);
+    const matching = changes.filter((change) => change.path === expectedPath);
+    assert.equal(matching.length, 1, `${name}: ${JSON.stringify(changes)}`);
+    assert.equal(matching[0].level, 'patch', name);
+    const guard = runSemverGuard({ baseManifest: base, newManifest: next });
+    assert.equal(guard.level, 'patch', name);
+    assert.ok(
+      guard.diagnostics.some((d) => d.code === 'UI_VERSION_BUMP_REQUIRED'),
+      `${name}: ${JSON.stringify(guard.diagnostics)}`,
+    );
+  }
+});
+
+test('manifest check reports line and column for an invalid committed manifest', () => {
+  const workDir = mkdtempSync(path.join(tmpdir(), 'ui-json-manifest-invalid-'));
+  const bad = path.join(workDir, 'manifest.json');
+  writeFileSync(bad, '{\n  "type": "acme/sample",\n  "props": {\n', 'utf8');
+  const result = runManifestCheck({ manifest: bad });
+  assert.equal(result.exitCode, 1);
+  const diag = result.diagnostics.find((d) => d.code === 'CODEC_JSON_INVALID');
+  assert.ok(diag, JSON.stringify(result.diagnostics));
+  assert.equal(diag.line, 3);
+  assert.equal(diag.column, 13);
+});
+
 function writeJson(file, value) {
   writeFileSync(file, JSON.stringify(value), 'utf8');
   return file;

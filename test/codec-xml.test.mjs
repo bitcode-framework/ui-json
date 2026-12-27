@@ -576,6 +576,22 @@ test('xml encoder rejects non-JSON values and non-XML characters', () => {
   assert.equal(encodeUiXml({ a: undefined, b: 1 }), '<?xml version="1.0" encoding="UTF-8"?>\n<ui-document><field name="b"><number>1</number></field></ui-document>\n');
 });
 
+test('compact xml encodes all-string root objects as attributes so default decode auto-detects it', () => {
+  const value = { name: 'hello' };
+  const encoded = encodeUiXml(value, { form: 'compact' });
+  assert.equal(encoded, '<ui-document name="hello"/>');
+  assert.deepEqual(decodeUiXml(encoded), value);
+  const nested = encodeUiXml({ name: 'doc', meta: { label: 'x' } }, { form: 'compact' });
+  assert.match(nested, /<meta><label>x<\/label><\/meta>/);
+  assert.deepEqual(decodeUiXml(nested), { name: 'doc', meta: { label: 'x' } });
+});
+
+test('xml typed encoder preserves negative zero', () => {
+  const encoded = encodeUiXml({ a: -0 });
+  assert.match(encoded, /<number>-0<\/number>/);
+  assert.equal(Object.is(decodeUiXml(encoded).a, -0), true);
+});
+
 test('xml helpers: name validation, escaping and error detection', () => {
   assert.equal(isValidXmlName('root'), true);
   assert.equal(isValidXmlName('_a.b-c'), true);

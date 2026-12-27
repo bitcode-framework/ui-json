@@ -3,6 +3,7 @@ import { isExpressionNode } from '../../../src/expressions/ast.ts';
 import type { Diagnostic } from '../../../src/expressions/errors.ts';
 import { isPlainObject } from './diagnostics.ts';
 import type { CliDiagnostic } from './diagnostics.ts';
+import { defineOwn } from './objects.ts';
 
 class AllowedFunctionSet extends Set<string> {
   aliases: string[];
@@ -35,7 +36,7 @@ export function cloneJsonValue<T>(value: T): T {
   if (Array.isArray(value)) return value.map((item) => cloneJsonValue(item)) as unknown as T;
   if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(value)) out[key] = cloneJsonValue(child);
+    for (const [key, child] of Object.entries(value)) defineOwn(out, key, cloneJsonValue(child));
     return out as unknown as T;
   }
   return value;
@@ -46,7 +47,7 @@ export function sortKeysDeep(value: unknown): unknown {
   if (Array.isArray(value)) return value.map((item) => sortKeysDeep(item));
   if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value).sort()) out[key] = sortKeysDeep(value[key]);
+    for (const key of Object.keys(value).sort()) defineOwn(out, key, sortKeysDeep(value[key]));
     return out;
   }
   return value;
@@ -109,14 +110,14 @@ function walkValuePositions(value: unknown, path: string, ctx: CanonicalizeConte
   const out: Record<string, unknown> = {};
   if (Object.hasOwn(value, '$expr')) {
     for (const [key, child] of Object.entries(value)) {
-      if (key === '$expr') out[key] = canonicalizeExprAt(child, `${path}.$expr`, ctx);
-      else out[key] = cloneJsonValue(child);
+      if (key === '$expr') defineOwn(out, key, canonicalizeExprAt(child, `${path}.$expr`, ctx));
+      else defineOwn(out, key, cloneJsonValue(child));
     }
     return out;
   }
   for (const [key, child] of Object.entries(value)) {
-    if (key === '$literal' || key === '$bind') out[key] = cloneJsonValue(child);
-    else out[key] = walkValuePositions(child, path.length > 0 ? `${path}.${key}` : key, ctx);
+    if (key === '$literal' || key === '$bind') defineOwn(out, key, cloneJsonValue(child));
+    else defineOwn(out, key, walkValuePositions(child, path.length > 0 ? `${path}.${key}` : key, ctx));
   }
   return out;
 }
@@ -143,7 +144,7 @@ function walkIfBranches(
           } else if (branchKey === 'then') {
             branchOut.then = walkBranch(branchValue, `${path}.elif[${index}].then`);
           } else {
-            branchOut[branchKey] = cloneJsonValue(branchValue);
+            defineOwn(branchOut, branchKey, cloneJsonValue(branchValue));
           }
         }
         return branchOut;
@@ -153,7 +154,7 @@ function walkIfBranches(
     } else if (key === 'else') {
       out.else = walkBranch(child, `${path}.else`);
     } else {
-      out[key] = cloneJsonValue(child);
+      defineOwn(out, key, cloneJsonValue(child));
     }
   }
   return out;
@@ -180,9 +181,9 @@ function walkNode(node: Record<string, unknown>, path: string, ctx: Canonicalize
       const spec: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(raw)) {
         if (key === 'items' || key === 'key' || key === 'where') {
-          spec[key] = canonicalizeExprAt(value, `${path}.$for.${key}`, ctx);
+          defineOwn(spec, key, canonicalizeExprAt(value, `${path}.$for.${key}`, ctx));
         } else {
-          spec[key] = cloneJsonValue(value);
+          defineOwn(spec, key, cloneJsonValue(value));
         }
       }
       out.$for = spec;
@@ -191,8 +192,8 @@ function walkNode(node: Record<string, unknown>, path: string, ctx: Canonicalize
     }
     for (const [key, value] of Object.entries(node)) {
       if (key === '$for') continue;
-      if (key === 'children' || key === 'empty') out[key] = walkNodeOrList(value, `${path}.${key}`, ctx);
-      else out[key] = cloneJsonValue(value);
+      if (key === 'children' || key === 'empty') defineOwn(out, key, walkNodeOrList(value, `${path}.${key}`, ctx));
+      else defineOwn(out, key, cloneJsonValue(value));
     }
     return out;
   }
@@ -200,7 +201,7 @@ function walkNode(node: Record<string, unknown>, path: string, ctx: Canonicalize
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
       if (key === 'args') out.args = walkValuePositions(value, `${path}.args`, ctx);
-      else out[key] = cloneJsonValue(value);
+      else defineOwn(out, key, cloneJsonValue(value));
     }
     return out;
   }
@@ -208,23 +209,23 @@ function walkNode(node: Record<string, unknown>, path: string, ctx: Canonicalize
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node)) {
     if (key === 'props' || key === 'a11y' || key === 'style') {
-      out[key] = walkValuePositions(value, `${path}.${key}`, ctx);
+      defineOwn(out, key, walkValuePositions(value, `${path}.${key}`, ctx));
     } else if (key === 'children') {
       out.children = walkNodeOrList(value, `${path}.children`, ctx);
     } else if (key === 'slots' && isPlainObject(value)) {
       const slots: Record<string, unknown> = {};
       for (const [slotName, slotValue] of Object.entries(value)) {
-        slots[slotName] = walkNodeOrList(slotValue, `${path}.slots.${slotName}`, ctx);
+        defineOwn(slots, slotName, walkNodeOrList(slotValue, `${path}.slots.${slotName}`, ctx));
       }
       out.slots = slots;
     } else if (key === 'events' && isPlainObject(value)) {
       const events: Record<string, unknown> = {};
       for (const [eventName, handler] of Object.entries(value)) {
-        events[eventName] = walkActionList(handler, `${path}.events.${eventName}`, ctx);
+        defineOwn(events, eventName, walkActionList(handler, `${path}.events.${eventName}`, ctx));
       }
       out.events = events;
     } else {
-      out[key] = cloneJsonValue(value);
+      defineOwn(out, key, cloneJsonValue(value));
     }
   }
   return out;
@@ -253,7 +254,7 @@ function walkLogicSteps(value: unknown, path: string, ctx: CanonicalizeContext):
     const out: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value)) {
       if (key === 'expr') out.expr = canonicalizeExprAt(child, `${path}.expr`, ctx);
-      else out[key] = cloneJsonValue(child);
+      else defineOwn(out, key, cloneJsonValue(child));
     }
     return out;
   }
@@ -266,7 +267,7 @@ function walkLogicSteps(value: unknown, path: string, ctx: CanonicalizeContext):
     const out: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value)) {
       if (key === 'callAction') out.callAction = walkValuePositions(child, `${path}.callAction`, ctx);
-      else out[key] = cloneJsonValue(child);
+      else defineOwn(out, key, cloneJsonValue(child));
     }
     return out;
   }
@@ -274,8 +275,8 @@ function walkLogicSteps(value: unknown, path: string, ctx: CanonicalizeContext):
     const out: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value)) {
       if (key === 'in') out.in = canonicalizeExprAt(child, `${path}.in`, ctx);
-      else if (key === 'steps' || key === 'empty') out[key] = walkLogicSteps(child, `${path}.${key}`, ctx);
-      else out[key] = cloneJsonValue(child);
+      else if (key === 'steps' || key === 'empty') defineOwn(out, key, walkLogicSteps(child, `${path}.${key}`, ctx));
+      else defineOwn(out, key, cloneJsonValue(child));
     }
     return out;
   }
@@ -283,14 +284,17 @@ function walkLogicSteps(value: unknown, path: string, ctx: CanonicalizeContext):
     const out: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value)) {
       if (key === 'from' || key === 'to' || key === 'step') {
-        out[key] =
+        defineOwn(
+          out,
+          key,
           typeof child === 'string' || isExpressionNode(child)
             ? canonicalizeExprAt(child, `${path}.${key}`, ctx)
-            : cloneJsonValue(child);
+            : cloneJsonValue(child),
+        );
       } else if (key === 'steps' || key === 'empty') {
-        out[key] = walkLogicSteps(child, `${path}.${key}`, ctx);
+        defineOwn(out, key, walkLogicSteps(child, `${path}.${key}`, ctx));
       } else {
-        out[key] = cloneJsonValue(child);
+        defineOwn(out, key, cloneJsonValue(child));
       }
     }
     return out;
@@ -309,7 +313,7 @@ function walkLogicSteps(value: unknown, path: string, ctx: CanonicalizeContext):
             } else if (entryKey === 'then') {
               entryOut.then = walkLogicSteps(entryValue, `${path}.cases[${index}].then`, ctx);
             } else {
-              entryOut[entryKey] = cloneJsonValue(entryValue);
+              defineOwn(entryOut, entryKey, cloneJsonValue(entryValue));
             }
           }
           return entryOut;
@@ -317,7 +321,7 @@ function walkLogicSteps(value: unknown, path: string, ctx: CanonicalizeContext):
       } else if (key === 'default') {
         out.default = walkLogicSteps(child, `${path}.default`, ctx);
       } else {
-        out[key] = cloneJsonValue(child);
+        defineOwn(out, key, cloneJsonValue(child));
       }
     }
     return out;
@@ -335,7 +339,7 @@ function walkLogicSteps(value: unknown, path: string, ctx: CanonicalizeContext):
             } else if (entryKey === 'then') {
               entryOut.then = walkLogicSteps(entryValue, `${path}.match[${index}].then`, ctx);
             } else {
-              entryOut[entryKey] = cloneJsonValue(entryValue);
+              defineOwn(entryOut, entryKey, cloneJsonValue(entryValue));
             }
           }
           return entryOut;
@@ -343,7 +347,7 @@ function walkLogicSteps(value: unknown, path: string, ctx: CanonicalizeContext):
       } else if (key === 'default') {
         out.default = walkLogicSteps(child, `${path}.default`, ctx);
       } else {
-        out[key] = cloneJsonValue(child);
+        defineOwn(out, key, cloneJsonValue(child));
       }
     }
     return out;
@@ -359,7 +363,7 @@ function walkLogic(logic: unknown, path: string, ctx: CanonicalizeContext): unkn
       const map: Record<string, unknown> = {};
       for (const [name, def] of Object.entries(value)) {
         if (!isPlainObject(def)) {
-          map[name] = cloneJsonValue(def);
+          defineOwn(map, name, cloneJsonValue(def));
           continue;
         }
         const defOut: Record<string, unknown> = {};
@@ -370,14 +374,14 @@ function walkLogic(logic: unknown, path: string, ctx: CanonicalizeContext): unkn
           } else if (defKey === 'steps') {
             defOut.steps = walkLogicSteps(defValue, `${exportPath}.steps`, ctx);
           } else {
-            defOut[defKey] = cloneJsonValue(defValue);
+            defineOwn(defOut, defKey, cloneJsonValue(defValue));
           }
         }
-        map[name] = defOut;
+        defineOwn(map, name, defOut);
       }
-      out[key] = map;
+      defineOwn(out, key, map);
     } else {
-      out[key] = cloneJsonValue(value);
+      defineOwn(out, key, cloneJsonValue(value));
     }
   }
   return out;
@@ -391,7 +395,7 @@ function walkGuard(value: unknown, path: string, ctx: CanonicalizeContext): unkn
     for (const [key, child] of Object.entries(value)) {
       if (key === 'expr') out.expr = canonicalizeOrBoolean(child, `${path}.expr`, ctx);
       else if (key === 'input') out.input = walkValuePositions(child, `${path}.input`, ctx);
-      else out[key] = cloneJsonValue(child);
+      else defineOwn(out, key, cloneJsonValue(child));
     }
     return out;
   }
@@ -413,13 +417,13 @@ function walkRoute(route: unknown, path: string, ctx: CanonicalizeContext): unkn
       const redirect: Record<string, unknown> = {};
       for (const [redirectKey, redirectValue] of Object.entries(value)) {
         if (redirectKey === 'params' || redirectKey === 'query') {
-          redirect[redirectKey] = walkValuePositions(
-            redirectValue,
-            `${at}.${redirectKey}`,
-            ctx,
+          defineOwn(
+            redirect,
+            redirectKey,
+            walkValuePositions(redirectValue, `${at}.${redirectKey}`, ctx),
           );
         } else {
-          redirect[redirectKey] = cloneJsonValue(redirectValue);
+          defineOwn(redirect, redirectKey, cloneJsonValue(redirectValue));
         }
       }
       out.redirect = redirect;
@@ -442,7 +446,7 @@ function walkRoute(route: unknown, path: string, ctx: CanonicalizeContext): unkn
                 ctx,
               );
             } else {
-              descriptor[entryKey] = cloneJsonValue(entryValue);
+              defineOwn(descriptor, entryKey, cloneJsonValue(entryValue));
             }
           }
           return descriptor;
@@ -451,7 +455,7 @@ function walkRoute(route: unknown, path: string, ctx: CanonicalizeContext): unkn
     } else if (key === 'layout') {
       out.layout = walkValuePositions(value, at, ctx);
     } else {
-      out[key] = cloneJsonValue(value);
+      defineOwn(out, key, cloneJsonValue(value));
     }
   }
   return out;
@@ -471,12 +475,12 @@ function walkDocument(doc: Record<string, unknown>, ctx: CanonicalizeContext): R
             if (slotKey === 'fallback') {
               slotOut.fallback = walkNodeOrList(slotValue, `slots.${slotName}.fallback`, ctx);
             } else {
-              slotOut[slotKey] = cloneJsonValue(slotValue);
+              defineOwn(slotOut, slotKey, cloneJsonValue(slotValue));
             }
           }
-          slots[slotName] = slotOut;
+          defineOwn(slots, slotName, slotOut);
         } else {
-          slots[slotName] = cloneJsonValue(slotDef);
+          defineOwn(slots, slotName, cloneJsonValue(slotDef));
         }
       }
       out.slots = slots;
@@ -486,7 +490,7 @@ function walkDocument(doc: Record<string, unknown>, ctx: CanonicalizeContext): R
       const dataSources: Record<string, unknown> = {};
       for (const [dsName, dsDef] of Object.entries(value)) {
         if (!isPlainObject(dsDef)) {
-          dataSources[dsName] = cloneJsonValue(dsDef);
+          defineOwn(dataSources, dsName, cloneJsonValue(dsDef));
           continue;
         }
         const dsOut: Record<string, unknown> = {};
@@ -496,18 +500,18 @@ function walkDocument(doc: Record<string, unknown>, ctx: CanonicalizeContext): R
           } else if (dsKey === 'params') {
             dsOut.params = walkValuePositions(dsValue, `dataSources.${dsName}.params`, ctx);
           } else if (dsKey === 'onStart' || dsKey === 'onSuccess' || dsKey === 'onError' || dsKey === 'onSettled') {
-            dsOut[dsKey] = walkValuePositions(dsValue, `dataSources.${dsName}.${dsKey}`, ctx);
+            defineOwn(dsOut, dsKey, walkValuePositions(dsValue, `dataSources.${dsName}.${dsKey}`, ctx));
           } else {
-            dsOut[dsKey] = cloneJsonValue(dsValue);
+            defineOwn(dsOut, dsKey, cloneJsonValue(dsValue));
           }
         }
-        dataSources[dsName] = dsOut;
+        defineOwn(dataSources, dsName, dsOut);
       }
       out.dataSources = dataSources;
     } else if (key === 'state' || key === 'inputs') {
-      out[key] = walkValuePositions(value, key, ctx);
+      defineOwn(out, key, walkValuePositions(value, key, ctx));
     } else {
-      out[key] = cloneJsonValue(value);
+      defineOwn(out, key, cloneJsonValue(value));
     }
   }
   return out;

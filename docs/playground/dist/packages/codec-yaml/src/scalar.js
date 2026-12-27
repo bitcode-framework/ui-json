@@ -88,6 +88,8 @@ export function needsYamlQuotes(value) {
         return true;
     if (value === '---' || value === '...')
         return true;
+    if (value === '<<')
+        return true;
     if (NULL_LIKE.has(value) || value === 'Null' || value === 'NULL' || value === '~')
         return true;
     if (TRUE_LIKE.has(value) || FALSE_LIKE.has(value))
@@ -107,5 +109,9 @@ export function needsYamlQuotes(value) {
     return false;
 }
 export function encodeYamlString(value) {
-    return needsYamlQuotes(value) ? JSON.stringify(value) : value;
+    if (!needsYamlQuotes(value))
+        return value;
+    // JSON.stringify escapes U+0000-U+001F, '"' and '\\'; YAML 1.2 double-quoted scalars
+    // must not contain raw DEL/C1 control characters (U+007F-U+009F) either.
+    return JSON.stringify(value).replace(/[\u007f-\u009f]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }

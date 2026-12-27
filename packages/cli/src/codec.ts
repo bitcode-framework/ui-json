@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CodecError, encodeJson } from '../../codec-jsonc/src/index.ts';
+import { isCodecError, encodeJson } from '../../codec-jsonc/src/index.ts';
 import { UI_XML_ROOTS } from '../../codec-xml/src/decode.ts';
 import { decodeCodecText, encodeCodecText, isCodecSyntax } from './codecs.ts';
 import type { CodecSyntax } from './codecs.ts';
@@ -77,7 +77,7 @@ export function runCodecCommand(options: CodecCommandOptions): CodecCommandResul
       });
     }
   } catch (error) {
-    if (error instanceof CodecError) {
+    if (isCodecError(error)) {
       return {
         exitCode: 1,
         diagnostics: [codecErrorToDiagnostic(error, options.input)],

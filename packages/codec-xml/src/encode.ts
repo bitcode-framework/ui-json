@@ -9,7 +9,9 @@ export interface EncodeUiXmlOptions {
   /**
    * `typed` (default) is the canonical uniform UI-XML grammar of `spec/codec-v1.md` §3.2,
    * prefixed with the XML declaration. `compact` is the element-shorthand accepted by the
-   * decoder and used by the frozen codec conformance fixtures.
+   * decoder and used by the frozen codec conformance fixtures. Root string members are
+   * encoded as root attributes so `decodeUiXml(encodeUiXml(v, { form: 'compact' }))`
+   * auto-detects the compact grammar.
    */
   form?: 'typed' | 'compact';
 }
@@ -125,7 +127,7 @@ function encodeTypedValue(value: unknown, path: string): string {
     if (!Number.isFinite(value)) {
       throw new CodecError('CODEC_JSON_INVALID', `Non-finite number at ${path}.`, { path });
     }
-    return `<number>${JSON.stringify(value)}</number>`;
+    return `<number>${Object.is(value, -0) ? '-0' : JSON.stringify(value)}</number>`;
   }
   if (Array.isArray(value)) {
     if (value.length === 0) return '<array/>';
@@ -198,11 +200,12 @@ function encodeCompactElement(name: string, value: unknown, path: string): strin
     );
   }
   const allStrings = entries.length > 0 && entries.every(([, child]) => typeof child === 'string');
+  const isRoot = path.length === 0;
   let attributes = '';
   let children = '';
   for (const [key, child] of entries) {
     const childPath = joinPath(path, key);
-    if (allStrings) {
+    if (allStrings && !isRoot) {
       children += encodeCompactElement(key, child, childPath);
       continue;
     }

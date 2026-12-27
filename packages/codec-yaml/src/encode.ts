@@ -50,7 +50,7 @@ function encodeScalar(value: unknown): string {
     if (!Number.isFinite(value)) {
       throw new CodecError('CODEC_JSON_INVALID', 'Non-finite number is not a JSON value.');
     }
-    return JSON.stringify(value);
+    return Object.is(value, -0) ? '-0' : JSON.stringify(value);
   }
   if (typeof value === 'string') return encodeYamlString(value);
   throw new CodecError('CODEC_JSON_INVALID', `Value of type '${typeof value}' is not a JSON value.`);

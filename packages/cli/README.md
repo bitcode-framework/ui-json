@@ -130,7 +130,8 @@ node packages/cli/src/cli.ts migrate --from v0 --to v1 docs/legacy.json
 ```
 
 Options: `--from <v0|v1>`, `--to <v1>` (required), `--write` (in-place; only when zero
-ambiguous changes), `--json` (diagnostics as JSON on stderr), `--workspace <file>`.
+ambiguous changes), `--json` (diagnostics as a JSON array on stderr; human-readable by
+default), `--workspace <file>`.
 
 The migrated canonical JSON is printed to stdout unless `--write` is used. Ambiguous
 changes are reported (`UI_MIGRATE_AMBIGUOUS_*`) and block `--write`. Exit codes: `0`

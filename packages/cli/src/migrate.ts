@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { encodeJson } from '../../codec-jsonc/src/index.ts';
 import { cloneJsonValue } from './canonicalize.ts';
+import { defineOwn } from './objects.ts';
 import {
   hasErrors,
   isPlainObject,
@@ -142,7 +143,7 @@ function migrateIfNode(
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node)) {
     if (key === 'type') continue;
-    if (key === 'then' || key === 'else') out[key] = migrateNodeOrList(value, `${path}.${key}`, ctx);
+    if (key === 'then' || key === 'else') defineOwn(out, key, migrateNodeOrList(value, `${path}.${key}`, ctx));
     else if (key === 'elif' && Array.isArray(value)) {
       out.elif = value.map((branch, index) => {
         if (!isPlainObject(branch)) return cloneJsonValue(branch);
@@ -151,12 +152,12 @@ function migrateIfNode(
           if (branchKey === 'then') {
             branchOut.then = migrateNodeOrList(branchValue, `${path}.elif[${index}].then`, ctx);
           } else {
-            branchOut[branchKey] = cloneJsonValue(branchValue);
+            defineOwn(branchOut, branchKey, cloneJsonValue(branchValue));
           }
         }
         return branchOut;
       });
-    } else out[key] = cloneJsonValue(value);
+    } else defineOwn(out, key, cloneJsonValue(value));
   }
   record(
     ctx,
@@ -184,7 +185,7 @@ function migrateForNode(
     else if (key === 'items' || key === 'as' || key === 'index' || key === 'key' || key === 'where') {
       if (isPlainObject(forSpec)) forSpec = { ...forSpec, [key]: cloneJsonValue(value) };
       else if (forSpec === undefined) forSpec = { [key]: cloneJsonValue(value) };
-      else extras[key] = cloneJsonValue(value);
+      else defineOwn(extras, key, cloneJsonValue(value));
     } else if (key === 'children') {
       extras.children = migrateNodeOrList(value, `${path}.children`, ctx);
     } else if (key === 'then') {
@@ -194,7 +195,7 @@ function migrateForNode(
     } else if (key === 'empty') {
       emptyValue = migrateNodeOrList(value, `${path}.empty`, ctx);
     } else {
-      extras[key] = cloneJsonValue(value);
+      defineOwn(extras, key, cloneJsonValue(value));
     }
   }
   if (forSpec === undefined || !Object.hasOwn(extras, 'children')) {
@@ -212,7 +213,7 @@ function migrateForNode(
   const out: Record<string, unknown> = { $for: forSpec };
   for (const [key, value] of Object.entries(extras)) {
     if (key === 'children') continue;
-    out[key] = value;
+    defineOwn(out, key, value);
   }
   out.children = extras.children;
   if (emptyValue !== undefined) out.empty = emptyValue;
@@ -262,7 +263,7 @@ function walkNodeSlots(value: unknown, path: string, ctx: MigrateContext): unkno
   if (!isPlainObject(value)) return cloneJsonValue(value);
   const out: Record<string, unknown> = {};
   for (const [slotName, slotValue] of Object.entries(value)) {
-    out[slotName] = migrateNodeOrList(slotValue, `${path}.${slotName}`, ctx);
+    defineOwn(out, slotName, migrateNodeOrList(slotValue, `${path}.${slotName}`, ctx));
   }
   return out;
 }
@@ -290,8 +291,8 @@ function migrateActions(value: unknown, path: string, ctx: MigrateContext): unkn
   }
   const out: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
-    if (key === 'then' || key === 'else' || key === 'elif') out[key] = migrateActions(child, `${path}.${key}`, ctx);
-    else out[key] = cloneJsonValue(child);
+    if (key === 'then' || key === 'else' || key === 'elif') defineOwn(out, key, migrateActions(child, `${path}.${key}`, ctx));
+    else defineOwn(out, key, cloneJsonValue(child));
   }
   return out;
 }
@@ -383,7 +384,7 @@ function migrateNode(
           value,
           null,
         );
-        base[key] = cloneJsonValue(value);
+        defineOwn(base, key, cloneJsonValue(value));
         break;
       case 'children':
         base.children = migrateNodeOrList(value, `${path}.children`, ctx);
@@ -398,7 +399,7 @@ function migrateNode(
         base.type = cloneJsonValue(value);
         break;
       default:
-        base[key] = cloneJsonValue(value);
+        defineOwn(base, key, cloneJsonValue(value));
         break;
     }
   }
@@ -513,7 +514,7 @@ function migrateNode(
           hasEmpty = true;
           emptyValue = value;
         } else {
-          forSpec[key] = cloneJsonValue(value);
+          defineOwn(forSpec, key, cloneJsonValue(value));
         }
       }
       const forNode: Record<string, unknown> = {
@@ -663,7 +664,7 @@ function migrateTopLevel(value: unknown, ctx: MigrateContext): unknown {
     return cloneJsonValue(value);
   }
   const out: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value)) out[key] = cloneJsonValue(child);
+  for (const [key, child] of Object.entries(value)) defineOwn(out, key, cloneJsonValue(child));
 
   if (Object.hasOwn(out, 'blocks')) {
     if (Object.hasOwn(out, 'root')) {
@@ -731,12 +732,12 @@ function migrateTopLevel(value: unknown, ctx: MigrateContext): unknown {
           if (slotKey === 'fallback') {
             slotOut.fallback = migrateNodeOrList(slotValue, `slots.${slotName}.fallback`, ctx);
           } else {
-            slotOut[slotKey] = cloneJsonValue(slotValue);
+            defineOwn(slotOut, slotKey, cloneJsonValue(slotValue));
           }
         }
-        slots[slotName] = slotOut;
+        defineOwn(slots, slotName, slotOut);
       } else {
-        slots[slotName] = cloneJsonValue(slotDef);
+        defineOwn(slots, slotName, cloneJsonValue(slotDef));
       }
     }
     out.slots = slots;

@@ -443,3 +443,109 @@ test('createUiJsonComponent renders a web plan through the preview renderer and 
   assert.equal(previewToHtml(plain), rendered.html);
   assert.equal(component.render().profile, 'web');
 });
+
+test('codegen reports YAML and XML codec diagnostics with original codes and positions', (t) => {
+  const dir = project(t);
+  writeDoc(dir, 'dup.yaml', 'name: page\nroot:\n  type: ui/text\nname: again\n');
+  writeDoc(dir, 'bad.xml', '<?xml version="1.0"?><ui-document><field name="a"></ui-document>');
+  const result = generateUiJsonWrappers({ cwd: dir });
+  assert.equal(result.ok, false);
+  const yamlDiag = result.diagnostics.find((d) => d.code === 'CODEC_YAML_DUPLICATE_KEY');
+  assert.ok(yamlDiag, JSON.stringify(result.diagnostics));
+  assert.equal(yamlDiag.line, 4);
+  assert.equal(yamlDiag.column, 1);
+  assert.equal(yamlDiag.path, 'name');
+  assert.ok(yamlDiag.file.endsWith('dup.yaml'));
+  const xmlDiag = result.diagnostics.find((d) => d.code === 'CODEC_XML_INVALID');
+  assert.ok(xmlDiag, JSON.stringify(result.diagnostics));
+  assert.equal(xmlDiag.line, 1);
+  assert.equal(xmlDiag.column, 51);
+  assert.ok(xmlDiag.file.endsWith('bad.xml'));
+});
+
+test('codegen keeps path and nodePath for expression diagnostics', (t) => {
+  const dir = project(t);
+  writeDoc(dir, 'page.json', {
+    name: 'page',
+    root: { type: 'ui/text', props: { text: { $expr: 'unknownFn(1)' } } },
+  });
+  const result = generateUiJsonWrappers({ cwd: dir });
+  assert.equal(result.ok, false);
+  const diag = result.diagnostics.find((d) => d.code === 'EXPR_CALL_UNKNOWN_FN');
+  assert.ok(diag, JSON.stringify(result.diagnostics));
+  assert.equal(diag.path, 'root.props.text.$expr');
+  assert.equal(diag.nodePath, 'call.fn');
+});
+
+test('codegen resolves a relative manifestDir against cwd', (t) => {
+  const dir = project(t);
+  writeDoc(dir, 'order-card.json', {
+    name: 'order-card',
+    inputs: { orderId: { type: 'string', required: true, bindable: true } },
+    root: { type: 'ui/card', children: [{ type: 'ui/text', props: { textKey: 'order.title' } }] },
+  });
+  const manifestDir = path.join(dir, 'manifests');
+  mkdirSync(manifestDir, { recursive: true });
+  writeFileSync(
+    path.join(manifestDir, 'order-card.json'),
+    JSON.stringify({
+      type: 'sales/order-card',
+      version: '1.0.0',
+      tier: 'composite',
+      source: './order-card.json',
+      profiles: ['web', 'web-ssr'],
+      events: { saved: { payload: { id: 'string' } } },
+    }),
+    'utf8',
+  );
+  const result = generateUiJsonWrappers({ cwd: dir, manifestDir: 'manifests' });
+  assert.equal(result.ok, true, JSON.stringify(result.diagnostics));
+  assert.deepEqual(result.diagnostics, []);
+  assert.match(readGenerated(dir, 'order-card', 'wrapper.d.ts'), /saved: \{ id: string \};/);
+});
+
+test('vite plugin resolves a relative manifestDir against cwd for builds, watches and server', (t) => {
+  const dir = project(t);
+  writeDoc(dir, 'page.json', PAGE_DOC);
+  const manifestDir = path.join(dir, 'manifests');
+  mkdirSync(manifestDir, { recursive: true });
+  writeFileSync(
+    path.join(manifestDir, 'order-card.json'),
+    JSON.stringify({
+      type: 'sales/order-card',
+      version: '1.0.0',
+      tier: 'composite',
+      source: './order-card.json',
+      profiles: ['web'],
+    }),
+    'utf8',
+  );
+  const plugin = uiJsonVitePlugin({ cwd: dir, manifestDir: 'manifests', debounceMs: 5 });
+  const watched = [];
+  const errors = [];
+  const context = {
+    error(message) {
+      errors.push(String(message));
+      throw new Error(String(message));
+    },
+    addWatchFile(file) {
+      watched.push(file);
+    },
+  };
+  plugin.buildStart.call(context);
+  assert.deepEqual(errors, []);
+  assert.ok(watched.includes(path.join(manifestDir, 'order-card.json')));
+  assert.ok(existsSync(path.join(dir, 'src', 'generated', 'ui', 'page', 'wrapper.ts')));
+
+  const watchedPaths = [];
+  plugin.configureServer({
+    watcher: {
+      add(paths) {
+        watchedPaths.push(...(Array.isArray(paths) ? paths : [paths]));
+      },
+      on() {},
+    },
+  });
+  assert.deepEqual(watchedPaths, [path.join(dir, 'src', 'ui'), manifestDir]);
+  plugin.closeBundle();
+});

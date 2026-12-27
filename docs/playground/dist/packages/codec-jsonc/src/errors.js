@@ -13,7 +13,24 @@ export class CodecError extends Error {
     }
 }
 export function isCodecError(value) {
-    return value instanceof CodecError;
+    if (value instanceof CodecError)
+        return true;
+    return isCodecErrorShape(value);
+}
+/** Structural check shared across the three codec packages (separate class identities). */
+export function isCodecErrorShape(value) {
+    if (!(value instanceof Error) || value.name !== 'CodecError')
+        return false;
+    const candidate = value;
+    if (typeof candidate.code !== 'string' || candidate.code.length === 0)
+        return false;
+    if (candidate.line !== undefined && typeof candidate.line !== 'number')
+        return false;
+    if (candidate.column !== undefined && typeof candidate.column !== 'number')
+        return false;
+    if (candidate.path !== undefined && typeof candidate.path !== 'string')
+        return false;
+    return true;
 }
 export function formatCodecError(error) {
     const location = error.line !== undefined

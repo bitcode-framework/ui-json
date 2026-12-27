@@ -1,4 +1,5 @@
 import { makeCliDiagnostic } from './diagnostics.ts';
+import { defineOwn } from './objects.ts';
 import type { CliDiagnostic } from './diagnostics.ts';
 import { validateDocument } from '../../../src/validation/document-validation.ts';
 import { validateManifest as validateComponentManifest } from '../../../src/components/manifest.ts';
@@ -245,7 +246,19 @@ function parseContract(text: string): ParsedContract {
       if (depth === 0 && ch === '\n') {
         const before = blanked.slice(start, i).trim();
         const prev = before.slice(-1);
-        if (prev !== '|' && prev !== '&' && prev !== '=' && prev !== ':' && prev !== '(' && prev !== '<') break;
+        let next = i + 1;
+        while (next < blanked.length && /\s/.test(blanked[next] ?? '')) next += 1;
+        const nextCh = next < blanked.length ? (blanked[next] as string) : '';
+        const prevContinues =
+          before.length === 0 ||
+          prev === '|' ||
+          prev === '&' ||
+          prev === '=' ||
+          prev === ':' ||
+          prev === '(' ||
+          prev === '<';
+        const nextContinues = nextCh === '|' || nextCh === '&';
+        if (!prevContinues && !nextContinues) break;
       }
       i += 1;
     }
@@ -454,7 +467,7 @@ function eventPayload(
     const payload: Record<string, ManifestValueType> = {};
     for (const entry of named) {
       if (entry === null) continue;
-      payload[entry.name] = mapTypeText(entry.typeText, resolver);
+      defineOwn(payload, entry.name, mapTypeText(entry.typeText, resolver));
     }
     return payload;
   }
@@ -487,14 +500,14 @@ export function deriveContractMembers(parsed: ParsedContract, interfaceName: str
   for (const member of target.members) {
     const eventName = eventNameFor(member.name);
     if (eventName !== null) {
-      events[eventName] = { payload: eventPayload(member.typeText, resolver) };
+      defineOwn(events, eventName, { payload: eventPayload(member.typeText, resolver) });
       continue;
     }
     const decl: Record<string, unknown> = { type: mapTypeText(member.typeText, resolver) };
     const required = !member.optional && !topLevelSplit(member.typeText, '|').some((part) => part.trim() === 'undefined');
     if (required) decl.required = true;
     if (member.description !== undefined) decl.description = member.description;
-    props[member.name] = decl;
+    defineOwn(props, member.name, decl);
   }
   return { props, events };
 }
@@ -586,7 +599,7 @@ function payloadSorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map((item) => payloadSorted(item));
   if (isRecord(value)) {
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value).sort()) out[key] = payloadSorted(value[key]);
+    for (const key of Object.keys(value).sort()) defineOwn(out, key, payloadSorted(value[key]));
     return out;
   }
   return value;
@@ -595,7 +608,7 @@ function payloadSorted(value: unknown): unknown {
 function sortedMap(value: unknown, mapValue: (key: string, child: unknown) => unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (!isRecord(value)) return out;
-  for (const key of Object.keys(value).sort()) out[key] = mapValue(key, value[key]);
+  for (const key of Object.keys(value).sort()) defineOwn(out, key, mapValue(key, value[key]));
   return out;
 }
 
@@ -603,11 +616,11 @@ function orderPropDeclaration(decl: unknown): unknown {
   if (!isRecord(decl)) return decl;
   const out: Record<string, unknown> = {};
   for (const key of ['type', 'required', 'bindable', 'default', 'description']) {
-    if (Object.hasOwn(decl, key)) out[key] = key === 'default' ? payloadSorted(decl[key]) : decl[key];
+    if (Object.hasOwn(decl, key)) defineOwn(out, key, key === 'default' ? payloadSorted(decl[key]) : decl[key]);
   }
   for (const key of Object.keys(decl)) {
     if (!Object.hasOwn(out, key) && !['type', 'required', 'bindable', 'default', 'description'].includes(key)) {
-      out[key] = decl[key];
+      defineOwn(out, key, decl[key]);
     }
   }
   return out;
@@ -628,14 +641,14 @@ function orderSlotDeclaration(decl: unknown): unknown {
       }
       for (const field of Object.keys(arg)) {
         if (!Object.hasOwn(ordered, field) && !['type', 'required', 'default', 'description'].includes(field)) {
-          ordered[field] = arg[field];
+          defineOwn(ordered, field, arg[field]);
         }
       }
       return ordered;
     });
   }
   for (const key of Object.keys(decl)) {
-    if (!Object.hasOwn(out, key) && !['required', 'description', 'accept'].includes(key)) out[key] = decl[key];
+    if (!Object.hasOwn(out, key) && !['required', 'description', 'accept'].includes(key)) defineOwn(out, key, decl[key]);
   }
   return out;
 }
@@ -645,7 +658,7 @@ function orderEventDeclaration(decl: unknown): unknown {
   const out: Record<string, unknown> = {};
   if (Object.hasOwn(decl, 'payload')) out.payload = sortedMap(decl.payload, (_key, type) => payloadSorted(type));
   for (const key of Object.keys(decl)) {
-    if (!Object.hasOwn(out, key)) out[key] = decl[key];
+    if (!Object.hasOwn(out, key)) defineOwn(out, key, decl[key]);
   }
   return out;
 }
@@ -657,7 +670,7 @@ function orderForward(forward: unknown): unknown {
     if (Object.hasOwn(forward, key)) out[key] = forward[key];
   }
   for (const key of Object.keys(forward)) {
-    if (!Object.hasOwn(out, key)) out[key] = forward[key];
+    if (!Object.hasOwn(out, key)) defineOwn(out, key, forward[key]);
   }
   return out;
 }
@@ -669,7 +682,7 @@ function orderCommandDeclaration(decl: unknown): unknown {
   if (Object.hasOwn(decl, 'result')) out.result = payloadSorted(decl.result);
   if (Object.hasOwn(decl, 'forward')) out.forward = orderForward(decl.forward);
   for (const key of Object.keys(decl)) {
-    if (!Object.hasOwn(out, key)) out[key] = decl[key];
+    if (!Object.hasOwn(out, key)) defineOwn(out, key, decl[key]);
   }
   return out;
 }
@@ -680,11 +693,11 @@ function orderA11y(value: unknown): unknown {
   const fieldOrder = ['labelKey', 'descriptionKey', 'labelParams', 'descriptionParams', 'role', 'headingLevel'];
   for (const key of fieldOrder) {
     if (Object.hasOwn(value, key)) {
-      out[key] = key === 'labelParams' || key === 'descriptionParams' ? payloadSorted(value[key]) : value[key];
+      defineOwn(out, key, key === 'labelParams' || key === 'descriptionParams' ? payloadSorted(value[key]) : value[key]);
     }
   }
   for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(out, key) && !fieldOrder.includes(key)) out[key] = value[key];
+    if (!Object.hasOwn(out, key) && !fieldOrder.includes(key)) defineOwn(out, key, value[key]);
   }
   return out;
 }
@@ -693,7 +706,7 @@ function orderI18n(value: unknown): unknown {
   if (!isRecord(value)) return value;
   const out: Record<string, unknown> = {};
   for (const key of ['namespace', 'keys']) if (Object.hasOwn(value, key)) out[key] = value[key];
-  for (const key of Object.keys(value)) if (!Object.hasOwn(out, key)) out[key] = value[key];
+  for (const key of Object.keys(value)) if (!Object.hasOwn(out, key)) defineOwn(out, key, value[key]);
   return out;
 }
 
@@ -703,7 +716,7 @@ function orderDataSourceDescriptor(decl: unknown): unknown {
   for (const key of ['source', 'kind', 'required', 'description']) {
     if (Object.hasOwn(decl, key)) out[key] = decl[key];
   }
-  for (const key of Object.keys(decl)) if (!Object.hasOwn(out, key)) out[key] = decl[key];
+  for (const key of Object.keys(decl)) if (!Object.hasOwn(out, key)) defineOwn(out, key, decl[key]);
   return out;
 }
 
@@ -738,7 +751,7 @@ export function orderManifest(manifest: Record<string, unknown>): Record<string,
       ordered.dataSources = sortedMap(value, (_name, decl) => orderDataSourceDescriptor(decl));
     } else if (key === 'dependencies') ordered.dependencies = sortedMap(value, (_key, range) => range);
     else if (key === 'deprecated') ordered.deprecated = payloadSorted(value);
-    else ordered[key] = value;
+    else defineOwn(ordered, key, value);
   }
   return ordered;
 }
@@ -859,7 +872,7 @@ export function generateManifest(input: GenerateManifestInput): GenerateManifest
       'dependencies',
       'deprecated',
     ]) {
-      if (Object.hasOwn(config, key)) manifest[key] = payloadSorted(config[key]);
+      if (Object.hasOwn(config, key)) defineOwn(manifest, key, payloadSorted(config[key]));
     }
     if (input.document === undefined) {
       diagnostics.push(
@@ -900,11 +913,11 @@ export function generateManifest(input: GenerateManifestInput): GenerateManifest
       ? sortedMap(config.implementation, (_key, adapter) => adapter)
       : config.implementation;
     const props: Record<string, unknown> = {};
-    for (const [name, decl] of Object.entries(derived.props)) props[name] = { ...decl };
+    for (const [name, decl] of Object.entries(derived.props)) defineOwn(props, name, { ...decl });
     if (isRecord(config.props)) {
       for (const [name, decl] of Object.entries(config.props)) {
-        if (isRecord(decl)) props[name] = { ...(isRecord(props[name]) ? (props[name] as Record<string, unknown>) : {}), ...decl };
-        else props[name] = decl;
+        if (isRecord(decl)) defineOwn(props, name, { ...(isRecord(props[name]) ? (props[name] as Record<string, unknown>) : {}), ...decl });
+        else defineOwn(props, name, decl);
       }
     }
     if (Array.isArray(config.bindable)) {
@@ -925,7 +938,7 @@ export function generateManifest(input: GenerateManifestInput): GenerateManifest
     manifest.props = props;
     const events: Record<string, unknown> = { ...derived.events };
     if (isRecord(config.events)) {
-      for (const [name, decl] of Object.entries(config.events)) events[name] = payloadSorted(decl);
+      for (const [name, decl] of Object.entries(config.events)) defineOwn(events, name, payloadSorted(decl));
     }
     if (Object.keys(events).length > 0) manifest.events = events;
     for (const key of [
@@ -937,7 +950,7 @@ export function generateManifest(input: GenerateManifestInput): GenerateManifest
       'dependencies',
       'deprecated',
     ]) {
-      if (Object.hasOwn(config, key)) manifest[key] = payloadSorted(config[key]);
+      if (Object.hasOwn(config, key)) defineOwn(manifest, key, payloadSorted(config[key]));
     }
   }
 

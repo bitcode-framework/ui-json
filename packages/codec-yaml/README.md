@@ -44,7 +44,8 @@ const text = encodeYaml(value);
 - `!expr` and `!logic` require a string scalar (plain scalar that resolves to a string,
   quoted scalar, or block string) and produce `{ "$expr": <text> }`; a non-string scalar fails
   with `CODEC_YAML_TAG_TYPE`.
-- Non-finite values (`.inf`, `.nan`) stay strings instead of throwing.
+- Non-finite values (`.inf`, `.nan`) and overflowing numeric literals (e.g. `1e999`) stay
+  strings instead of producing non-finite numbers or throwing.
 - `encodeYaml` is deterministic and idempotent: `encodeYaml(decodeYaml(text))` re-decodes to
   the same value, and quoting is minimal according to YAML 1.2 core resolution.
 

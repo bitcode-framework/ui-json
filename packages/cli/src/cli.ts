@@ -402,7 +402,7 @@ async function runMigrateCommand(argv: readonly string[]): Promise<number> {
   if (!optionBoolean(parsed, 'write') && result.outputs.length > 0) {
     process.stdout.write(result.outputs.join(''));
   }
-  writeDiagnostics(result.diagnostics, true, process.stderr);
+  writeDiagnostics(result.diagnostics, optionBoolean(parsed, 'json'), process.stderr);
   return result.exitCode;
 }
 

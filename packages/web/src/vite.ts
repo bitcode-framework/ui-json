@@ -84,15 +84,14 @@ function isInsideDir(file: string, dir: string): boolean {
   return fileAbs === dirAbs || fileAbs.startsWith(`${dirAbs}${sep}`);
 }
 
-function collectWatchFiles(options: UiJsonVitePluginOptions, documentsDir: string, outDir: string): string[] {
+function collectWatchFiles(manifestDir: string | undefined, documentsDir: string, outDir: string): string[] {
   const files: string[] = [];
   if (existsSync(documentsDir) && statSync(documentsDir).isDirectory()) {
     for (const entry of readdirSync(documentsDir, { withFileTypes: true })) {
       if (entry.isFile() && isDocumentFile(entry.name)) files.push(join(documentsDir, entry.name));
     }
   }
-  if (options.manifestDir !== undefined) {
-    const manifestDir = resolve(options.manifestDir);
+  if (manifestDir !== undefined) {
     if (existsSync(manifestDir) && statSync(manifestDir).isDirectory()) {
       for (const entry of readdirSync(manifestDir, { withFileTypes: true })) {
         if (entry.isFile() && isDocumentFile(entry.name)) files.push(join(manifestDir, entry.name));
@@ -159,6 +158,7 @@ export function uiJsonVitePlugin(options: UiJsonVitePluginOptions = {}): UiJsonV
   const debounceMs = typeof options.debounceMs === 'number' && options.debounceMs >= 0 ? options.debounceMs : DEFAULT_DEBOUNCE_MS;
   const cwd = resolve(options.cwd ?? process.cwd());
   const documentsDir = resolve(cwd, options.documentsDir ?? 'src/ui');
+  const manifestDir = options.manifestDir !== undefined ? resolve(cwd, options.manifestDir) : undefined;
   let lastResult: CodegenResult | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pendingServer: ViteDevServerLike | undefined;
@@ -168,7 +168,7 @@ export function uiJsonVitePlugin(options: UiJsonVitePluginOptions = {}): UiJsonV
   const isWatchedFile = (file: string): boolean => {
     if (!isDocumentFile(file)) return false;
     if (isInsideDir(file, documentsDir)) return true;
-    if (options.manifestDir !== undefined && isInsideDir(file, resolve(options.manifestDir))) return true;
+    if (manifestDir !== undefined && isInsideDir(file, manifestDir)) return true;
     return false;
   };
 
@@ -215,7 +215,7 @@ export function uiJsonVitePlugin(options: UiJsonVitePluginOptions = {}): UiJsonV
       const result = regenerate();
       if (!result.ok) reportToContext(this, result);
       if (result.ok && typeof this.addWatchFile === 'function') {
-        for (const file of collectWatchFiles(options, documentsDir, result.outDir)) {
+        for (const file of collectWatchFiles(manifestDir, documentsDir, result.outDir)) {
           this.addWatchFile(file);
         }
       }
@@ -233,7 +233,7 @@ export function uiJsonVitePlugin(options: UiJsonVitePluginOptions = {}): UiJsonV
     },
     configureServer(server: ViteDevServerLike): void {
       const watchPaths = [documentsDir];
-      if (options.manifestDir !== undefined) watchPaths.push(resolve(options.manifestDir));
+      if (manifestDir !== undefined) watchPaths.push(manifestDir);
       server.watcher?.add(watchPaths);
       for (const event of ['add', 'change', 'unlink']) {
         server.watcher?.on(event, (file: string) => {

@@ -1,0 +1,1062 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/router.schema.json",
+  "title": "ui-json RouterDocument and DocumentHead v1",
+  "description": "RouterDocument artifact and standalone DocumentHead artifact (not ui-json documents): first-match pre-order nested routing, relative child paths and index routes, $outlet/named layout slots, sync/async guards, redirects, keep-alive, transitions, route requirements, head metadata and SSR HTTP mapping.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/routerDocument"
+    },
+    {
+      "$ref": "#/$defs/documentHead"
+    }
+  ],
+  "$defs": {
+    "redirectObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "to"
+      ],
+      "properties": {
+        "to": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "replace": {
+          "type": "boolean"
+        }
+      }
+    },
+    "valueOrExpr": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$expr"
+          ],
+          "properties": {
+            "$expr": {
+              "$ref": "#/$defs/expressionTyped"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$bind"
+          ],
+          "properties": {
+            "$bind": {
+              "$ref": "#/$defs/pathString"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$literal"
+          ],
+          "properties": {
+            "$literal": {
+              "$ref": "#/$defs/jsonValue"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/literalValue"
+        }
+      ]
+    },
+    "literalValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "anyOf": [
+                {
+                  "pattern": "^\\$"
+                },
+                {
+                  "const": "kind"
+                }
+              ]
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        }
+      ]
+    },
+    "jsonValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        }
+      ]
+    },
+    "pathString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!(?:__proto__|constructor|prototype)(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[(?!(?:[^\\[\\]]*\\.)?(?:__proto__|constructor|prototype)(?:\\.|\\]))[^\\[\\]]+\\])*$"
+    },
+    "expressionTyped": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "Expression text (canonicalized by the compiler; parser shipped in WP-UJ-02c)."
+        },
+        {
+          "$ref": "#/$defs/expression"
+        }
+      ]
+    },
+    "expression": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "literal"
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "const": "path"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!__proto__(?:[.\\[]|$)|constructor(?:[.\\[]|$)|prototype(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[(?:[0-9]+|\\$index|\\$self|\\$parent|\\$root)\\])*$"
+            },
+            "optional": {
+              "type": "boolean",
+              "description": "Additive A5 field for optional access (a?.b). Authorization still runs first."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "op",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "op"
+            },
+            "op": {
+              "type": "string",
+              "minLength": 1
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fn",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "call"
+            },
+            "fn": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*(?:\\.[A-Za-z][A-Za-z0-9]*)*$"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "test",
+            "then",
+            "else"
+          ],
+          "properties": {
+            "kind": {
+              "const": "if"
+            },
+            "test": {
+              "$ref": "#/$defs/expression"
+            },
+            "then": {
+              "$ref": "#/$defs/expression"
+            },
+            "else": {
+              "$ref": "#/$defs/expression"
+            }
+          }
+        }
+      ]
+    },
+    "expressionOrBoolean": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/expressionTyped"
+        }
+      ]
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    },
+    "componentType": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(?:/[a-z][a-z0-9-]*)+$"
+    },
+    "documentName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "slotName": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+    },
+    "datasourceKey": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9]*$"
+    },
+    "headText": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key"
+          ],
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z0-9_]+(?:\\.[a-z0-9_]+)+$"
+            }
+          }
+        }
+      ]
+    },
+    "jsonLdObject": {
+      "type": "object",
+      "required": [
+        "@context",
+        "@type"
+      ],
+      "properties": {
+        "@context": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "object"
+            }
+          ]
+        },
+        "@type": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/jsonValue"
+      }
+    },
+    "headDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/headText"
+        },
+        "description": {
+          "$ref": "#/$defs/headText"
+        },
+        "canonical": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?:https?:\\/\\/[^\\s#]+|\\/[^\\s#]*)$"
+        },
+        "robots": {
+          "enum": [
+            "index,follow",
+            "noindex,follow",
+            "index,nofollow",
+            "noindex,nofollow"
+          ]
+        },
+        "openGraph": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "title": {
+              "$ref": "#/$defs/headText"
+            },
+            "description": {
+              "$ref": "#/$defs/headText"
+            },
+            "type": {
+              "enum": [
+                "website",
+                "article",
+                "product",
+                "profile"
+              ]
+            },
+            "image": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^https?://[^\\s#]+$"
+            },
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:https?:\\/\\/[^\\s#]+|\\/[^\\s#]*)$"
+            },
+            "siteName": {
+              "$ref": "#/$defs/headText"
+            },
+            "locale": {
+              "type": "string",
+              "pattern": "^[a-z]{2}(?:-[A-Z]{2})?$"
+            }
+          }
+        },
+        "twitter": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "card": {
+              "enum": [
+                "summary",
+                "summary_large_image"
+              ]
+            },
+            "title": {
+              "$ref": "#/$defs/headText"
+            },
+            "description": {
+              "$ref": "#/$defs/headText"
+            },
+            "image": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^https?://[^\\s#]+$"
+            },
+            "site": {
+              "type": "string",
+              "pattern": "^@[A-Za-z0-9_]{1,30}$"
+            }
+          }
+        },
+        "jsonLd": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/jsonLdObject"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/jsonLdObject"
+              }
+            }
+          ]
+        },
+        "lang": {
+          "type": "string",
+          "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+        },
+        "dir": {
+          "enum": [
+            "ltr",
+            "rtl"
+          ]
+        }
+      }
+    },
+    "documentHead": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/headDescriptor"
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "title"
+              ]
+            },
+            {
+              "required": [
+                "description"
+              ]
+            },
+            {
+              "required": [
+                "canonical"
+              ]
+            },
+            {
+              "required": [
+                "robots"
+              ]
+            },
+            {
+              "required": [
+                "openGraph"
+              ]
+            },
+            {
+              "required": [
+                "twitter"
+              ]
+            },
+            {
+              "required": [
+                "jsonLd"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "routeMeta": {
+      "type": "object",
+      "maxProperties": 64,
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 1024
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "asyncGuard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9._-]*$"
+        },
+        "expr": {
+          "$ref": "#/$defs/expressionOrBoolean"
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 60000
+        }
+      }
+    },
+    "outletBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$outlet"
+      ],
+      "properties": {
+        "$outlet": {
+          "$ref": "#/$defs/slotName"
+        }
+      }
+    },
+    "staticComponentBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component"
+      ],
+      "properties": {
+        "component": {
+          "$ref": "#/$defs/componentType"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        }
+      }
+    },
+    "layoutSlotBinding": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/outletBinding"
+        },
+        {
+          "$ref": "#/$defs/staticComponentBinding"
+        }
+      ]
+    },
+    "layoutObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/componentType"
+        },
+        "slot": {
+          "$ref": "#/$defs/slotName"
+        },
+        "slots": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/slotName"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/layoutSlotBinding"
+          }
+        }
+      }
+    },
+    "keepAliveObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "evict": {
+          "enum": [
+            "lru",
+            "fifo"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "route",
+            "outlet"
+          ]
+        }
+      }
+    },
+    "transitionObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "duration"
+      ],
+      "properties": {
+        "name": {
+          "enum": [
+            "fade",
+            "slide-left",
+            "slide-right",
+            "slide-up",
+            "slide-down",
+            "zoom"
+          ]
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 50,
+          "maximum": 2000
+        },
+        "easing": {
+          "enum": [
+            "linear",
+            "ease",
+            "ease-in",
+            "ease-out",
+            "ease-in-out"
+          ]
+        },
+        "reducedMotion": {
+          "enum": [
+            "disable",
+            "ignore"
+          ]
+        }
+      }
+    },
+    "requirementDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "source",
+        "preload"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/datasourceKey"
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "when": {
+          "$ref": "#/$defs/expressionOrBoolean"
+        },
+        "preload": {
+          "enum": [
+            "ssr",
+            "client",
+            "both"
+          ]
+        }
+      }
+    },
+    "routerDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "routes"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/documentName"
+        },
+        "routes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/rootRoute"
+          }
+        },
+        "notFound": {
+          "$ref": "#/$defs/componentType"
+        },
+        "forbidden": {
+          "$ref": "#/$defs/componentType"
+        },
+        "errorBoundary": {
+          "$ref": "#/$defs/componentType"
+        },
+        "head": {
+          "$ref": "#/$defs/headDescriptor"
+        },
+        "meta": {
+          "$ref": "#/$defs/routeMeta"
+        }
+      }
+    },
+    "rootRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "to"
+          ]
+        },
+        {
+          "required": [
+            "redirect"
+          ]
+        },
+        {
+          "required": [
+            "children"
+          ]
+        }
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^/(?:(?:[A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*))*)?(?:/\\*)?$"
+        },
+        "to": {
+          "$ref": "#/$defs/componentType"
+        },
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "guard": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/expressionOrBoolean"
+            },
+            {
+              "$ref": "#/$defs/asyncGuard"
+            }
+          ]
+        },
+        "redirect": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "$ref": "#/$defs/redirectObject"
+            }
+          ]
+        },
+        "layout": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/componentType"
+            },
+            {
+              "$ref": "#/$defs/layoutObject"
+            }
+          ]
+        },
+        "outlet": {
+          "$ref": "#/$defs/slotName"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/childRoute"
+          }
+        },
+        "titleKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "head": {
+          "$ref": "#/$defs/headDescriptor"
+        },
+        "keepAlive": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/keepAliveObject"
+            }
+          ]
+        },
+        "transition": {
+          "oneOf": [
+            {
+              "enum": [
+                "none",
+                "fade",
+                "slide-left",
+                "slide-right",
+                "slide-up",
+                "slide-down",
+                "zoom"
+              ]
+            },
+            {
+              "$ref": "#/$defs/transitionObject"
+            }
+          ]
+        },
+        "requirements": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dataSources"
+          ],
+          "properties": {
+            "dataSources": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/requirementDescriptor"
+              }
+            }
+          }
+        },
+        "errorBoundary": {
+          "$ref": "#/$defs/componentType"
+        },
+        "meta": {
+          "$ref": "#/$defs/routeMeta"
+        }
+      }
+    },
+    "childRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "to"
+          ]
+        },
+        {
+          "required": [
+            "redirect"
+          ]
+        },
+        {
+          "required": [
+            "children"
+          ]
+        }
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(?:(?:[A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*))*(?:/\\*)?)?$"
+        },
+        "to": {
+          "$ref": "#/$defs/componentType"
+        },
+        "name": {
+          "$ref": "#/$defs/identifier"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/valueOrExpr"
+          }
+        },
+        "guard": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/expressionOrBoolean"
+            },
+            {
+              "$ref": "#/$defs/asyncGuard"
+            }
+          ]
+        },
+        "redirect": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "$ref": "#/$defs/redirectObject"
+            }
+          ]
+        },
+        "layout": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/componentType"
+            },
+            {
+              "$ref": "#/$defs/layoutObject"
+            }
+          ]
+        },
+        "outlet": {
+          "$ref": "#/$defs/slotName"
+        },
+        "children": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/childRoute"
+          }
+        },
+        "titleKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "head": {
+          "$ref": "#/$defs/headDescriptor"
+        },
+        "keepAlive": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/keepAliveObject"
+            }
+          ]
+        },
+        "transition": {
+          "oneOf": [
+            {
+              "enum": [
+                "none",
+                "fade",
+                "slide-left",
+                "slide-right",
+                "slide-up",
+                "slide-down",
+                "zoom"
+              ]
+            },
+            {
+              "$ref": "#/$defs/transitionObject"
+            }
+          ]
+        },
+        "requirements": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dataSources"
+          ],
+          "properties": {
+            "dataSources": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/requirementDescriptor"
+              }
+            }
+          }
+        },
+        "errorBoundary": {
+          "$ref": "#/$defs/componentType"
+        },
+        "meta": {
+          "$ref": "#/$defs/routeMeta"
+        }
+      }
+    }
+  }
+}

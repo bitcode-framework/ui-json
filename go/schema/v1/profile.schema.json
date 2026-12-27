@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://bitcode-framework.github.io/ui-json/schema/v1/profile.schema.json",
+  "title": "ui-json output profile capability manifest v1",
+  "description": "Capability declaration for one v1 output profile family. The v1 family closed set has six members (web, web-ssr, flutter, react-native, email, print); all six are complete v1 normative contracts (no deferral). Capability mismatches are fail-loud (PROFILE_*); there is no platform x framework profile.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile",
+    "capabilities"
+  ],
+  "properties": {
+    "profile": {
+      "$ref": "#/$defs/profileId"
+    },
+    "description": {
+      "type": "string"
+    },
+    "capabilities": {
+      "$ref": "#/$defs/capabilities"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "profile"
+        ],
+        "properties": {
+          "profile": {
+            "const": "web-ssr"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "rawHtml": {
+                "const": false
+              },
+              "layerH": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "profile"
+        ],
+        "properties": {
+          "profile": {
+            "enum": [
+              "flutter",
+              "react-native"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "rawHtml": {
+                "const": false
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "profile"
+        ],
+        "properties": {
+          "profile": {
+            "const": "email"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "rawHtml": {
+                "type": "boolean"
+              },
+              "layerH": {
+                "const": false
+              },
+              "actions": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "effects": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "styles": {
+                "type": "object",
+                "properties": {
+                  "reactive": {
+                    "const": false
+                  },
+                  "states": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "breakpoints": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "containerQueries": {
+                    "const": false
+                  },
+                  "transitions": {
+                    "const": false
+                  },
+                  "animations": {
+                    "const": false
+                  },
+                  "printBreaks": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "profile"
+        ],
+        "properties": {
+          "profile": {
+            "const": "print"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "rawHtml": {
+                "const": false
+              },
+              "layerH": {
+                "const": false
+              },
+              "styles": {
+                "type": "object",
+                "properties": {
+                  "reactive": {
+                    "const": false
+                  },
+                  "states": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "breakpoints": {
+                    "type": "array",
+                    "maxItems": 0
+                  },
+                  "containerQueries": {
+                    "const": false
+                  },
+                  "transitions": {
+                    "const": false
+                  },
+                  "animations": {
+                    "const": false
+                  },
+                  "printBreaks": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": [
+          "capabilities"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "required": [
+              "layerH"
+            ],
+            "properties": {
+              "layerH": {
+                "const": false
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "actions": {
+                "type": "array",
+                "items": {
+                  "not": {
+                    "enum": [
+                      "handler",
+                      "ref"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "stylesCapability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reactive": {
+          "type": "boolean"
+        },
+        "states": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/styleStateName"
+          }
+        },
+        "breakpoints": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/styleBreakpointName"
+          }
+        },
+        "containerQueries": {
+          "type": "boolean"
+        },
+        "transitions": {
+          "type": "boolean"
+        },
+        "animations": {
+          "type": "boolean"
+        },
+        "printBreaks": {
+          "type": "boolean"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rawHtml",
+        "layerH",
+        "actions"
+      ],
+      "properties": {
+        "rawHtml": {
+          "type": "boolean"
+        },
+        "layerH": {
+          "type": "boolean"
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/actionTypeName"
+          }
+        },
+        "effects": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/effectTypeName"
+          }
+        },
+        "components": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/componentType"
+          }
+        },
+        "styles": {
+          "$ref": "#/$defs/stylesCapability"
+        }
+      }
+    },
+    "styleBreakpointName": {
+      "enum": [
+        "sm",
+        "md",
+        "lg",
+        "xl"
+      ]
+    },
+    "styleStateName": {
+      "enum": [
+        "hover",
+        "focus",
+        "focusVisible",
+        "active",
+        "disabled",
+        "selected",
+        "invalid"
+      ]
+    },
+    "componentType": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(?:/[a-z][a-z0-9-]*)+$"
+    },
+    "effectTypeName": {
+      "enum": [
+        "setValue",
+        "setMeta",
+        "setError",
+        "resetForm",
+        "refreshDataSource",
+        "invalidateKey",
+        "toast",
+        "navigate",
+        "emit",
+        "focus",
+        "scrollTo",
+        "measure"
+      ]
+    },
+    "actionTypeName": {
+      "enum": [
+        "operation",
+        "model",
+        "url",
+        "local",
+        "handler",
+        "ref",
+        "command"
+      ]
+    },
+    "profileId": {
+      "enum": [
+        "web",
+        "web-ssr",
+        "flutter",
+        "react-native",
+        "email",
+        "print"
+      ]
+    }
+  }
+}

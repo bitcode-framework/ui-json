@@ -101,19 +101,30 @@ test('LICENSE is MIT with the pinned copyright line', () => {
   assert.match(text, /Copyright \(c\) 2026 BitCode Framework/);
 });
 
-test('repository layout: src exists, go absent, TypeScript only under src/, no empty directories', () => {
-  assert.equal(existsSync(path.join(root, 'src')), true, 'src/ must exist in WP-UJ-02');
-  assert.equal(existsSync(path.join(root, 'go')), false, 'go/ must not exist in WP-UJ-02');
+test('repository layout: src and go exist, TypeScript only under src/, Go only under go/, no empty directories', () => {
+  assert.equal(existsSync(path.join(root, 'src')), true, 'src/ must exist');
+  const goModPath = path.join(root, 'go', 'go.mod');
+  assert.equal(existsSync(goModPath), true, 'go/go.mod must exist (WP-UJ-05 Go conforming core)');
+  const goMod = readFileSync(goModPath, 'utf8');
+  assert.match(
+    goMod,
+    /^module github\.com\/bitcode-framework\/ui-json\/go$/m,
+    'go/go.mod must declare module github.com/bitcode-framework/ui-json/go',
+  );
   for (const dir of walkDirs(root)) {
     const entries = readdirSync(dir);
     assert.ok(entries.length > 0, `empty directory: ${path.relative(root, dir)}`);
   }
   const files = walkFiles(root);
   const srcPrefix = `src${path.sep}`;
+  const goPrefix = `go${path.sep}`;
   let tsCount = 0;
   for (const file of files) {
     const rel = path.relative(root, file);
-    assert.ok(!/\.(tsx|dart|go)$/.test(file), `unexpected implementation file: ${rel}`);
+    assert.ok(!/\.(tsx|dart)$/.test(file), `unexpected implementation file: ${rel}`);
+    if (file.endsWith('.go')) {
+      assert.ok(rel.startsWith(goPrefix), `Go file outside go/: ${rel}`);
+    }
     if (file.endsWith('.ts')) {
       tsCount += 1;
       assert.ok(rel.startsWith(srcPrefix), `TypeScript file outside src/: ${rel}`);

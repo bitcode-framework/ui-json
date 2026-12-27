@@ -10,18 +10,47 @@
 
 const INSTANCE_ID_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const PATH_PIECE_SAFE_RE = /[A-Za-z0-9_-]/;
+const ITEM_KEY_SAFE_RE = /[A-Za-z0-9-]/;
+const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 function encodePiece(raw: string, requireIdentifierStart: boolean): string {
   let out = '';
   for (const char of raw) out += PATH_PIECE_SAFE_RE.test(char) ? char : '-';
   if (out === '') return '_';
-  if (requireIdentifierStart && !/^[A-Za-z_]/.test(out)) return `_${out}`;
+  if (requireIdentifierStart && !/^[A-Za-z_]/.test(out)) out = `_${out}`;
+  if (RESERVED_SEGMENTS.has(out)) out = `_${out}`;
   return out;
 }
 
-/** Stable per-node instance segment: `id` when valid, else sanitized compiled node key. */
+/**
+ * Collision-free encoding for `$for` item keys: `[A-Za-z0-9-]` stays as-is; every other
+ * UTF-16 code unit (including `_`, the escape marker) becomes `_` + 4 lowercase hex digits;
+ * the empty key becomes a single `_`. Distinct canonical keys always produce distinct pieces.
+ */
+export function encodeItemKey(raw: string): string {
+  if (raw === '') return '_';
+  let out = '';
+  for (let index = 0; index < raw.length; index += 1) {
+    const char = raw[index] as string;
+    if (char !== '_' && ITEM_KEY_SAFE_RE.test(char)) {
+      out += char;
+    } else {
+      out += `_${raw.charCodeAt(index).toString(16).padStart(4, '0')}`;
+    }
+  }
+  return out;
+}
+
+/** Stable per-node instance segment: `id` when valid and not reserved, else sanitized compiled node key. */
 export function compositeInstanceSegment(node: { id?: unknown; key?: unknown; type?: unknown }): string {
-  if (typeof node.id === 'string' && node.id !== '' && INSTANCE_ID_RE.test(node.id)) return node.id;
+  if (
+    typeof node.id === 'string' &&
+    node.id !== '' &&
+    INSTANCE_ID_RE.test(node.id) &&
+    !RESERVED_SEGMENTS.has(node.id)
+  ) {
+    return node.id;
+  }
   const raw =
     typeof node.key === 'string' && node.key !== ''
       ? node.key
@@ -37,7 +66,7 @@ export function compositeInstancePath(
   itemKeys: readonly string[],
 ): string {
   let out = compositeInstanceSegment(node);
-  for (const itemKey of itemKeys) out += `#${encodePiece(itemKey, false)}`;
+  for (const itemKey of itemKeys) out += `#${encodeItemKey(itemKey)}`;
   return out;
 }
 
@@ -57,7 +86,9 @@ export function readValuesAtPath(root: unknown, path: string): unknown {
   let current: unknown = root;
   for (const segment of path.split('.')) {
     if (segment === '') continue;
+    if (RESERVED_SEGMENTS.has(segment)) return undefined;
     if (current === null || typeof current !== 'object' || Array.isArray(current)) return undefined;
+    if (!Object.hasOwn(current as Record<string, unknown>, segment)) return undefined;
     current = (current as Record<string, unknown>)[segment];
   }
   return current;

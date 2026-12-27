@@ -475,7 +475,10 @@ re-run steps 1–3/state initializers or seed fields; preloaded dataSources foll
   (rebased to wildcard patterns such as `lines[*].qty`), including nested loops whose `items`
   come from `args.<outer>.<path>` or `$self.<path>`. The `$for` `empty` branch is evaluated in
   the parent scope (`spec/language-v1.md` §2.2 ControlNode, `$for`): field names there are not item-relative
-  and are never rebased onto the loop array path. `$for where`-excluded items and untaken `$if`
+  and are never rebased onto the loop array path. The same per-item rebasing applies to bindable
+  composite inputs passed with caller `$bind` (`props.<input>: { "$bind": "values.lines[0].qty" }`
+  resolves to `lines[<current index>].qty` per item) and to caller slot content rendered inside a
+  composite. `$for where`-excluded items and untaken `$if`
   branches are unmounted for that item path: their rules are not validated and their
   `touched`/`errors` entries are not created, while previously stored entries are retained.
 - Composite instances: field components inside a composite receive values via bindable inputs
@@ -485,13 +488,18 @@ re-run steps 1–3/state initializers or seed fields; preloaded dataSources foll
   (`<nodeId>.<field>` or `<nodeId>#<itemKey>.<field>`, using stable structural id when no `id`).
   `$bind` write-through updates the outer values path and triggers the same touched/dirty/validation
   behavior as a direct field.
-  - Instance path: the node `id` when present and matching `^[A-Za-z_][A-Za-z0-9_-]*$`; otherwise
-    the stable structural id derived from the compiled node key by replacing every character outside
-    `[A-Za-z0-9_-]` with `-` and prefixing `_` when the result does not start with `[A-Za-z_]`
-    (for example `acme/wrapper:0` -> `acme-wrapper-0`). Every enclosing `$for` appends
-    `#<itemKey>` using the canonical loop key (the source index when the `$for` key defaults to
-    `$index`; characters outside `[A-Za-z0-9_-]` are replaced with `-` and an empty key becomes
-    `_`), in outer-to-inner order (`box#a`, `acme-wrapper-0#a`). A nested composite appends its
+  - Instance path: the node `id` when present, matching `^[A-Za-z_][A-Za-z0-9_-]*$`, and not a
+    reserved prototype name (`__proto__`, `constructor`, `prototype`); otherwise the stable
+    structural id derived from the compiled node key by replacing every character outside
+    `[A-Za-z0-9_-]` with `-`, prefixing `_` when the result does not start with `[A-Za-z_]` and
+    when the result is a reserved prototype name (for example `acme/wrapper:0` ->
+    `acme-wrapper-0`). Every enclosing `$for` appends `#<encodedItemKey>` using the canonical loop
+    key (the source index when the `$for` key defaults to `$index`), in outer-to-inner order
+    (`box#a`, `acme-wrapper-0#a`). The item key encoding is injective: UTF-16 code units in
+    `[A-Za-z0-9-]` are kept as-is, every other code unit (including `_`) becomes `_` followed by
+    four lowercase hexadecimal digits of its code unit, and the empty key becomes `_` (for example
+    `a/b` -> `a_002fb`, `a-b` -> `a-b`, `_` -> `_005f`, `a_002fb` -> `a_005f002fb`); distinct
+    canonical keys therefore never alias the same instance path. A nested composite appends its
     local instance path to the caller composite instance path with `.` (`outer.inner#a`).
   - The composite instance's local values live in the document values tree at `<instancePath>`.
     Expressions inside the expansion evaluate `values.*` against that local values object; unbound
@@ -500,6 +508,17 @@ re-run steps 1–3/state initializers or seed fields; preloaded dataSources foll
     `box.lines[0].qty`). Bindable inputs passed with caller `$bind` keep the outer values path;
     if the caller is itself inside a composite, that path is prefixed with the caller composite
     instance path.
+  - Composite `state` defaults are materialized into the document values tree at `<instancePath>`
+    for every mounted instance (deep copy per instance, merging missing keys only; unmounted
+    `$if`/`$for where` instances are not materialized). Materialized defaults are part of the
+    form's initial values baseline, `meta.dirty` starts `false` for them, and `resetForm` restores
+    them; composite-local `$for` state defaults materialize likewise (`box.lines[0].qty`).
+  - Caller content rendered through a `$slot` outlet stays in the caller frame: its fields, rules,
+    bindings and expressions resolve against the caller form and caller values scope (including the
+    caller's `$for` item), not the composite's local scope.
+  - Reserved prototype segments (`__proto__`, `constructor`, `prototype`) are forbidden in any
+    values path; a runtime field or rule path containing one is `FORM_PATH_INVALID` and is never
+    written to the values tree or `meta.errors`/`meta.touched`/`meta.dirty`.
   - Form-level rules and field-level static `props.rules` inside a composite are registered at the
     prefixed paths; RenderPlan element `bindings` for composite-local `values.*` paths are
     rewritten to absolute `values.<instancePath>.<localPath>` paths and plan `validationRules`

@@ -3,7 +3,7 @@ import type { CompiledValue } from '../compiler/value.ts';
 import { evaluateExpression } from '../expressions/evaluate.ts';
 import { authorizePathAccess } from '../expressions/permission.ts';
 import type { EvaluateHost, Expression, ExpressionScope, PermissionSnapshot } from '../expressions/types.ts';
-import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
+import { hasForbiddenSegment, isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
 import { BUILTIN_NORMALIZED } from '../components/builtin.ts';
 import { normalizeManifest, type NormalizedManifest } from '../components/manifest.ts';
 import { LogicRuntime, logicSourceFromCompiled } from './logic.ts';
@@ -29,6 +29,8 @@ import { createAbortController } from './types.ts';
 import type { Diagnostic } from '../expressions/errors.ts';
 import { RuntimeError } from './errors.ts';
 import { cloneJsonValue } from './json.ts';
+
+const RESERVED_PATH_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
 export interface DocumentRuntimeOptions {
   host?: RuntimeHost;
@@ -257,6 +259,7 @@ function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
         rule[key] = cloneJsonValue(value);
       }
       const path = resolveLoopRulePattern(descriptor.path, frame);
+      if (hasForbiddenSegment(path)) continue;
       if (!Object.hasOwn(form.rules, path)) form.rules[path] = [];
       (form.rules[path] as FieldValidationRule[]).push(rule);
     }
@@ -460,6 +463,8 @@ interface CompositeFieldScope {
   callerPath: string;
   /** Composite-local values object used to evaluate inner expressions. */
   values: Record<string, unknown>;
+  /** Loop context active in the caller scope when the composite was expanded. */
+  callerLoopContext: LoopFieldPathContext | null;
 }
 
 function fieldNameString(value: unknown): string | null {
@@ -476,15 +481,19 @@ function resolveFieldPath(
 ): string | null {
   const nameProp = node.props.name;
   const nameBinding = node.bindings.find((binding) => binding.prop === 'name');
-  const localPath = (raw: string): string => {
+  const localPath = (raw: string): string | null => {
     const resolved = resolveLoopFieldPath(raw, loopContext);
-    return composite !== null ? joinValuesPath(composite.path, resolved) : resolved;
+    const path = composite !== null ? joinValuesPath(composite.path, resolved) : resolved;
+    return hasForbiddenSegment(path) ? null : path;
   };
   const outerPath = (path: string): string | null => {
     if (!path.startsWith('values.')) return null;
-    const rest = stripValuesRoot(path);
+    let rest = stripValuesRoot(path);
     if (rest === '') return null;
-    return composite !== null && composite.callerPath !== '' ? joinValuesPath(composite.callerPath, rest) : rest;
+    rest = resolveLoopFieldPath(rest, composite !== null ? composite.callerLoopContext : loopContext);
+    const resolved =
+      composite !== null && composite.callerPath !== '' ? joinValuesPath(composite.callerPath, rest) : rest;
+    return hasForbiddenSegment(resolved) ? null : resolved;
   };
   const inputName = (path: string): string | null => {
     if (composite === null || !path.startsWith('args.')) return null;
@@ -511,6 +520,7 @@ function resolveFieldPath(
         }
         const fromInput = inputName(nameProp.path);
         if (fromInput !== null) return localPath(fromInput);
+        if (nameProp.path.startsWith('args.')) return null;
         const local = stripValuesRoot(nameProp.path);
         return local !== '' ? localPath(local) : null;
       }
@@ -593,6 +603,13 @@ interface LoopFrame {
   itemKey: string;
 }
 
+function loopFieldContextOf(loops: readonly LoopFrame[]): LoopFieldPathContext | null {
+  const frame = loops[loops.length - 1];
+  return frame !== undefined && frame.arraySegments !== null && frame.itemSegments !== null
+    ? { arraySegments: frame.arraySegments, itemSegments: frame.itemSegments, index: frame.index }
+    : null;
+}
+
 /** Resolves a `$for` items expression to a values-relative array path when possible. */
 function loopArraySegments(expression: Expression, loops: readonly LoopFrame[]): string[] | null {
   if (expression.kind !== 'path') return null;
@@ -641,6 +658,8 @@ function loopArraySegments(expression: Expression, loops: readonly LoopFrame[]):
 interface FormTreeInfo {
   mount: Map<string, FormMountInfo>;
   fieldRules: Map<string, Map<string, FieldValidationRule[]>>;
+  /** Composite state defaults materialized into the values tree, keyed by instance path. */
+  defaults: Map<string, Record<string, unknown>>;
 }
 
 function collectFormMountInfo(
@@ -650,6 +669,7 @@ function collectFormMountInfo(
 ): FormTreeInfo {
   const byForm = new Map<string, FormMountInfo>();
   const fieldRules = new Map<string, Map<string, FieldValidationRule[]>>();
+  const defaults = new Map<string, Record<string, unknown>>();
   const ensure = (formId: string): FormMountInfo => {
     let info = byForm.get(formId);
     if (info === undefined) {
@@ -663,6 +683,7 @@ function collectFormMountInfo(
     field: string,
     rules: readonly unknown[],
   ): void => {
+    if (hasForbiddenSegment(field)) return;
     let byField = fieldRules.get(formId);
     if (byField === undefined) {
       byField = new Map();
@@ -683,6 +704,16 @@ function collectFormMountInfo(
       list.push(normalized as unknown as FieldValidationRule);
     }
   };
+  const documentValues = scope.values ?? {};
+  const callerFrames = new Map<
+    string,
+    {
+      formId: string | undefined;
+      evalScope: ExpressionScope;
+      loops: readonly LoopFrame[];
+      composite: CompositeFieldScope | null;
+    }
+  >();
   const evalBoolean = (expr: Expression, evalScope: ExpressionScope): boolean | null => {
     try {
       const value = evaluateExpression(expr, evalScope, host);
@@ -789,7 +820,17 @@ function collectFormMountInfo(
     if (kind === 'slot') {
       const callChildren = Array.isArray(record.callChildren) ? record.callChildren : [];
       if (callChildren.length > 0) {
-        walk(callChildren, formId, mounted, evalScope, evaluateControlFlow, loops, composite);
+        const ownerKey = typeof record.callOwner === 'string' ? record.callOwner : '';
+        const caller = callerFrames.get(ownerKey);
+        walk(
+          callChildren,
+          caller !== undefined ? caller.formId : formId,
+          mounted,
+          caller !== undefined ? caller.evalScope : evalScope,
+          evaluateControlFlow,
+          caller !== undefined ? caller.loops : loops,
+          caller !== undefined ? caller.composite : composite,
+        );
         if (record.fallback !== undefined) walk(record.fallback, formId, false, evalScope, evaluateControlFlow, loops, composite);
       } else if (record.fallback !== undefined) {
         walk(record.fallback, formId, mounted, evalScope, evaluateControlFlow, loops, composite);
@@ -805,9 +846,15 @@ function collectFormMountInfo(
       if (component.boundary === true) {
         const inputs: Record<string, unknown> = {};
         if (component.callArgs !== undefined) {
+          const callLoopContext = loopFieldContextOf(loops);
           for (const [inputName, callArg] of Object.entries(component.callArgs)) {
             if (callArg.kind === 'bind') {
-              inputs[inputName] = readScopePathValue(evalScope, callArg.path);
+              let bindPath = callArg.path;
+              if (callLoopContext !== null && bindPath.startsWith('values.')) {
+                const rest = stripValuesRoot(bindPath);
+                if (rest !== '') bindPath = `values.${resolveLoopFieldPath(rest, callLoopContext)}`;
+              }
+              inputs[inputName] = readScopePathValue(evalScope, bindPath);
             } else {
               try {
                 inputs[inputName] = evaluateStateValue(callArg, evalScope, host);
@@ -838,7 +885,15 @@ function collectFormMountInfo(
             }
           }
         }
-        const existingLocal = readValuesAtPath(evalScope.values, localPath);
+        if (mounted && Object.keys(stateValues).length > 0) {
+          mergeDefaultsAtPath(documentValues, fullPath, stateValues);
+          defaults.set(fullPath, stateValues);
+        }
+        let existingLocal = readValuesAtPath(documentValues, fullPath);
+        if (!isPlainObject(existingLocal)) {
+          const fromCallerScope = readValuesAtPath(evalScope.values, localPath);
+          existingLocal = isPlainObject(fromCallerScope) ? fromCallerScope : undefined;
+        }
         const localValues: Record<string, unknown> = {
           ...stateValues,
           ...(isPlainObject(existingLocal) ? existingLocal : {}),
@@ -851,31 +906,20 @@ function collectFormMountInfo(
           permissions: evalScope.permissions,
           args: inputs,
         };
+        const callerLoopContext = loopFieldContextOf(loops);
         const nextComposite: CompositeFieldScope = {
           path: fullPath,
           localPath,
           inputs,
           callerPath,
           values: localValues,
+          callerLoopContext,
         };
+        callerFrames.set(component.key, { formId, evalScope, loops, composite });
         walk(component.children, formId, mounted, compositeScope, evaluateControlFlow, [], nextComposite);
-        if (isPlainObject(component.slots)) {
-          for (const slot of Object.values(component.slots)) {
-            if (isPlainObject(slot)) {
-              walk(slot.children, formId, mounted, evalScope, evaluateControlFlow, loops, composite);
-            }
-          }
-        }
-        if (component.callChildren !== undefined) {
-          walk(component.callChildren, formId, mounted, evalScope, evaluateControlFlow, loops, composite);
-        }
         return;
       }
-      const frame = loops[loops.length - 1];
-      const loopContext: LoopFieldPathContext | null =
-        frame !== undefined && frame.arraySegments !== null && frame.itemSegments !== null
-          ? { arraySegments: frame.arraySegments, itemSegments: frame.itemSegments, index: frame.index }
-          : null;
+      const loopContext = loopFieldContextOf(loops);
       const field = resolveFieldPath(component, evalScope, host, loopContext, composite);
       if (field !== null) {
         const formKey = formId ?? DOCUMENT_FORM_ID;
@@ -903,7 +947,9 @@ function collectFormMountInfo(
           if (!isPlainObject(descriptor)) continue;
           const rawPath = typeof descriptor.path === 'string' ? descriptor.path : '';
           if (rawPath === '') continue;
-          addFieldRules(formKey, joinValuesPath(composite.path, rawPath), [descriptor]);
+          const joined = joinValuesPath(composite.path, rawPath);
+          if (hasForbiddenSegment(joined)) continue;
+          addFieldRules(formKey, joined, [descriptor]);
         }
       }
       walk(component.children, formId, mounted, evalScope, evaluateControlFlow, loops, composite);
@@ -920,7 +966,50 @@ function collectFormMountInfo(
     }
   };
   walk(compiled.root, undefined, true, scope, true, [], null);
-  return { mount: byForm, fieldRules };
+  return { mount: byForm, fieldRules, defaults };
+}
+
+/** Merges composite `state` defaults into the document values tree without overwriting existing values. */
+function mergeDefaultsAtPath(
+  root: Record<string, unknown>,
+  path: string,
+  defaults: Record<string, unknown>,
+): void {
+  if (path === '' || hasForbiddenSegment(path)) return;
+  const segments = parseFormPathSegments(path);
+  if (segments.length === 0) return;
+  let current: Record<string, unknown> = root;
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i] as string;
+    if (RESERVED_PATH_SEGMENTS.has(seg)) return;
+    if (i === segments.length - 1) {
+      const existing = Object.hasOwn(current, seg) ? current[seg] : undefined;
+      if (isPlainObject(existing)) fillMissingDefaults(existing as Record<string, unknown>, defaults);
+      else if (existing === undefined) current[seg] = cloneJsonValue(defaults);
+      return;
+    }
+    const next = Object.hasOwn(current, seg) ? current[seg] : undefined;
+    if (isPlainObject(next)) {
+      current = next as Record<string, unknown>;
+    } else if (next === undefined) {
+      current[seg] = {};
+      current = current[seg] as Record<string, unknown>;
+    } else {
+      return;
+    }
+  }
+}
+
+function fillMissingDefaults(target: Record<string, unknown>, defaults: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(defaults)) {
+    if (RESERVED_PATH_SEGMENTS.has(key)) continue;
+    const existing = Object.hasOwn(target, key) ? target[key] : undefined;
+    if (existing === undefined) {
+      target[key] = cloneJsonValue(value);
+    } else if (isPlainObject(existing) && isPlainObject(value)) {
+      fillMissingDefaults(existing as Record<string, unknown>, value as Record<string, unknown>);
+    }
+  }
 }
 
 /** Builds a `skipField` predicate: truly unmounted fields only (mounted anywhere wins). */
@@ -1003,6 +1092,11 @@ export class DocumentRuntime {
       permissions: this.state.permissions,
       args: this.state.args,
     };
+    // §7.3: composite `state` defaults are materialized into the values tree before the
+    // initial snapshot is frozen, so validation and dirty tracking use the same baseline.
+    collectFormMountInfo(compiled, this.nodeScope, this.evaluateHost);
+    this.state.initialValues = cloneJsonValue(this.state.values) as Record<string, unknown>;
+    this.initialValuesSnapshot = cloneJsonValue(this.state.values) as Record<string, unknown>;
 
     const nodeIds = new Set(options.nodeIds ?? collectNodeIds(compiled));
     const dataSourceKeys = new Set(dataSourceDeclarations(compiled).map((d) => d.key));
@@ -1037,6 +1131,7 @@ export class DocumentRuntime {
       diagnosticSink: (d) => this.emit(d),
       dynamicRules: (formId) => {
         const treeInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost);
+        this.absorbMaterializedDefaults(treeInfo);
         const byField = treeInfo.fieldRules.get(formId);
         if (byField === undefined) return undefined;
         const rules: Record<string, FieldValidationRule[]> = {};
@@ -1101,6 +1196,18 @@ export class DocumentRuntime {
 
   private emit(diagnostic: Diagnostic): void {
     this.host.diagnosticSink?.(diagnostic);
+  }
+
+  private absorbMaterializedDefaults(info: FormTreeInfo): void {
+    if (info.defaults.size === 0) return;
+    for (const [path, defaults] of info.defaults) {
+      mergeDefaultsAtPath(this.state.initialValues, path, defaults);
+      mergeDefaultsAtPath(this.initialValuesSnapshot, path, defaults);
+      for (const formId of this.forms.formIds()) {
+        const form = this.forms.getForm(formId);
+        if (form !== undefined) mergeDefaultsAtPath(form.initialValues, path, defaults);
+      }
+    }
   }
 
   currentScope(extra?: ExpressionScope): ExpressionScope {
@@ -1199,6 +1306,7 @@ export class DocumentRuntime {
     // §7.3 step 4: a second submit while one is pending is ignored with no state change.
     if (form.submitInFlight) return { valid: false, errors: { ...form.errors } };
     const treeInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost);
+    this.absorbMaterializedDefaults(treeInfo);
     const mountInfo = treeInfo.mount.get(formId);
     const mountedField = (field: string): boolean => mountInfo?.mounted.has(field) === true;
     const validation = this.forms.validateAll(formId, this.currentScope(), {
@@ -1240,6 +1348,9 @@ export class DocumentRuntime {
   /** Field change bridge: updates form values/touched/dirty/validation and syncs `meta`. */
   onFieldChange(formId: string, field: string, value: unknown): void {
     if (!this.forms.hasForm(formId)) return;
+    this.absorbMaterializedDefaults(
+      collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost),
+    );
     this.forms.onFieldChange(formId, field, value, this.currentScope());
     this.syncFormMeta(formId);
   }
@@ -1247,6 +1358,9 @@ export class DocumentRuntime {
   /** Field blur bridge: marks touched and validates per form mode. */
   onFieldBlur(formId: string, field: string): void {
     if (!this.forms.hasForm(formId)) return;
+    this.absorbMaterializedDefaults(
+      collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost),
+    );
     this.forms.onFieldBlur(formId, field, this.currentScope());
     this.syncFormMeta(formId);
   }
@@ -1340,6 +1454,7 @@ export class DocumentRuntime {
     if (this.initialValidationDone) return;
     this.initialValidationDone = true;
     const treeInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost);
+    this.absorbMaterializedDefaults(treeInfo);
     for (const formId of this.forms.formIds()) {
       const form = this.forms.getForm(formId);
       if (form === undefined || form.mode !== 'onChange') continue;

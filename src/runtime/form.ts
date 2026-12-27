@@ -2,7 +2,7 @@ import { evaluateExpression } from '../expressions/evaluate.ts';
 import { parseExpressionText } from '../expressions/text.ts';
 import type { EvaluateHost, ExpressionScope } from '../expressions/types.ts';
 import { CONCRETE_FORM_PATH_RE } from '../form/rules.ts';
-import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
+import { hasForbiddenSegment, isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
 import { cloneJsonValue } from './json.ts';
 import { RuntimeError, diagnosticOf } from './errors.ts';
 import type { Diagnostic } from '../expressions/errors.ts';
@@ -124,11 +124,12 @@ export function formatFormPath(segments: readonly string[]): string {
 }
 
 export function getPathValue(root: Record<string, unknown>, path: string): unknown {
+  if (hasForbiddenSegment(path)) return undefined;
   let current: unknown = root;
   for (const seg of parseFormPathSegments(path)) {
     if (current === null || current === undefined) return undefined;
     if (Array.isArray(current)) current = current[Number(seg)];
-    else if (isPlainObject(current)) current = current[seg];
+    else if (isPlainObject(current)) current = Object.hasOwn(current, seg) ? current[seg] : undefined;
     else return undefined;
   }
   return current;
@@ -137,6 +138,9 @@ export function getPathValue(root: Record<string, unknown>, path: string): unkno
 export function setPathValue(root: Record<string, unknown>, path: string, value: unknown): void {
   const segments = parseFormPathSegments(path);
   if (segments.length === 0) throw new RuntimeError('FORM_PATH_INVALID', 'Path must not be empty.');
+  if (hasForbiddenSegment(path)) {
+    throw new RuntimeError('FORM_PATH_INVALID', `Path '${path}' contains a forbidden segment.`);
+  }
   let current: Record<string, unknown> | unknown[] = root;
   for (let i = 0; i < segments.length - 1; i += 1) {
     const seg = segments[i] as string;
@@ -525,6 +529,10 @@ export class FormRuntime {
     rulesMap: Record<string, FieldValidationRule[]>,
     extraRules?: readonly FieldValidationRule[],
   ): ValidationErrorEntry | null {
+    if (hasForbiddenSegment(field)) {
+      this.emit(makeDiagnostic('FORM_PATH_INVALID', field, `Field path '${field}' contains a forbidden segment.`));
+      return null;
+    }
     const rules: FieldValidationRule[] = [];
     for (const [pattern, patternRules] of Object.entries(rulesMap)) {
       if (pattern === field || expandWildcard(pattern, form.values).includes(field)) rules.push(...patternRules);
@@ -628,7 +636,7 @@ export class FormRuntime {
     }
     const localErrors: Record<string, ValidationErrorEntry> = {};
     for (const field of [...fields].sort()) {
-      if (isSkipped(field)) continue;
+      if (isSkipped(field) || hasForbiddenSegment(field)) continue;
       form.touched[field] = true;
       const first = this.validateFieldWithRules(form, field, scope, rulesMap);
       if (first !== null) localErrors[field] = first;
@@ -680,6 +688,10 @@ export class FormRuntime {
   onFieldChange(formId: string, field: string, value: unknown, scope: ExpressionScope = {}): void {
     const form = this.instances.get(formId);
     if (form === undefined) return;
+    if (hasForbiddenSegment(field)) {
+      this.emit(makeDiagnostic('FORM_PATH_INVALID', field, `Field path '${field}' contains a forbidden segment.`));
+      return;
+    }
     setPathValue(form.values, field, cloneJsonValue(value));
     form.touched[field] = true;
     form.dirty[field] = !deepEqualValue(value, getPathValue(form.initialValues, field));
@@ -689,6 +701,10 @@ export class FormRuntime {
   onFieldBlur(formId: string, field: string, scope: ExpressionScope = {}): void {
     const form = this.instances.get(formId);
     if (form === undefined) return;
+    if (hasForbiddenSegment(field)) {
+      this.emit(makeDiagnostic('FORM_PATH_INVALID', field, `Field path '${field}' contains a forbidden segment.`));
+      return;
+    }
     form.touched[field] = true;
     if (form.mode === 'onBlur' || form.mode === 'onChange' || form.submitted) this.validateField(formId, field, scope);
   }
@@ -732,6 +748,10 @@ export class FormRuntime {
       this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId ?? '', 'Unknown form for setError.'));
       return;
     }
+    if (hasForbiddenSegment(relativePath)) {
+      this.emit(makeDiagnostic('FORM_PATH_INVALID', relativePath, `Field path '${relativePath}' contains a forbidden segment.`));
+      return;
+    }
     if (error === null) {
       delete form.errors[relativePath];
       return;
@@ -763,6 +783,10 @@ export class FormRuntime {
     if (form === undefined) return;
     if (errorsMap !== undefined) {
       for (const [field, raw] of Object.entries(errorsMap)) {
+        if (hasForbiddenSegment(field)) {
+          this.emit(makeDiagnostic('FORM_PATH_INVALID', field, `Field path '${field}' contains a forbidden segment.`));
+          continue;
+        }
         if (typeof raw === 'string') form.errors[field] = { code: 'VALIDATION_FAILED', messageKey: raw };
         else if (Array.isArray(raw)) {
           const first = raw[0];
@@ -775,6 +799,10 @@ export class FormRuntime {
     if (errorList !== undefined) {
       for (const entry of errorList) {
         if (entry.field === undefined) continue;
+        if (hasForbiddenSegment(entry.field)) {
+          this.emit(makeDiagnostic('FORM_PATH_INVALID', entry.field, `Field path '${entry.field}' contains a forbidden segment.`));
+          continue;
+        }
         form.errors[entry.field] = {
           code: entry.code,
           ...(entry.message !== undefined ? { message: entry.message } : {}),

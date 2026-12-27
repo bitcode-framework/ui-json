@@ -101,8 +101,9 @@ Normative `CompiledDocument` rules:
   `STYLE_CLASS_UNKNOWN` at compile time. `className` is authoring sugar only and is not persisted
   in `RenderPlan`.
 - `bindings` paths are resolved to absolute form (`args.qty` forwarding inside a composite becomes
-  `values.lines[$index].qty` in the caller frame); `owner` identifies the boundary/instance that
-  owns the writable path.
+  `values.lines[$index].qty` in the caller frame, rebased per caller `$for` item for concrete paths);
+  `owner` identifies the boundary/instance that owns the writable path. Caller slot content
+  rendered inside a composite keeps the caller frame.
 - **Dependency set** (`dependencies` per node) is the set of scope path prefixes read by the
   node's props, conditions, repeat expressions (`$for` `items`/`where`/`key`), style expressions,
   validation rule expressions, event inputs and effects/hooks, computed transitively through

@@ -429,3 +429,81 @@ test('render-plan keeps static field-name rules item-relative and resolves dynam
     ],
   );
 });
+
+test('render-plan rewrites bound composite input names per caller $for item (R9-F5)', () => {
+  const wrapperManifest = {
+    type: 'acme/chart',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './chart.json',
+  };
+  const wrapperDoc = {
+    name: 'chart',
+    inputs: { fieldName: { type: 'string', bindable: true } },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $bind: 'args.fieldName' },
+            value: { $bind: 'values.qty' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+      ],
+    },
+  };
+  const compiled = compileDocument({
+    name: 'composite-bound-loop',
+    state: { lines: [{ qty: '' }, { qty: '' }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: { type: 'acme/chart', id: 'box', props: { fieldName: { $bind: 'values.lines[0].qty' } } },
+        },
+      ],
+    },
+  }, {
+    manifests: [wrapperManifest],
+    documents: { chart: wrapperDoc },
+    profile: 'web',
+  });
+  const result = renderPlan(compiled, { profile: 'web', scope: {} });
+  const fields = [];
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (node.kind === 'element' && node.type === 'ui/input-text') fields.push(node);
+    if (node.children) walk(node.children);
+    if (node.items) node.items.forEach((item) => walk(item.node));
+  };
+  walk(result.root);
+  assert.equal(fields.length, 2);
+  assert.deepEqual(
+    fields.map((field) => field.bindings.name.path),
+    ['values.lines[0].qty', 'values.lines[1].qty'],
+  );
+  assert.deepEqual(
+    fields.map((field) => field.validationRules),
+    [
+      [{ path: 'lines[0].qty', type: 'required' }],
+      [{ path: 'lines[1].qty', type: 'required' }],
+    ],
+  );
+  assert.deepEqual(
+    fields.map((field) => field.bindings.value.path),
+    ['values.box#0.qty', 'values.box#1.qty'],
+  );
+});

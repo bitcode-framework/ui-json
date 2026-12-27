@@ -2,7 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileDocument } from '../src/compiler/index.ts';
 import { CONCRETE_FORM_PATH_RE } from '../src/form/rules.ts';
-import { DOCUMENT_FORM_ID, DocumentRuntime, FormRuntime, executeEffects } from '../src/runtime/index.ts';
+import { compositeInstancePath, encodeItemKey } from '../src/form/composite.ts';
+import {
+  DOCUMENT_FORM_ID,
+  DocumentRuntime,
+  FormRuntime,
+  executeEffects,
+  getPathValue,
+  setPathValue,
+} from '../src/runtime/index.ts';
 
 const host = { now: () => new Date(0), locale: 'en' };
 
@@ -1752,4 +1760,358 @@ test('form: composite with a static inner field and form-level validation prefix
   rt.onFieldChange('inner', 'acme-wrapper-0.qty', 'ok');
   assert.deepEqual(rt.state.values['acme-wrapper-0'], { qty: 'ok' });
   assert.equal((await rt.submitForm('inner')).valid, true);
+});
+
+test('form: reserved prototype names cannot pollute values or Object.prototype (R9-F1)', async () => {
+  assert.equal(getPathValue({ a: { b: 1 } }, 'a.b'), 1);
+  assert.equal(getPathValue({}, '__proto__.polluted'), undefined);
+  assert.throws(
+    () => setPathValue({}, '__proto__.polluted', 'x'),
+    (error) => error.code === 'FORM_PATH_INVALID',
+  );
+  assert.throws(
+    () => setPathValue({}, 'a.constructor.prototype.polluted', 'x'),
+    (error) => error.code === 'FORM_PATH_INVALID',
+  );
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+
+  const diagnostics = [];
+  const plain = compileDocument({
+    name: 'proto-field',
+    state: { x: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: { name: '__proto__', value: { $bind: 'values.x' }, labelKey: 'q', rules: [{ type: 'required' }] },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const plainRuntime = new DocumentRuntime(plain, {
+    host: { ...host, diagnosticSink: (diagnostic) => diagnostics.push(diagnostic) },
+    evaluateHost: host,
+  });
+  plainRuntime.onFieldChange('f', '__proto__', 'polluted');
+  plainRuntime.onFieldChange('f', 'a.__proto__.b', 'polluted');
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+  assert.ok(diagnostics.some((diagnostic) => diagnostic.code === 'FORM_PATH_INVALID'));
+
+  const compiled = compileDocument({
+    name: 'proto-composite',
+    state: {},
+    root: { type: 'acme/wrapper', id: '__proto__', props: { fieldName: 'qty' } },
+  }, {
+    manifests: [compositeWrapperManifest, bindableFieldManifest],
+    documents: { wrapper: compositeWrapperDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const invalid = await rt.submitForm('inner');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors), ['acme-wrapper-0.qty']);
+  assert.equal(Object.hasOwn(Object.prototype, 'qty'), false);
+  rt.onFieldChange('inner', 'acme-wrapper-0.qty', 'ok');
+  assert.deepEqual(rt.state.values, { 'acme-wrapper-0': { qty: 'ok' } });
+  assert.equal((await rt.submitForm('inner')).valid, true);
+});
+
+const slotChartManifest = {
+  type: 'acme/chart',
+  version: '1.0.0',
+  tier: 'composite',
+  profiles: ['web'],
+  source: './chart.json',
+};
+
+test('form: caller slot content inside a composite stays in the caller frame (R9-F2)', async () => {
+  const defaultSlotDoc = {
+    name: 'chart',
+    inputs: {},
+    slots: { default: {} },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [{ $slot: 'default' }],
+    },
+  };
+  const compiled = compileDocument({
+    name: 'slot-caller-frame',
+    state: { qty: '' },
+    root: {
+      type: 'ui/form',
+      id: 'outer',
+      props: { titleKey: 'outer.t' },
+      children: [
+        {
+          type: 'acme/chart',
+          id: 'card1',
+          children: {
+            type: 'ui/input-text',
+            props: { name: 'qty', value: { $bind: 'values.qty' }, labelKey: 'q', rules: [{ type: 'required' }] },
+          },
+        },
+      ],
+    },
+  }, {
+    manifests: [slotChartManifest],
+    documents: { chart: defaultSlotDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const outerInvalid = await rt.submitForm('outer');
+  assert.equal(outerInvalid.valid, false);
+  assert.deepEqual(Object.keys(outerInvalid.errors), ['qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.touched), ['qty']);
+  assert.equal(rt.state.values.card1, undefined);
+  const innerSubmit = await rt.submitForm('inner');
+  assert.equal(innerSubmit.valid, true, 'caller slot content is not owned by the inner composite form');
+  rt.onFieldChange('outer', 'qty', 'ok');
+  assert.equal(rt.state.values.qty, 'ok');
+  assert.equal(rt.state.values.card1, undefined);
+  assert.equal((await rt.submitForm('outer')).valid, true);
+
+  const namedSlotDoc = {
+    name: 'chart',
+    inputs: {},
+    slots: { header: {} },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [{ $slot: 'header' }],
+    },
+  };
+  const namedCompiled = compileDocument({
+    name: 'named-slot-caller-frame',
+    state: { qty: '' },
+    root: {
+      type: 'acme/chart',
+      id: 'card1',
+      slots: {
+        header: {
+          type: 'ui/input-text',
+          props: { name: 'qty', value: { $bind: 'values.qty' }, labelKey: 'q', rules: [{ type: 'required' }] },
+        },
+      },
+    },
+  }, {
+    manifests: [slotChartManifest],
+    documents: { chart: namedSlotDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(namedCompiled.diagnostics, []);
+  const namedRuntime = new DocumentRuntime(namedCompiled, { host, evaluateHost: host });
+  const namedInvalid = await namedRuntime.submitForm(DOCUMENT_FORM_ID);
+  assert.equal(namedInvalid.valid, false);
+  assert.deepEqual(Object.keys(namedInvalid.errors), ['qty']);
+  assert.equal(namedRuntime.state.values.card1, undefined);
+});
+
+test('form: missing or non-string composite input does not leak args field paths (R9-F3)', async () => {
+  const anyInputDoc = {
+    name: 'wrapper',
+    inputs: { fieldName: { type: 'any', bindable: true } },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [
+        {
+          type: 'acme/field',
+          props: {
+            name: { $bind: 'args.fieldName' },
+            value: { $bind: 'values.qty' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+      ],
+    },
+  };
+  for (const props of [{}, { fieldName: 42 }]) {
+    const compiled = compileDocument({
+      name: 'composite-missing-input',
+      state: {},
+      root: { type: 'acme/wrapper', id: 'box', props },
+    }, {
+      manifests: [compositeWrapperManifest, bindableFieldManifest],
+      documents: { wrapper: anyInputDoc },
+      profile: 'web',
+    });
+    assert.deepEqual(compiled.diagnostics, []);
+    const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+    const result = await rt.submitForm('inner');
+    assert.equal(result.valid, true);
+    assert.deepEqual(result.errors, {});
+    assert.deepEqual(rt.state.meta.errors, {});
+    assert.deepEqual(rt.state.meta.touched, {});
+  }
+});
+
+test('form: composite state defaults are materialized into values and initial values (R9-F4)', async () => {
+  const stateDoc = {
+    name: 'wrapper',
+    inputs: {},
+    state: { qty: 'ok' },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: 'qty',
+            value: { $bind: 'values.qty' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }, { type: 'minLength', value: 3 }],
+          },
+        },
+      ],
+    },
+  };
+  const compiled = compileDocument({
+    name: 'composite-state-default',
+    state: {},
+    root: { type: 'acme/wrapper', id: 'box', props: {} },
+  }, {
+    manifests: [compositeWrapperManifest],
+    documents: { wrapper: stateDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  assert.deepEqual(rt.state.values, { box: { qty: 'ok' } });
+  assert.deepEqual(rt.state.initialValues, { box: { qty: 'ok' } });
+  assert.deepEqual(rt.forms.getForm('inner').initialValues, { box: { qty: 'ok' } });
+  const initial = await rt.submitForm('inner');
+  assert.equal(initial.valid, false);
+  assert.equal(initial.errors['box.qty'].code, 'VALIDATION_MINLENGTH');
+  rt.onFieldChange('inner', 'box.qty', 'ok');
+  assert.equal(rt.state.meta.dirty['box.qty'], false, 'default equals the initial baseline');
+  rt.onFieldChange('inner', 'box.qty', 'good');
+  assert.equal(rt.state.meta.dirty['box.qty'], true);
+  assert.equal((await rt.submitForm('inner')).valid, true);
+  rt.resetForm('inner');
+  assert.deepEqual(rt.state.values, { box: { qty: 'ok' } });
+  assert.deepEqual(rt.state.meta.dirty, {});
+
+  const loopDoc = {
+    name: 'wrapper',
+    inputs: {},
+    state: { lines: [{ qty: 'a' }, { qty: 'b' }] },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'ui/input-text',
+            props: { name: 'qty', value: { $bind: 'values.lines[0].qty' }, labelKey: 'q', rules: [{ type: 'required' }] },
+          },
+        },
+      ],
+    },
+  };
+  const loopCompiled = compileDocument({
+    name: 'composite-state-loop',
+    state: {},
+    root: { type: 'acme/wrapper', id: 'box', props: {} },
+  }, {
+    manifests: [compositeWrapperManifest],
+    documents: { wrapper: loopDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(loopCompiled.diagnostics, []);
+  const loopRt = new DocumentRuntime(loopCompiled, { host, evaluateHost: host });
+  assert.deepEqual(loopRt.state.values, { box: { lines: [{ qty: 'a' }, { qty: 'b' }] } });
+  const loopSubmit = await loopRt.submitForm('inner');
+  assert.equal(loopSubmit.valid, true);
+  loopRt.onFieldChange('inner', 'box.lines[0].qty', 'changed');
+  assert.equal((await loopRt.submitForm('inner')).valid, true);
+  loopRt.resetForm('inner');
+  assert.deepEqual(loopRt.state.values, { box: { lines: [{ qty: 'a' }, { qty: 'b' }] } });
+});
+
+test('form: bound composite input name inside a caller $for rebases per item (R9-F5)', async () => {
+  const compiled = compileDocument({
+    name: 'composite-bound-loop',
+    state: { lines: [{ qty: '' }, { qty: '' }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: { type: 'acme/wrapper', id: 'box', props: { fieldName: { $bind: 'values.lines[0].qty' } } },
+        },
+      ],
+    },
+  }, {
+    manifests: [compositeWrapperManifest, bindableFieldManifest],
+    documents: { wrapper: compositeWrapperDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const initial = await rt.submitForm('inner');
+  assert.equal(initial.valid, false);
+  assert.deepEqual(Object.keys(initial.errors).sort(), ['lines[0].qty', 'lines[1].qty']);
+  rt.onFieldChange('inner', 'lines[0].qty', 'first');
+  const second = await rt.submitForm('inner');
+  assert.equal(second.valid, false);
+  assert.deepEqual(Object.keys(second.errors), ['lines[1].qty']);
+  rt.onFieldChange('inner', 'lines[1].qty', 'second');
+  assert.equal((await rt.submitForm('inner')).valid, true);
+  assert.deepEqual(rt.state.values.lines, [{ qty: 'first' }, { qty: 'second' }]);
+});
+
+test('form: $for item key encoding is collision-free (R9-F6)', async () => {
+  assert.equal(encodeItemKey(''), '_');
+  assert.equal(encodeItemKey('_'), '_005f');
+  assert.equal(encodeItemKey('a/b'), 'a_002fb');
+  assert.equal(encodeItemKey('a-b'), 'a-b');
+  assert.equal(encodeItemKey('a_002fb'), 'a_005f002fb');
+  assert.equal(compositeInstancePath({ id: '__proto__', key: 'acme/wrapper:0' }, ['a/b']), 'acme-wrapper-0#a_002fb');
+  const compiled = compileDocument({
+    name: 'composite-key-collision',
+    state: { rows: [{ k: 'a/b' }, { k: 'a-b' }, { k: '_' }, { k: 'a_002fb' }] },
+    root: {
+      $for: { items: 'values.rows', as: 'row', index: 'i', key: { kind: 'path', path: 'args.row.k' } },
+      children: { type: 'acme/wrapper', id: 'box', props: { fieldName: 'qty' } },
+    },
+  }, {
+    manifests: [compositeWrapperManifest, bindableFieldManifest],
+    documents: { wrapper: compositeWrapperDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const initial = await rt.submitForm('inner');
+  assert.equal(initial.valid, false);
+  assert.deepEqual(Object.keys(initial.errors).sort(), [
+    'box#_005f.qty',
+    'box#a-b.qty',
+    'box#a_002fb.qty',
+    'box#a_005f002fb.qty',
+  ]);
+  rt.onFieldChange('inner', 'box#a-b.qty', 'one');
+  const afterOne = await rt.submitForm('inner');
+  assert.equal(afterOne.valid, false);
+  assert.deepEqual(Object.keys(afterOne.errors).sort(), [
+    'box#_005f.qty',
+    'box#a_002fb.qty',
+    'box#a_005f002fb.qty',
+  ]);
+  assert.deepEqual(rt.state.values['box#a-b'], { qty: 'one' });
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compileDocument, renderPlan } from '../src/compiler/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(readFileSync(path.join(root, rel), 'utf8'));
@@ -213,4 +214,51 @@ test('render-plan spec states the five plan kinds, CompiledDocument rules, inert
   assert.ok(spec.includes('`fragment`'));
   assert.equal(spec.includes('there is no `hidden` kind'), true);
   assert.ok(spec.includes('no placeholder'));
+});
+
+test('render-plan resolves field-level validation rules for $expr names to the concrete per-item path', () => {
+  const compiled = compileDocument({
+    name: 'plan-dynamic-field-rules',
+    state: { lines: [{ field: 'qty', qty: '' }, { field: 'price', qty: '' }], price: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'ui/input-text',
+            props: {
+              name: { $expr: 'args.line.field' },
+              value: { $bind: 'values.lines[0].qty' },
+              labelKey: 'q',
+              rules: [{ type: 'required' }],
+            },
+          },
+        },
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $expr: "'price'" },
+            value: { $bind: 'values.price' },
+            labelKey: 'p',
+            rules: [{ type: 'required' }],
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const result = renderPlan(compiled, { profile: 'web', scope: {} });
+  assert.equal(result.root.kind, 'element');
+  const repeat = result.root.children[0];
+  assert.equal(repeat.kind, 'repeat');
+  assert.deepEqual(
+    repeat.items.map((item) => item.node.validationRules),
+    [
+      [{ path: 'lines[0].qty', type: 'required' }],
+      [{ path: 'lines[1].price', type: 'required' }],
+    ],
+  );
+  assert.deepEqual(result.root.children[1].validationRules, [{ path: 'price', type: 'required' }]);
 });

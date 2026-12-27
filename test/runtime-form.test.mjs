@@ -1209,3 +1209,213 @@ test('form: array-prefixed non-index field names resolve item-relative (R6-F1)',
     ['order.lines[0].order.lines.qty', 'order.lines[1].order.lines.qty'],
   );
 });
+
+const bindableFieldManifest = {
+  type: 'acme/field',
+  version: '1.0.0',
+  tier: 'native',
+  profiles: ['web'],
+  props: {
+    name: { type: 'string', bindable: true },
+    value: { type: 'any', bindable: true },
+    labelKey: { type: 'string' },
+    rules: { type: 'array' },
+  },
+  implementation: { web: './field.ts' },
+};
+
+test('form: field-level rules follow $expr and $bind names outside $for (R7-F1)', async () => {
+  const compiled = compileDocument({
+    name: 'dynamic-field-rules',
+    state: { qty: '', price: 0 },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $expr: "'qty'" },
+            value: { $bind: 'values.qty' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+        {
+          type: 'acme/field',
+          props: {
+            name: { $bind: 'values.price' },
+            value: { $bind: 'values.price' },
+            labelKey: 'p',
+            rules: [{ type: 'min', value: 1 }],
+          },
+        },
+      ],
+    },
+  }, { manifests: [bindableFieldManifest], profile: 'web' });
+  assert.deepEqual(compiled.validation, {}, 'dynamic field names never compile to a literal path');
+
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  assert.equal(rt.forms.validateField('f', 'qty').code, 'VALIDATION_REQUIRED');
+  assert.equal(rt.forms.validateField('f', 'price').code, 'VALIDATION_MIN');
+  assert.equal(rt.forms.validateField('f', 'field'), null);
+
+  const invalid = await rt.submitForm('f');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors).sort(), ['price', 'qty']);
+  assert.equal(invalid.errors.qty.code, 'VALIDATION_REQUIRED');
+  assert.equal(invalid.errors.price.code, 'VALIDATION_MIN');
+  assert.deepEqual(Object.keys(rt.state.meta.errors).sort(), ['price', 'qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['price', 'qty']);
+
+  rt.onFieldChange('f', 'qty', 'Ada');
+  rt.onFieldChange('f', 'price', 2);
+  assert.equal(rt.state.meta.dirty.qty, true);
+  assert.equal(rt.state.meta.dirty.price, true);
+  assert.deepEqual(rt.state.meta.errors, {});
+  assert.equal((await rt.submitForm('f')).valid, true);
+
+  rt.resetForm('f');
+  assert.deepEqual(rt.state.meta.errors, {});
+  assert.deepEqual(rt.state.meta.touched, {});
+  assert.deepEqual(rt.state.meta.dirty, {});
+});
+
+test('form: implicit document form registers dynamic field rules (R7-F1)', async () => {
+  const compiled = compileDocument({
+    name: 'doc-dynamic-field',
+    state: { name: '' },
+    root: {
+      type: 'ui/input-text',
+      props: {
+        name: { $expr: "'name'" },
+        value: { $bind: 'values.name' },
+        labelKey: 'n',
+        rules: [{ type: 'required' }],
+      },
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  assert.equal(rt.forms.hasForm(DOCUMENT_FORM_ID), true);
+  const invalid = await rt.submitForm(DOCUMENT_FORM_ID);
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.errors.name.code, 'VALIDATION_REQUIRED');
+  assert.equal(rt.state.meta.errors.name.code, 'VALIDATION_REQUIRED');
+});
+
+test('form: $expr field names inside $for resolve field-level rules per item (R7-F1)', async () => {
+  const makeDoc = ({ where, items }) => ({
+    name: 'dynamic-field-rules-for',
+    state: { lines: items },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: {
+            items: 'values.lines',
+            as: 'line',
+            index: 'i',
+            key: { kind: 'path', path: 'args.i' },
+            ...(where ? { where: '!args.line.hidden' } : {}),
+          },
+          children: {
+            type: 'ui/input-text',
+            props: {
+              name: { $expr: 'args.line.field' },
+              value: { $bind: 'values.lines[0].qty' },
+              labelKey: 'q',
+              rules: [{ type: 'required' }],
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  const items = [
+    { field: 'qty', qty: '', hidden: false },
+    { field: 'price', qty: '', hidden: false },
+  ];
+  const compiled = compileDocument(makeDoc({ where: false, items }), { profile: 'web' });
+  assert.deepEqual(compiled.validation, {});
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  assert.equal(rt.forms.validateField('f', 'lines[0].qty').code, 'VALIDATION_REQUIRED');
+  assert.equal(rt.forms.validateField('f', 'lines[1].price').code, 'VALIDATION_REQUIRED');
+  assert.equal(rt.forms.validateField('f', 'lines[0].field'), null);
+  assert.equal(rt.forms.validateField('f', 'lines[1].field'), null);
+
+  const invalid = await rt.submitForm('f');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors).sort(), ['lines[0].qty', 'lines[1].price']);
+  for (const path of Object.keys(invalid.errors)) assert.match(path, CONCRETE_FORM_PATH_RE);
+  assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['lines[0].qty', 'lines[1].price']);
+  assert.deepEqual(Object.keys(rt.state.meta.errors).sort(), ['lines[0].qty', 'lines[1].price']);
+
+  rt.onFieldChange('f', 'lines[0].qty', 'a');
+  rt.onFieldChange('f', 'lines[1].price', 'b');
+  assert.equal(rt.state.meta.dirty['lines[0].qty'], true);
+  assert.equal(rt.state.meta.dirty['lines[1].price'], true);
+  assert.deepEqual(rt.state.meta.errors, {});
+  assert.equal((await rt.submitForm('f')).valid, true);
+
+  rt.resetForm('f');
+  assert.deepEqual(rt.state.meta.errors, {});
+  assert.deepEqual(rt.state.meta.touched, {});
+  assert.deepEqual(rt.state.meta.dirty, {});
+
+  // $for where: the hidden item's dynamic field path is not validated or touched.
+  const whereRt = new DocumentRuntime(
+    compileDocument(makeDoc({
+      where: true,
+      items: [
+        { field: 'qty', qty: '', hidden: false },
+        { field: 'price', qty: '', hidden: true },
+      ],
+    }), { profile: 'web' }),
+    { host, evaluateHost: host },
+  );
+  const whereResult = await whereRt.submitForm('f');
+  assert.equal(whereResult.valid, false);
+  assert.deepEqual(Object.keys(whereResult.errors), ['lines[0].qty']);
+  assert.deepEqual(Object.keys(whereRt.state.meta.touched), ['lines[0].qty']);
+});
+
+test('form: $bind field names inside $for resolve field-level rules per item (R7-F1)', async () => {
+  const compiled = compileDocument({
+    name: 'bind-field-rules-for',
+    state: { lines: [{ qty: '' }, { qty: '' }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'acme/field',
+            props: {
+              name: { $bind: 'values.lines[0].qty' },
+              value: { $bind: 'values.lines[0].qty' },
+              labelKey: 'q',
+              rules: [{ type: 'required' }],
+            },
+          },
+        },
+      ],
+    },
+  }, { manifests: [bindableFieldManifest], profile: 'web' });
+  assert.deepEqual(compiled.validation, {});
+
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const invalid = await rt.submitForm('f');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors).sort(), ['lines[0].qty', 'lines[1].qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['lines[0].qty', 'lines[1].qty']);
+
+  rt.state.values.lines[0].qty = 'a';
+  rt.state.values.lines[1].qty = 'b';
+  assert.equal((await rt.submitForm('f')).valid, true);
+});

@@ -565,3 +565,39 @@ test('actions: root barrel re-exports the runtime surface (N3)', async () => {
   assert.equal(typeof root.validateManifest, 'function');
   assert.equal(typeof root.validateComponentManifest, 'function');
 });
+
+test('actions: host server errors with forbidden field names never reach meta.errors (R11-F2)', async () => {
+  const diagnostics = [];
+  const compiled = compileDocument(buttonDoc({
+    press: [{ type: 'operation', name: 'records.save' }],
+  }), { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, {
+    host: {
+      diagnosticSink: (diagnostic) => diagnostics.push(diagnostic),
+      actions: {
+        operation: async () => ({
+          ok: false,
+          data: null,
+          errors: {
+            'box[__proto__].polluted': 'server.bad',
+            'box[constructor].prototype.x': { message: 'm', code: 'C1' },
+            x: 'server.x',
+          },
+          errorList: [
+            { code: 'C2', field: 'a[prototype].y', message: 'm2' },
+            { code: 'C3', field: 'x', message: 'dup' },
+          ],
+          effects: [],
+        }),
+      },
+    },
+    evaluateHost: { now: () => new Date(0), locale: 'en' },
+  });
+  const result = await rt.dispatchEvent('save', 'press', onlyDescriptor(compiled, 'press'));
+  assert.equal(result.ok, false);
+  assert.deepEqual(Object.keys(rt.state.meta.errors), ['x']);
+  assert.deepEqual(rt.state.meta.errors.x, { code: 'C3', message: 'dup' });
+  assert.equal(diagnostics.filter((diagnostic) => diagnostic.code === 'FORM_PATH_INVALID').length, 3);
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+  assert.equal(Object.hasOwn(Object.prototype, 'y'), false);
+});

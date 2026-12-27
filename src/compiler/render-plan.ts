@@ -1237,7 +1237,9 @@ function renderComponent(
         });
       }
     } else {
-      resolvedValidationRules = cloneJson(node.validationRules) as Array<Record<string, unknown>>;
+      resolvedValidationRules = (cloneJson(node.validationRules) as Array<Record<string, unknown>>).filter(
+        (rule) => !(typeof rule.path === 'string' && hasForbiddenSegment(rule.path)),
+      );
     }
   }
   if (node.fieldRules !== undefined && node.fieldRules.length > 0) {

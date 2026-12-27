@@ -1,7 +1,7 @@
 import { exprError } from '../expressions/errors.ts';
 import { evaluateExpression } from '../expressions/evaluate.ts';
 import type { EvaluateHost, Expression, ExpressionScope } from '../expressions/types.ts';
-import { isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
+import { hasForbiddenSegment, isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
 import { cloneJsonValue } from './json.ts';
 import { RuntimeError, diagnosticOf } from './errors.ts';
 import { executeEffects, evaluatePlanValue, type DocumentRuntimeState, type EffectContext } from './effects.ts';
@@ -381,19 +381,26 @@ export class ActionExecutor {
     let bucket: JsonRecord;
     if (isPlainObject(errorsBucket)) bucket = errorsBucket;
     else { bucket = {}; this.options.state.meta.errors = bucket; }
+    const writeServerError = (field: string, entry: JsonRecord): void => {
+      if (hasForbiddenSegment(field)) {
+        this.emitDiagnostic(makeDiagnostic('FORM_PATH_INVALID', field, `Field path '${field}' contains a forbidden segment.`));
+        return;
+      }
+      bucket[field] = entry;
+    };
     for (const [field, raw] of Object.entries(result.errors ?? {})) {
-      if (typeof raw === 'string') bucket[field] = { messageKey: raw };
-      else if (isPlainObject(raw)) bucket[field] = cloneJsonValue(raw);
-      else bucket[field] = { message: String(raw) };
+      if (typeof raw === 'string') writeServerError(field, { messageKey: raw });
+      else if (isPlainObject(raw)) writeServerError(field, cloneJsonValue(raw) as JsonRecord);
+      else writeServerError(field, { message: String(raw) });
     }
     for (const entry of result.errorList ?? []) {
       if (entry.field === undefined) continue;
-      bucket[entry.field] = {
+      writeServerError(entry.field, {
         code: entry.code,
         ...(entry.message !== undefined ? { message: entry.message } : {}),
         ...(entry.messageKey !== undefined ? { messageKey: entry.messageKey } : {}),
         ...(entry.params !== undefined ? { params: entry.params } : {}),
-      };
+      });
     }
   }
 

@@ -827,11 +827,7 @@ function collectFormMountInfo(
       }
       if (slot.args !== undefined) {
         for (const [argName, compiledValue] of Object.entries(slot.args)) {
-          try {
-            slotArgs[argName] = evaluateStateValue(compiledValue, evalScope, host);
-          } catch {
-            // conservative: a failing slot arg does not hide the field
-          }
+          slotArgs[argName] = evaluateStateValue(compiledValue, evalScope, host);
         }
       }
       const shadowArgs = (base: ExpressionScope): ExpressionScope => ({ ...base, args: { ...slotArgs } });

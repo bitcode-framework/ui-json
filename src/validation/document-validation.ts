@@ -1029,9 +1029,13 @@ export function validateDocument(
         collectValueWrappers(effect.meta, `${p}.meta`);
         break;
       }
-      case 'setError':
+      case 'setError': {
+        if (typeof effect.path === 'string' && hasForbiddenSegment(effect.path)) {
+          add('FORM_PATH_INVALID', `${p}.path`);
+        }
         collectValueWrappers(effect.error, `${p}.error`);
         break;
+      }
       case 'refreshDataSource':
       case 'invalidateKey':
         if (typeof effect.key === 'string' && !Object.hasOwn(docDataSources, effect.key)) {

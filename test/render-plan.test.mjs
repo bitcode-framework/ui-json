@@ -507,3 +507,75 @@ test('render-plan rewrites bound composite input names per caller $for item (R9-
     ['values.box#0.qty', 'values.box#1.qty'],
   );
 });
+
+test('renderPlan drops forbidden validationRules for top-level and composite fields (R11-F4)', () => {
+  const collectFields = (node, acc = []) => {
+    if (!node || typeof node !== 'object') return acc;
+    if (Array.isArray(node)) {
+      node.forEach((child) => collectFields(child, acc));
+      return acc;
+    }
+    if (node.kind === 'element' && node.type === 'ui/input-text') acc.push(node);
+    if (node.children) collectFields(node.children, acc);
+    if (node.fallback) collectFields(node.fallback, acc);
+    return acc;
+  };
+  const plain = compileDocument({
+    name: 'forbidden-plan-rules',
+    state: { x: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      children: [
+        {
+          type: 'ui/input-text',
+          props: { name: 'box[__proto__].polluted', value: { $bind: 'values.x' }, labelKey: 'a', rules: [{ type: 'required' }] },
+        },
+        {
+          type: 'ui/input-text',
+          props: { name: 'x', value: { $bind: 'values.x' }, labelKey: 'x', rules: [{ type: 'required' }] },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  assert.deepEqual(plain.diagnostics, []);
+  const plainPlan = renderPlan(plain, { profile: 'web', scope: {} });
+  assert.deepEqual(
+    collectFields(plainPlan.root).map((field) => field.validationRules),
+    [[], [{ path: 'x', type: 'required' }]],
+  );
+
+  const manifest = {
+    type: 'acme/chart',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './chart.json',
+  };
+  const chartDoc = {
+    name: 'chart',
+    inputs: {},
+    slots: {},
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      children: [
+        {
+          type: 'ui/input-text',
+          props: { name: 'box[__proto__].polluted', value: { $bind: 'values.x' }, labelKey: 'a', rules: [{ type: 'required' }] },
+        },
+      ],
+    },
+  };
+  const composite = compileDocument({
+    name: 'forbidden-plan-rules-composite',
+    state: { x: '' },
+    root: { type: 'acme/chart', id: 'card1' },
+  }, { manifests: [manifest], documents: { chart: chartDoc }, profile: 'web' });
+  assert.deepEqual(composite.diagnostics, []);
+  const compositePlan = renderPlan(composite, { profile: 'web', scope: {} });
+  assert.deepEqual(
+    collectFields(compositePlan.root).map((field) => field.validationRules),
+    [[]],
+  );
+});

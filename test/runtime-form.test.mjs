@@ -2361,3 +2361,56 @@ test('form: slot args shadow caller and fallback scope in form mounting (R10-F2)
   assert.equal(namedResult.valid, false);
   assert.deepEqual(Object.keys(namedResult.errors), ['title']);
 });
+
+test('form: failing slot arg expressions are fail-loud instead of using accept defaults (R11-F3)', () => {
+  const chartManifest = {
+    type: 'acme/chart',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './chart.json',
+  };
+  const chartDoc = {
+    name: 'chart',
+    inputs: {},
+    slots: {
+      default: {
+        accept: { fieldName: { type: 'string', default: 'fb' } },
+      },
+    },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [{ $slot: 'default', args: { fieldName: { $expr: 'values.missing' } } }],
+    },
+  };
+  const compiled = compileDocument({
+    name: 'slot-arg-failure',
+    state: { x: '' },
+    root: {
+      type: 'acme/chart',
+      id: 'card1',
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $expr: 'args.fieldName' },
+            value: { $bind: 'values.x' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+      ],
+    },
+  }, {
+    manifests: [chartManifest],
+    documents: { chart: chartDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  assert.throws(
+    () => new DocumentRuntime(compiled, { host, evaluateHost: host }),
+    (error) => error.code === 'EXPR_PATH_MISSING',
+  );
+});

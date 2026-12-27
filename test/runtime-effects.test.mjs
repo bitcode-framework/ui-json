@@ -148,3 +148,31 @@ test('effects: setMeta rejects every reserved host-owned key, including mode/loc
   assert.equal(allowed.ok, true, JSON.stringify(allowed));
   assert.deepEqual(state.meta, { ui: { open: true } });
 });
+
+test('effects: setError rejects forbidden prototype paths and leaves meta.errors untouched (R11-F1)', async () => {
+  for (const path of [
+    'values.box[__proto__].polluted',
+    'box[__proto__].polluted',
+    'values.box.__proto__.polluted',
+    'values.box[constructor].prototype.x',
+    'values.a[prototype][b]',
+  ]) {
+    const state = makeState({ values: {}, meta: { errors: {} } });
+    const outcome = await executeEffects([
+      { type: 'setError', path, error: { $literal: { messageKey: 'bad' } } },
+    ], effectContext(state));
+    assert.equal(outcome.ok, false, path);
+    assert.equal(outcome.failedCode, 'FORM_PATH_INVALID', path);
+    assert.deepEqual(state.meta.errors, {}, path);
+    assert.deepEqual(state.values, {}, path);
+  }
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+  assert.equal(Object.hasOwn(Object.prototype, 'b'), false);
+
+  const state = makeState({ values: {}, meta: { errors: {} } });
+  const ok = await executeEffects([
+    { type: 'setError', path: 'values.x', error: { $literal: { messageKey: 'bad' } } },
+  ], effectContext(state));
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  assert.deepEqual(state.meta.errors, { x: { messageKey: 'bad' } });
+});

@@ -5,7 +5,7 @@ import { authorizePathAccess } from '../expressions/permission.ts';
 import type { EvaluateHost, Expression, ExpressionScope, LogicFunctionCall, PermissionSnapshot } from '../expressions/types.ts';
 import { compileValue, type CompiledValue } from '../compiler/value.ts';
 import { isCompiledValueMarker } from '../compiler/actions.ts';
-import { isPlainObject, type JsonRecord } from '../validation/common.ts';
+import { hasForbiddenSegment, isPlainObject, type JsonRecord } from '../validation/common.ts';
 import { cloneJsonValue } from './json.ts';
 import { RuntimeError, diagnosticOf } from './errors.ts';
 import { getPathValue } from './form.ts';
@@ -369,6 +369,9 @@ function applySetError(effect: JsonRecord, ctx: EffectContext): EffectResult {
   }
   const relative = root === 'values' ? path.slice('values'.length).replace(/^\./, '') : path;
   if (relative === '') return failure('EXPR_PATH_MALFORMED', 'setError requires a path below values.', path);
+  if (hasForbiddenSegment(relative)) {
+    return failure('FORM_PATH_INVALID', `Field path '${relative}' contains a forbidden segment.`, path);
+  }
   if (!Object.hasOwn(effect, 'error') && !Object.hasOwn(effect, 'value')) {
     return failure('UI_SCHEMA_INVALID', 'setError requires error.', path);
   }

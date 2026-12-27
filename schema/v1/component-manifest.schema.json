@@ -740,7 +740,7 @@
     "pathString": {
       "type": "string",
       "minLength": 1,
-      "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!(?:__proto__|constructor|prototype)(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[[^\\[\\]]+\\])*$"
+      "pattern": "^(?:values|meta|data|services|permissions|args|\\$self|\\$parent|\\$root)(?:\\.(?!(?:__proto__|constructor|prototype)(?:[.\\[]|$))[A-Za-z_$][A-Za-z0-9_$]*|\\[(?!(?:[^\\[\\]]*\\.)?(?:__proto__|constructor|prototype)(?:\\.|\\]))[^\\[\\]]+\\])*$"
     },
     "expressionTyped": {
       "oneOf": [

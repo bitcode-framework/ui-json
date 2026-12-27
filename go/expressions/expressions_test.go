@@ -709,3 +709,56 @@ func TestLocaleTagValidationMatchesIntl(t *testing.T) {
 		}
 	}
 }
+
+func variantSubtag(i, length int) string {
+	letters := make([]byte, length)
+	for j := 0; j < length; j++ {
+		letters[j] = byte('a' + (i % 26))
+		i /= 26
+	}
+	return string(letters)
+}
+
+func buildVariantTag(lengths []int) string {
+	parts := make([]string, len(lengths))
+	for i, length := range lengths {
+		parts[i] = variantSubtag(i, length)
+	}
+	return "en-" + strings.Join(parts, "-")
+}
+
+func TestLocaleTagBoundariesMatchIntl(t *testing.T) {
+	valid := []string{
+		buildVariantTag([]int{5, 5, 5}),
+		buildVariantTag(append(make([]int, 0, 30), repeatInt(5, 30)...)),
+		buildVariantTag(append(make([]int, 0, 20), repeatInt(8, 20)...)),
+		"en-x-" + strings.Repeat("aaaaa-", 59) + "aaaaa",
+		"en-u-ca-" + strings.Repeat("aaaaa-", 199) + "aaaaa",
+	}
+	invalid := []string{
+		buildVariantTag(append(make([]int, 0, 31), repeatInt(5, 31)...)),
+		buildVariantTag(append(make([]int, 0, 21), repeatInt(8, 21)...)),
+		buildVariantTag(append([]int{6}, repeatInt(5, 29)...)),
+		"en-abc",
+		"en-ab12",
+		"en-123456789",
+	}
+	for _, tag := range valid {
+		value, err := evalBuiltin(t, "format.number", literal(float64(1)), literal(tag))
+		if err != nil || value != "1" {
+			t.Errorf("format.number(1, %q) = %v, %v; want \"1\", nil", tag, value, err)
+		}
+	}
+	for _, tag := range invalid {
+		_, err := evalBuiltin(t, "format.number", literal(float64(1)), literal(tag))
+		requireErrorCode(t, err, "EXPR_CALL_ARG_TYPE")
+	}
+}
+
+func repeatInt(value, count int) []int {
+	out := make([]int, count)
+	for i := range out {
+		out[i] = value
+	}
+	return out
+}

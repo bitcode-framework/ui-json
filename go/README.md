@@ -5,9 +5,13 @@ logic runtime (Layer P/H), document/component/style/profile/router validation, R
 the Go conformance runner + CLI. It mirrors the TypeScript reference implementation in `../src/**`
 (`spec/**` is normative). The 807 implemented conformance cases produce the same results as the TS
 runner; direct differential probes reported 0 differences: 807 mutated conformance cases, 78 logic
-cases, 1484 regex patterns × 36 inputs, 2473 regex patterns × 52 inputs, 75 form safe patterns, 2473
-form safe patterns, 75,203 locale/date/number cases, 48 percent-locale cases and 35 locale-tag cases.
-Differences that are intentional or structural are listed under "Cross-language parity notes" below.
+cases, 1484 regex patterns × 36 inputs, 2473 regex patterns × 52 inputs, 380×508 escape-matrix,
+5159×22 regex fuzz, 67×24 extended regex and 85×23 adversarial regex probes, 75/2473/85 form safe
+patterns, 75,203 locale/date/number cases, 106,272 locale grammar fuzz tags, 48 percent-locale cases,
+80 percent negative/decimal cases, 35 locale-tag cases, and the long-tag boundary probes (joined
+variant section 179 accepted / 180 rejected; 364-character private-use tag accepted). These probes are
+not a proof of full ECMAScript/ECMA-402 equivalence; known intentional or structural differences and
+unsupported syntax are listed under "Cross-language parity notes" below.
 
 The module has **no dependency on Node/TypeScript, the BitCode engine, `go-json`, Stencil, the network or
 the filesystem**. Core code never reads the ambient clock, locale, environment or files; host facts are
@@ -269,19 +273,28 @@ fixtures without `specVersion` (per spec); v1 fixtures reject it.
   dataset/override set (`date_locale_tables.go`, `number_locale_tables.go`) with the same locale
   fallback chain as `Intl`. Number rounding uses exact decimal `big.Rat` arithmetic with ECMA-402
   `halfExpand`, primary/secondary grouping (including percent-specific grouping and
-  `minGroupingDigits`) and locale digit mapping; locale tags are validated with the ECMA-402
-  structural grammar (language/script/region/variants/extensions, rejecting duplicate variants and
-  singletons); Persian calendar dates use ICU arithmetic. No Node.js/ICU is required at runtime.
+  `minGroupingDigits`) and locale digit mapping; locale tags use the ECMA-402 structural grammar
+  (language 2-3 or 5-8 letters, optional 4-letter script, optional 2-letter/3-digit region, 5-8
+  character variants or 4 characters starting with a digit, extensions and private use), reject
+  duplicate variants/singletons, enforce the ICU observed 179-character joined variant-section limit,
+  and impose no overall tag length cap (a 364-character private-use tag is accepted). Persian calendar
+  dates use ICU arithmetic. No Node.js/ICU is required at runtime.
 - `null` values and missing keys are distinct (`expressions.HasOwn`, path resolution).
 - Regular expressions that need JavaScript semantics are evaluated by `go/jsregex`: schema
   `pattern`, form safe validation patterns, router `pathPattern` and canonical/absolute URL checks,
   validator email/URL/UUID/hex patterns, and raw-HTML whitespace checks. `go/jsregex` matches over
   UTF-16 code units, excludes all ECMAScript line terminators from `.`, implements the ECMAScript
-  `\s` set, accepts `[]`/`[^]`, implements capturing/named groups and decimal/octal backreference
-  rules (including unmatched-group empty matches), rejects stray quantifiers and quantified
-  assertions, and rejects invalid named captures/backreferences. Remaining Go `regexp` patterns are
-  explicit-ASCII-only patterns (identifiers, semver tokens, route/static path checks, ISO date
-  parsing, character class normalization), audited so RE2 and ECMAScript match identically.
+  `\s` set, accepts `[]`/`[^]`, implements capturing/named groups (ECMAScript `ID_Start`/`ID_Continue`
+  names including `$`, `_`, ZWNJ/ZWJ and `\uXXXX`/`\u{...}` escapes), duplicates named groups only
+  across mutually exclusive disjunction alternatives, decimal/octal backreference rules (including
+  unmatched-group empty matches and named backreferences across allowed duplicate alternatives),
+  Annex B `\c` behavior (`\c` not followed by a control letter becomes literal `\` + `c`), rejects
+  stray quantifiers and quantified assertions, and rejects invalid named captures/backreferences.
+  Explicitly unsupported (compile-time rejection or non-unicode-mode identity behavior per pattern):
+  lookbehind `(?<=...)`/`(?<!...)`, regex flags (`i`, `m`, `s`, `u`, `v`), and Unicode property
+  escapes under `u` mode. Remaining Go `regexp` patterns are explicit-ASCII-only patterns
+  (identifiers, semver tokens, route/static path checks, ISO date parsing, character class
+  normalization), audited so RE2 and ECMAScript match identically.
 - JSON object key order: `expressions.JSONStringify` serializes object keys in UTF-16 code-unit
   order (required for canonical JSON and `sha256` pins); JS `JSON.stringify` preserves insertion order.
   Conformance comparison is semantic (key order is irrelevant). Failure message text that embeds
@@ -306,4 +319,7 @@ Unit tests exist for every public package: `expressions`, `logic`, `schema`, `va
 totals (807 passed / 0 failed / 57 skipped) and per-suite counts, plus negative manifest/wrapper
 cases, report/actual JSON shapes, option handling (`Options.Suites`/`Clock`/`Locale` are honored
 when set; explicit empty values are fatal), and the missing-script `callAction` default. Validators
-return non-nil empty `[]Diagnostic` slices so JSON output is `[]` rather than `null`.
+return non-nil empty `[]Diagnostic` slices so JSON output is `[]` rather than `null`. `jsregex`
+tests cover Annex B `\c` escapes, ECMAScript group-name identifiers/escapes, and duplicate named
+groups across disjunction alternatives; `expressions` tests cover percent grouping, locale-tag
+grammar and long-tag boundaries (179/180 variant section and 364-character private-use tag).

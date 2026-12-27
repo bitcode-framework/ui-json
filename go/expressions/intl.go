@@ -45,13 +45,16 @@ func isLocaleAlphaNum(text string) bool {
 }
 
 // isValidLocale mirrors the structural validation performed by Intl constructors
-// (ECMA-402 IsStructurallyValidLanguageTag): a unicode language id, optional
-// extensions, and an optional private-use sequence. It accepts the same
-// language/script/region/variant shapes as Intl.NumberFormat, including
-// 2-3 and 5-8 letter language subtags, and rejects incomplete singletons,
-// duplicate variants/singletons and malformed extension subtags.
+// (ECMA-402 IsStructurallyValidLanguageTag) plus the ICU limits observed in
+// Node v24: a unicode language id (2-3 or 5-8 letters), optional 4-letter
+// script, optional 2-letter or 3-digit region, variants (5-8 alphanumeric or
+// 4 characters starting with a digit; the joined variant section is capped at
+// 179 characters), optional extensions (singleton + 2-8 character subtags)
+// and an optional private-use sequence (1-8 character subtags). There is no
+// overall tag length cap. Incomplete singletons, duplicate variants/singletons
+// and malformed subtags are rejected.
 func isValidLocale(locale string) bool {
-	if locale == "" || len(locale) > 255 {
+	if locale == "" {
 		return false
 	}
 	segments := strings.Split(locale, "-")
@@ -73,6 +76,7 @@ func isValidLocale(locale string) bool {
 		index++
 	}
 	seenVariants := map[string]bool{}
+	variantLength := 0
 	for index < len(segments) {
 		segment := segments[index]
 		validVariant := (len(segment) >= 5 && len(segment) <= 8) || (len(segment) == 4 && segment[0] >= '0' && segment[0] <= '9')
@@ -84,6 +88,13 @@ func isValidLocale(locale string) bool {
 			return false
 		}
 		seenVariants[lower] = true
+		if variantLength > 0 {
+			variantLength++
+		}
+		variantLength += len(segment)
+		if variantLength > 179 {
+			return false
+		}
 		index++
 	}
 	seenSingletons := map[byte]bool{}

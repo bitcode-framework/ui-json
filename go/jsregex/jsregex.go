@@ -27,13 +27,16 @@ func (r *Regex) String() string {
 	return r.pattern
 }
 
+// isGroupNameStart mirrors ECMAScript RegExpIdentifierStart: ID_Start plus $ and _.
 func isGroupNameStart(r rune) bool {
-	return r == '$' || r == '_' || unicode.IsLetter(r)
+	return r == '$' || r == '_' || unicode.IsLetter(r) || unicode.Is(unicode.Nl, r) || unicode.Is(unicode.Other_ID_Start, r)
 }
 
+// isGroupNamePart mirrors ECMAScript RegExpIdentifierPart: ID_Continue plus $,
+// ZWNJ and ZWJ.
 func isGroupNamePart(r rune) bool {
 	return isGroupNameStart(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) ||
-		unicode.Is(unicode.Pc, r) || r == '\u200c' || r == '\u200d'
+		unicode.Is(unicode.Pc, r) || unicode.Is(unicode.Other_ID_Continue, r) || r == '\u200c' || r == '\u200d'
 }
 
 func isValidGroupName(name string) bool {
@@ -52,12 +55,126 @@ func isValidGroupName(name string) bool {
 	return true
 }
 
-// scanCaptures counts capturing groups and collects named captures before
+func decodeRegExpUnicodeEscape(src []uint16) (rune, int, error) {
+	invalid := fmt.Errorf("invalid regex: Invalid Unicode escape")
+	if len(src) < 2 || src[0] != '\\' || src[1] != 'u' {
+		return 0, 0, invalid
+	}
+	if len(src) >= 3 && src[2] == '{' {
+		end := 3
+		for end < len(src) && src[end] != '}' {
+			end++
+		}
+		if end >= len(src) || end == 3 {
+			return 0, 0, invalid
+		}
+		var value uint32
+		for _, u := range src[3:end] {
+			var digit uint32
+			switch {
+			case u >= '0' && u <= '9':
+				digit = uint32(u - '0')
+			case u >= 'a' && u <= 'f':
+				digit = uint32(u - 'a' + 10)
+			case u >= 'A' && u <= 'F':
+				digit = uint32(u - 'A' + 10)
+			default:
+				return 0, 0, invalid
+			}
+			if value > (0x10FFFF-digit)/16 {
+				return 0, 0, invalid
+			}
+			value = value*16 + digit
+		}
+		if value > 0x10FFFF {
+			return 0, 0, invalid
+		}
+		return rune(value), end + 1, nil
+	}
+	if len(src) < 6 {
+		return 0, 0, invalid
+	}
+	var value uint32
+	for _, u := range src[2:6] {
+		var digit uint32
+		switch {
+		case u >= '0' && u <= '9':
+			digit = uint32(u - '0')
+		case u >= 'a' && u <= 'f':
+			digit = uint32(u - 'a' + 10)
+		case u >= 'A' && u <= 'F':
+			digit = uint32(u - 'A' + 10)
+		default:
+			return 0, 0, invalid
+		}
+		value = value*16 + digit
+	}
+	return rune(value), 6, nil
+}
+
+func decodeGroupName(units []uint16) (string, error) {
+	invalidName := fmt.Errorf("invalid regex: Invalid capture group name")
+	runes := make([]rune, 0, len(units))
+	for i := 0; i < len(units); {
+		u := units[i]
+		if u == '\\' {
+			value, consumed, err := decodeRegExpUnicodeEscape(units[i:])
+			if err != nil {
+				return "", err
+			}
+			i += consumed
+			if value >= 0xD800 && value <= 0xDBFF {
+				if i < len(units) {
+					var low rune
+					lowConsumed := 0
+					if units[i] == '\\' {
+						if v2, c2, err2 := decodeRegExpUnicodeEscape(units[i:]); err2 == nil && v2 >= 0xDC00 && v2 <= 0xDFFF {
+							low = v2
+							lowConsumed = c2
+						}
+					} else if units[i] >= 0xDC00 && units[i] <= 0xDFFF {
+						low = rune(units[i])
+						lowConsumed = 1
+					}
+					if lowConsumed > 0 {
+						runes = append(runes, 0x10000+(value-0xD800)*0x400+(low-0xDC00))
+						i += lowConsumed
+						continue
+					}
+				}
+				return "", invalidName
+			}
+			if value >= 0xDC00 && value <= 0xDFFF {
+				return "", invalidName
+			}
+			runes = append(runes, value)
+			continue
+		}
+		if u >= 0xD800 && u <= 0xDBFF {
+			if i+1 < len(units) && units[i+1] >= 0xDC00 && units[i+1] <= 0xDFFF {
+				runes = append(runes, 0x10000+(rune(u)-0xD800)*0x400+(rune(units[i+1])-0xDC00))
+				i += 2
+				continue
+			}
+			return "", invalidName
+		}
+		if u >= 0xDC00 && u <= 0xDFFF {
+			return "", invalidName
+		}
+		runes = append(runes, rune(u))
+		i++
+	}
+	return string(runes), nil
+}
+
+// scanCaptures counts capturing groups and detects named captures before
 // parsing, because a decimal escape is a backreference only when its value
-// does not exceed the total number of capturing groups in the pattern.
-func scanCaptures(src []uint16) (int, map[string]int, error) {
+// does not exceed the total number of capturing groups in the pattern and a
+// \k escape is a named backreference only when the pattern contains a named
+// group (possibly later in the pattern).
+func scanCaptures(src []uint16) (int, bool, error) {
 	count := 0
-	named := map[string]int{}
+	hasNamed := false
 	for i := 0; i < len(src); {
 		u := src[i]
 		if u == '\\' {
@@ -90,17 +207,10 @@ func scanCaptures(src []uint16) (int, map[string]int, error) {
 					end++
 				}
 				if end >= len(src) {
-					return 0, nil, fmt.Errorf("invalid regex: Invalid group")
-				}
-				name := wtf8.FromUnits(src[i+3 : end])
-				if !isValidGroupName(name) {
-					return 0, nil, fmt.Errorf("invalid regex: Invalid capture group name")
+					return 0, false, fmt.Errorf("invalid regex: Invalid group")
 				}
 				count++
-				if _, exists := named[name]; exists {
-					return 0, nil, fmt.Errorf("invalid regex: Duplicate capture group name")
-				}
-				named[name] = count
+				hasNamed = true
 				i = end + 1
 				continue
 			}
@@ -110,13 +220,13 @@ func scanCaptures(src []uint16) (int, map[string]int, error) {
 		}
 		i++
 	}
-	return count, named, nil
+	return count, hasNamed, nil
 }
 
 // Compile parses a JavaScript regular expression pattern.
 func Compile(pattern string) (*Regex, error) {
 	src := wtf8.Units(pattern)
-	groupCount, namedGroups, err := scanCaptures(src)
+	groupCount, hasNamedGroup, err := scanCaptures(src)
 	if err != nil {
 		return nil, err
 	}
@@ -124,11 +234,13 @@ func Compile(pattern string) (*Regex, error) {
 		src:           src,
 		pos:           0,
 		groupCount:    groupCount,
-		namedGroups:   namedGroups,
-		hasNamedGroup: len(namedGroups) > 0,
+		hasNamedGroup: hasNamedGroup,
 	}
 	root, err := parser.parseAlternation()
 	if err != nil {
+		return nil, err
+	}
+	if err := parser.resolveNamedGroups(); err != nil {
 		return nil, err
 	}
 	if parser.pos < len(parser.src) {
@@ -208,7 +320,7 @@ type groupNode struct {
 	child node
 	index int
 }
-type backrefNode struct{ index int }
+type backrefNode struct{ indexes []int }
 type lookaheadNode struct {
 	child    node
 	negative bool
@@ -385,11 +497,16 @@ func (n *groupNode) match(ctx *matchCtx, pos int, cont func(int) bool) bool {
 }
 
 func (n *backrefNode) match(ctx *matchCtx, pos int, cont func(int) bool) bool {
-	if n.index <= 0 || n.index >= len(ctx.captures) {
-		return cont(pos)
+	var captured captureValue
+	found := false
+	for _, index := range n.indexes {
+		if index > 0 && index < len(ctx.captures) && ctx.captures[index].matched {
+			captured = ctx.captures[index]
+			found = true
+			break
+		}
 	}
-	captured := ctx.captures[n.index]
-	if !captured.matched {
+	if !found {
 		return cont(pos)
 	}
 	length := captured.end - captured.start
@@ -476,34 +593,98 @@ func (n *repeatNode) matchCount(ctx *matchCtx, pos, count int, cont func(int) bo
 
 // --- parser ---
 
+type altStep struct {
+	id     int
+	option int
+}
+
+type namedGroupOccurrence struct {
+	name    string
+	index   int
+	altPath []altStep
+}
+
+type namedReference struct {
+	node *backrefNode
+	name string
+}
+
 type parser struct {
-	src            []uint16
-	pos            int
-	groupCount     int
-	namedGroups    map[string]int
-	hasNamedGroup  bool
-	nextGroupIndex int
+	src              []uint16
+	pos              int
+	groupCount       int
+	hasNamedGroup    bool
+	nextGroupIndex   int
+	altCounter       int
+	altPath          []altStep
+	namedOccurrences []namedGroupOccurrence
+	namedReferences  []namedReference
 }
 
 func (p *parser) parseAlternation() (node, error) {
 	options := []node{}
-	first, err := p.parseSequence()
-	if err != nil {
-		return nil, err
-	}
-	options = append(options, first)
-	for p.pos < len(p.src) && p.src[p.pos] == '|' {
-		p.pos++
-		next, err := p.parseSequence()
+	p.altCounter++
+	altID := p.altCounter
+	optionIndex := 0
+	for {
+		p.altPath = append(p.altPath, altStep{id: altID, option: optionIndex})
+		option, err := p.parseSequence()
+		p.altPath = p.altPath[:len(p.altPath)-1]
 		if err != nil {
 			return nil, err
 		}
-		options = append(options, next)
+		options = append(options, option)
+		if p.pos >= len(p.src) || p.src[p.pos] != '|' {
+			break
+		}
+		p.pos++
+		optionIndex++
 	}
 	if len(options) == 1 {
 		return options[0], nil
 	}
 	return &altNode{options: options}, nil
+}
+
+func altPathsOverlap(a, b []altStep) bool {
+	for _, stepA := range a {
+		for _, stepB := range b {
+			if stepA.id == stepB.id && stepA.option != stepB.option {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (p *parser) resolveNamedGroups() error {
+	byName := map[string][]namedGroupOccurrence{}
+	for _, occurrence := range p.namedOccurrences {
+		byName[occurrence.name] = append(byName[occurrence.name], occurrence)
+	}
+	indexesByName := map[string][]int{}
+	for name, occurrences := range byName {
+		for i := 0; i < len(occurrences); i++ {
+			for j := i + 1; j < len(occurrences); j++ {
+				if altPathsOverlap(occurrences[i].altPath, occurrences[j].altPath) {
+					return fmt.Errorf("invalid regex: Duplicate capture group name")
+				}
+			}
+		}
+		indexes := make([]int, len(occurrences))
+		for i, occurrence := range occurrences {
+			indexes[i] = occurrence.index
+		}
+		indexesByName[name] = indexes
+	}
+	for _, reference := range p.namedReferences {
+		indexes, ok := indexesByName[reference.name]
+		if !ok {
+			return fmt.Errorf("invalid regex: Invalid named capture referenced")
+		}
+		reference.node.indexes = indexes
+	}
+	return nil
 }
 
 func (p *parser) parseSequence() (node, error) {
@@ -573,6 +754,8 @@ func (p *parser) parseAtom() (node, bool, error) {
 func (p *parser) parseGroup() (node, bool, error) {
 	p.pos++ // consume '('
 	capturing := true
+	groupName := ""
+	named := false
 	if p.pos < len(p.src) && p.src[p.pos] == '?' {
 		p.pos++
 		if p.pos >= len(p.src) {
@@ -614,7 +797,16 @@ func (p *parser) parseGroup() (node, bool, error) {
 			if p.pos >= len(p.src) || p.pos == start {
 				return nil, false, fmt.Errorf("invalid regex: Invalid group")
 			}
+			name, err := decodeGroupName(p.src[start:p.pos])
+			if err != nil {
+				return nil, false, err
+			}
+			if !isValidGroupName(name) {
+				return nil, false, fmt.Errorf("invalid regex: Invalid capture group name")
+			}
 			p.pos++ // consume '>'
+			groupName = name
+			named = true
 		default:
 			return nil, false, fmt.Errorf("invalid regex: Invalid group")
 		}
@@ -623,6 +815,14 @@ func (p *parser) parseGroup() (node, bool, error) {
 	if capturing {
 		p.nextGroupIndex++
 		group.index = p.nextGroupIndex
+	}
+	if named {
+		altPath := append([]altStep(nil), p.altPath...)
+		p.namedOccurrences = append(p.namedOccurrences, namedGroupOccurrence{
+			name:    groupName,
+			index:   group.index,
+			altPath: altPath,
+		})
 	}
 	child, err := p.parseAlternation()
 	if err != nil {
@@ -719,7 +919,7 @@ func (p *parser) parseEscape() (node, bool, error) {
 		}
 		if !overflow && value >= 1 && value <= p.groupCount {
 			p.pos = end
-			return &backrefNode{index: value}, true, nil
+			return &backrefNode{indexes: []int{value}}, true, nil
 		}
 		if ch <= '7' {
 			return &literalNode{ch: p.octalEscape(ch)}, true, nil
@@ -738,16 +938,17 @@ func (p *parser) parseEscape() (node, bool, error) {
 			if p.pos >= len(p.src) {
 				return nil, false, fmt.Errorf("invalid regex: Invalid capture group name")
 			}
-			name := wtf8.FromUnits(p.src[start:p.pos])
+			name, err := decodeGroupName(p.src[start:p.pos])
+			if err != nil {
+				return nil, false, err
+			}
 			p.pos++ // consume '>'
 			if !isValidGroupName(name) {
 				return nil, false, fmt.Errorf("invalid regex: Invalid capture group name")
 			}
-			index, ok := p.namedGroups[name]
-			if !ok {
-				return nil, false, fmt.Errorf("invalid regex: Invalid named capture referenced")
-			}
-			return &backrefNode{index: index}, true, nil
+			referenceNode := &backrefNode{}
+			p.namedReferences = append(p.namedReferences, namedReference{node: referenceNode, name: name})
+			return referenceNode, true, nil
 		}
 		return &literalNode{ch: 'k'}, true, nil
 	case 'x':
@@ -770,7 +971,10 @@ func (p *parser) parseEscape() (node, bool, error) {
 				return &literalNode{ch: next % 32}, true, nil
 			}
 		}
-		return &literalNode{ch: 'c'}, true, nil
+		// ECMAScript Annex B: a \c not followed by a control letter is a
+		// literal backslash followed by the next atom ('c').
+		p.pos--
+		return &literalNode{ch: '\\'}, true, nil
 	}
 	return &literalNode{ch: ch}, true, nil
 }
@@ -888,7 +1092,10 @@ func (p *parser) parseClassEscape() (classToken, error) {
 				return classToken{ch: next % 32}, nil
 			}
 		}
-		return classToken{ch: 'c'}, nil
+		// ECMAScript Annex B: a \c not followed by a ClassControlLetter is a
+		// literal backslash; 'c' and the following units remain class atoms.
+		p.pos--
+		return classToken{ch: '\\'}, nil
 	}
 	return classToken{ch: ch}, nil
 }

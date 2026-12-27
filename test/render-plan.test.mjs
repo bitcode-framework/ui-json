@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compileDocument, renderPlan } from '../src/compiler/index.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (rel) => JSON.parse(readFileSync(path.join(root, rel), 'utf8'));
@@ -213,4 +214,368 @@ test('render-plan spec states the five plan kinds, CompiledDocument rules, inert
   assert.ok(spec.includes('`fragment`'));
   assert.equal(spec.includes('there is no `hidden` kind'), true);
   assert.ok(spec.includes('no placeholder'));
+});
+
+test('render-plan resolves field-level validation rules for $expr names to the concrete per-item path', () => {
+  const compiled = compileDocument({
+    name: 'plan-dynamic-field-rules',
+    state: { lines: [{ field: 'qty', qty: '' }, { field: 'price', qty: '' }], price: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'ui/input-text',
+            props: {
+              name: { $expr: 'args.line.field' },
+              value: { $bind: 'values.lines[0].qty' },
+              labelKey: 'q',
+              rules: [{ type: 'required' }],
+            },
+          },
+        },
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $expr: "'price'" },
+            value: { $bind: 'values.price' },
+            labelKey: 'p',
+            rules: [{ type: 'required' }],
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const result = renderPlan(compiled, { profile: 'web', scope: {} });
+  assert.equal(result.root.kind, 'element');
+  const repeat = result.root.children[0];
+  assert.equal(repeat.kind, 'repeat');
+  assert.deepEqual(
+    repeat.items.map((item) => item.node.validationRules),
+    [
+      [{ path: 'lines[0].qty', type: 'required' }],
+      [{ path: 'lines[1].price', type: 'required' }],
+    ],
+  );
+  assert.deepEqual(result.root.children[1].validationRules, [{ path: 'price', type: 'required' }]);
+});
+
+test('render-plan rewrites composite-local bindings and validation rules to the instance path (R8-F2)', () => {
+  const wrapperManifest = {
+    type: 'acme/chart',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './chart.json',
+  };
+  const wrapperDoc = {
+    name: 'chart',
+    inputs: { fieldName: { type: 'string', bindable: true } },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $bind: 'args.fieldName' },
+            value: { $bind: 'values.qty' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+      ],
+    },
+  };
+
+  const literal = renderPlan(compileDocument({
+    name: 'composite-literal',
+    state: {},
+    root: { type: 'acme/chart', props: { fieldName: 'qty' } },
+  }, {
+    manifests: [wrapperManifest],
+    documents: { chart: wrapperDoc },
+    profile: 'web',
+  }), { profile: 'web', scope: {} });
+  assert.equal(literal.root.kind, 'element');
+  assert.equal(literal.root.key, 'acme/chart:0');
+  const literalChild = literal.root.children[0].children[0];
+  assert.equal(literalChild.bindings.name.path, 'values.acme-chart-0.qty');
+  assert.equal(literalChild.bindings.name.kind, 'forward');
+  assert.equal(literalChild.bindings.value.path, 'values.acme-chart-0.qty');
+  assert.equal(literalChild.bindings.value.kind, 'bind');
+  assert.deepEqual(literalChild.validationRules, [{ path: 'acme-chart-0.qty', type: 'required' }]);
+
+  const bound = renderPlan(compileDocument({
+    name: 'composite-bound',
+    state: { qty: '' },
+    root: { type: 'acme/chart', props: { fieldName: { $bind: 'values.qty' } } },
+  }, {
+    manifests: [wrapperManifest],
+    documents: { chart: wrapperDoc },
+    profile: 'web',
+  }), { profile: 'web', scope: {} });
+  assert.equal(bound.root.kind, 'element');
+  assert.equal(bound.root.bindings.fieldName.path, 'values.qty');
+  const boundChild = bound.root.children[0].children[0];
+  assert.equal(boundChild.bindings.name.path, 'values.qty');
+  assert.equal(boundChild.bindings.name.kind, 'forward');
+  assert.equal(boundChild.bindings.value.path, 'values.acme-chart-0.qty');
+  assert.deepEqual(boundChild.validationRules, [{ path: 'qty', type: 'required' }]);
+});
+
+test('render-plan prefixes composite instance rules with the $for item key (R8-F2)', () => {
+  const wrapperManifest = {
+    type: 'acme/chart',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './chart.json',
+  };
+  const wrapperDoc = {
+    name: 'chart',
+    inputs: {},
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: {
+        validation: { mode: 'onBlur', rules: { qty: [{ type: 'required' }] } },
+      },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: { name: 'qty', value: { $bind: 'values.qty' }, labelKey: 'q' },
+        },
+      ],
+    },
+  };
+  const compiled = compileDocument({
+    name: 'composite-loop',
+    state: { rows: [{ k: 'a' }, { k: 'b' }] },
+    root: {
+      $for: { items: 'values.rows', as: 'row', index: 'i', key: 'args.row.k' },
+      children: { type: 'acme/chart', props: {} },
+    },
+  }, {
+    manifests: [wrapperManifest],
+    documents: { chart: wrapperDoc },
+    profile: 'web',
+  });
+  const result = renderPlan(compiled, { profile: 'web', scope: {} });
+  assert.equal(result.root.kind, 'repeat');
+  assert.deepEqual(result.root.items.map((item) => item.key), ['a', 'b']);
+  assert.deepEqual(
+    result.root.items.map((item) => item.node.children[0].validationRules),
+    [
+      [{ path: 'acme-chart--0--0#a.qty', type: 'required', mode: 'onBlur' }],
+      [{ path: 'acme-chart--0--0#b.qty', type: 'required', mode: 'onBlur' }],
+    ],
+  );
+});
+
+test('render-plan keeps static field-name rules item-relative and resolves dynamic names per item (R8-F3)', () => {
+  const compiled = compileDocument({
+    name: 'plan-static-dynamic',
+    state: { lines: [{ qty: '' }, { qty: '' }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: [
+            {
+              type: 'ui/input-text',
+              props: {
+                name: 'qty',
+                value: { $bind: 'values.lines[0].qty' },
+                labelKey: 'q',
+                rules: [{ type: 'required' }],
+              },
+            },
+            {
+              type: 'ui/input-text',
+              props: {
+                name: { $expr: "'qty'" },
+                value: { $bind: 'values.lines[0].qty' },
+                labelKey: 'q2',
+                rules: [{ type: 'required' }],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const result = renderPlan(compiled, { profile: 'web', scope: {} });
+  const repeat = result.root.children[0];
+  assert.equal(repeat.kind, 'repeat');
+  assert.deepEqual(
+    repeat.items.map((item) => item.node.children.map((child) => child.validationRules)),
+    [
+      [
+        [{ path: 'qty', type: 'required' }],
+        [{ path: 'lines[0].qty', type: 'required' }],
+      ],
+      [
+        [{ path: 'qty', type: 'required' }],
+        [{ path: 'lines[1].qty', type: 'required' }],
+      ],
+    ],
+  );
+});
+
+test('render-plan rewrites bound composite input names per caller $for item (R9-F5)', () => {
+  const wrapperManifest = {
+    type: 'acme/chart',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './chart.json',
+  };
+  const wrapperDoc = {
+    name: 'chart',
+    inputs: { fieldName: { type: 'string', bindable: true } },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $bind: 'args.fieldName' },
+            value: { $bind: 'values.qty' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+      ],
+    },
+  };
+  const compiled = compileDocument({
+    name: 'composite-bound-loop',
+    state: { lines: [{ qty: '' }, { qty: '' }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: { type: 'acme/chart', id: 'box', props: { fieldName: { $bind: 'values.lines[0].qty' } } },
+        },
+      ],
+    },
+  }, {
+    manifests: [wrapperManifest],
+    documents: { chart: wrapperDoc },
+    profile: 'web',
+  });
+  const result = renderPlan(compiled, { profile: 'web', scope: {} });
+  const fields = [];
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (node.kind === 'element' && node.type === 'ui/input-text') fields.push(node);
+    if (node.children) walk(node.children);
+    if (node.items) node.items.forEach((item) => walk(item.node));
+  };
+  walk(result.root);
+  assert.equal(fields.length, 2);
+  assert.deepEqual(
+    fields.map((field) => field.bindings.name.path),
+    ['values.lines[0].qty', 'values.lines[1].qty'],
+  );
+  assert.deepEqual(
+    fields.map((field) => field.validationRules),
+    [
+      [{ path: 'lines[0].qty', type: 'required' }],
+      [{ path: 'lines[1].qty', type: 'required' }],
+    ],
+  );
+  assert.deepEqual(
+    fields.map((field) => field.bindings.value.path),
+    ['values.box#0.qty', 'values.box#1.qty'],
+  );
+});
+
+test('renderPlan drops forbidden validationRules for top-level and composite fields (R11-F4)', () => {
+  const collectFields = (node, acc = []) => {
+    if (!node || typeof node !== 'object') return acc;
+    if (Array.isArray(node)) {
+      node.forEach((child) => collectFields(child, acc));
+      return acc;
+    }
+    if (node.kind === 'element' && node.type === 'ui/input-text') acc.push(node);
+    if (node.children) collectFields(node.children, acc);
+    if (node.fallback) collectFields(node.fallback, acc);
+    return acc;
+  };
+  const plain = compileDocument({
+    name: 'forbidden-plan-rules',
+    state: { x: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      children: [
+        {
+          type: 'ui/input-text',
+          props: { name: 'box[__proto__].polluted', value: { $bind: 'values.x' }, labelKey: 'a', rules: [{ type: 'required' }] },
+        },
+        {
+          type: 'ui/input-text',
+          props: { name: 'x', value: { $bind: 'values.x' }, labelKey: 'x', rules: [{ type: 'required' }] },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  assert.deepEqual(plain.diagnostics, []);
+  const plainPlan = renderPlan(plain, { profile: 'web', scope: {} });
+  assert.deepEqual(
+    collectFields(plainPlan.root).map((field) => field.validationRules),
+    [[], [{ path: 'x', type: 'required' }]],
+  );
+
+  const manifest = {
+    type: 'acme/chart',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './chart.json',
+  };
+  const chartDoc = {
+    name: 'chart',
+    inputs: {},
+    slots: {},
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      children: [
+        {
+          type: 'ui/input-text',
+          props: { name: 'box[__proto__].polluted', value: { $bind: 'values.x' }, labelKey: 'a', rules: [{ type: 'required' }] },
+        },
+      ],
+    },
+  };
+  const composite = compileDocument({
+    name: 'forbidden-plan-rules-composite',
+    state: { x: '' },
+    root: { type: 'acme/chart', id: 'card1' },
+  }, { manifests: [manifest], documents: { chart: chartDoc }, profile: 'web' });
+  assert.deepEqual(composite.diagnostics, []);
+  const compositePlan = renderPlan(composite, { profile: 'web', scope: {} });
+  assert.deepEqual(
+    collectFields(compositePlan.root).map((field) => field.validationRules),
+    [[]],
+  );
 });

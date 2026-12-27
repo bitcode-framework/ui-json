@@ -10,6 +10,7 @@ import type {
 } from '../expressions/types.ts';
 import { validateExpression } from '../expressions/validate.ts';
 import { compileDocument, renderPlan } from '../compiler/index.ts';
+import { makeDiagnostic } from '../validation/common.ts';
 import type {
   CompileDocumentOptions,
   CompiledDocument,
@@ -19,7 +20,7 @@ import type {
 } from '../compiler/index.ts';
 import { resolveStyle } from '../style/index.ts';
 import type { ResolveStyleInput } from '../style/index.ts';
-import { resolveProfileManifest, validateProfile } from '../profile/index.ts';
+import { profileDescriptorsInert, resolveProfileManifest, validateProfile } from '../profile/index.ts';
 import { compileRouter, resolveRoute, validateRouter } from '../router/index.ts';
 import type { RouteResolution, RouteScope, RouterLocation } from '../router/index.ts';
 import {
@@ -38,28 +39,43 @@ import {
   validateFixtureWrapper,
   validateManifest,
 } from './validate.ts';
+import { LogicRuntime } from '../runtime/logic.ts';
+import { DocumentRuntime } from '../runtime/instance.ts';
+import { renderSsrDocumentAsync, compareHydrationPlans } from '../runtime/ssr.ts';
+import type { SsrPreloadOptions, SsrRenderOptions } from '../runtime/ssr.ts';
+import { isRuntimeError } from '../runtime/errors.ts';
+import { cloneJsonValue } from '../runtime/json.ts';
+import type { ActionResult, JsonRecord, LogicSource, RuntimeHost } from '../runtime/types.ts';
 
 export const DEFAULT_CONFORMANCE_CLOCK = '2026-01-01T00:00:00.000Z';
 export const DEFAULT_CONFORMANCE_LOCALE = 'en';
 export const DEFAULT_IMPLEMENTED_SUITES: readonly string[] = [
   'expressions',
-  'text-expressions',
+  'logic',
   'document',
   'render-plan',
   'profiles',
+  'actions',
+  'ssr',
+  'text-expressions',
   'styles',
   'router',
+  'data-sources',
   'components',
 ];
 
 const RUNNER_SUPPORTED_SUITES: ReadonlySet<string> = new Set([
   'expressions',
-  'text-expressions',
+  'logic',
   'document',
   'render-plan',
   'profiles',
+  'actions',
+  'ssr',
+  'text-expressions',
   'styles',
   'router',
+  'data-sources',
   'components',
 ]);
 
@@ -82,7 +98,25 @@ export type ConformanceActual =
   | { kind: 'plan'; plan: unknown; diagnostics: Diagnostic[]; rootDiagnostics: Diagnostic[] }
   | { kind: 'style'; style: unknown; diagnostics: Diagnostic[] }
   | { kind: 'route'; route: RouteResolution | null; diagnostics: Diagnostic[] }
-  | { kind: 'resolved'; resolved: Array<{ type: string; version: string }>; diagnostics: Diagnostic[] };
+  | { kind: 'resolved'; resolved: Array<{ type: string; version: string }>; diagnostics: Diagnostic[] }
+  | {
+      kind: 'actions';
+      events: unknown[];
+      diagnostics: Diagnostic[];
+      calls?: string[];
+      state?: unknown;
+    }
+  | {
+      kind: 'ssr';
+      html: string;
+      plan: unknown;
+      head: unknown;
+      status: number;
+      location?: string;
+      snapshot: unknown;
+      diagnostics: Diagnostic[];
+    }
+  | { kind: 'trace'; trace: unknown[]; diagnostics: Diagnostic[] };
 
 export interface ConformanceCaseFailure {
   fixture: string;
@@ -571,6 +605,1077 @@ function executeComponentCase(caseRecord: Record<string, unknown>): ConformanceA
   }
 }
 
+interface RunnerContext {
+  clockMs: number;
+  locale: string;
+}
+
+const FALLBACK_CLOCK_MS = Date.parse(DEFAULT_CONFORMANCE_CLOCK);
+
+function runnerContextFromHost(host: EvaluateHost): RunnerContext {
+  let clockMs = FALLBACK_CLOCK_MS;
+  if (host.now !== undefined) {
+    const raw = host.now();
+    const parsed = typeof raw === 'string' ? Date.parse(raw) : raw.getTime();
+    if (Number.isFinite(parsed)) clockMs = parsed;
+  }
+  return { clockMs, locale: typeof host.locale === 'string' && host.locale.length > 0 ? host.locale : 'en' };
+}
+
+async function flushRuntime(rounds = 200): Promise<void> {
+  for (let i = 0; i < rounds; i += 1) await Promise.resolve();
+}
+
+function runtimeErrorToActual(error: unknown): ConformanceActual | null {
+  if (!isRuntimeError(error) && !isExpressionError(error)) return null;
+  const typed = error as { code: string; message: string; path?: string; nodePath?: string };
+  if (typed.code === 'EXPR_PATH_UNAUTHORIZED') {
+    const actual: ConformanceActual = {
+      kind: 'denied',
+      reason: denyReasonForPath(typed.path),
+      code: 'EXPR_PATH_UNAUTHORIZED',
+    };
+    if (typed.path !== undefined) actual.path = typed.path;
+    if (typed.nodePath !== undefined) actual.nodePath = typed.nodePath;
+    return actual;
+  }
+  const actual: ConformanceActual = { kind: 'error', code: typed.code, message: typed.message };
+  if (typed.path !== undefined) actual.path = typed.path;
+  if (typed.nodePath !== undefined) actual.nodePath = typed.nodePath;
+  return actual;
+}
+
+function cloneScopeRecord(scope: ExpressionScope): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (isPlainRecord(scope.values)) out.values = cloneJsonValue(scope.values);
+  if (isPlainRecord(scope.meta)) out.meta = cloneJsonValue(scope.meta);
+  if (isPlainRecord(scope.data)) out.data = cloneJsonValue(scope.data);
+  if (isPlainRecord(scope.services)) out.services = cloneJsonValue(scope.services);
+  if (isPlainRecord(scope.args)) out.args = cloneJsonValue(scope.args);
+  if (scope.permissions !== undefined) out.permissions = cloneJsonValue(scope.permissions);
+  return out;
+}
+
+interface ManualClock {
+  now(): number;
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+  advance(ms: number): void;
+}
+
+function createManualClock(startMs: number): ManualClock {
+  let nowMs = startMs;
+  let seq = 0;
+  const timers = new Map<number, { at: number; cb: () => void }>();
+  return {
+    now: () => nowMs,
+    setTimeout(callback: () => void, ms: number) {
+      seq += 1;
+      timers.set(seq, { at: nowMs + ms, cb: callback });
+      return seq;
+    },
+    clearTimeout(handle: unknown) {
+      if (typeof handle === 'number') timers.delete(handle);
+    },
+    advance(ms: number) {
+      nowMs += ms;
+      const due = [...timers.entries()]
+        .filter(([, timer]) => timer.at <= nowMs)
+        .sort((a, b) => a[1].at - b[1].at);
+      for (const [id, timer] of due) {
+        timers.delete(id);
+        timer.cb();
+      }
+    },
+  };
+}
+
+interface DeferredCall {
+  key: string;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+  settled: boolean;
+}
+
+class DeferredRegistry {
+  readonly calls: DeferredCall[] = [];
+
+  enqueue(key: string): Promise<unknown> {
+    return new Promise<unknown>((resolve, reject) => {
+      this.calls.push({ key, resolve, reject, settled: false });
+    });
+  }
+
+  settleNext(key: string, value: unknown, isError: boolean): boolean {
+    const call = this.calls.find((item) => item.key === key && !item.settled);
+    if (call === undefined) return false;
+    call.settled = true;
+    if (isError) call.reject(value);
+    else call.resolve(value);
+    return true;
+  }
+
+  resolveAll(value: unknown): number {
+    let count = 0;
+    for (const call of this.calls) {
+      if (!call.settled) {
+        call.settled = true;
+        call.resolve(value);
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  pendingCount(key?: string): number {
+    return this.calls.filter((call) => !call.settled && (key === undefined || call.key === key)).length;
+  }
+}
+
+function profileCompileOptions(profileValue: unknown): CompileDocumentOptions {
+  if (isPlainRecord(profileValue)) {
+    // A case manifest is a profile manifest only when it carries profile fields;
+    // a component manifest (data-sources kind descriptors) must not be fed to
+    // the profile validator — compile against the default web profile instead.
+    if (Object.hasOwn(profileValue, 'profile') || Object.hasOwn(profileValue, 'capabilities')) {
+      return { profileManifest: profileValue };
+    }
+    return { profile: 'web' };
+  }
+  if (typeof profileValue === 'string') return { profile: profileValue };
+  return { profile: 'web' };
+}
+
+function logicAliasForPath(modulePath: string, taken: ReadonlySet<string>): string {
+  const segments = modulePath.split('/').filter((segment) => segment.length > 0);
+  const last = segments.length > 0 ? (segments[segments.length - 1] as string) : modulePath;
+  const camel = last
+    .replace(/[^a-zA-Z0-9]+([a-zA-Z0-9])/g, (_match, ch: string) => ch.toUpperCase())
+    .replace(/[^a-zA-Z0-9]/g, '');
+  let base = camel.length > 0 && /[a-zA-Z]/.test(camel.charAt(0)) ? camel : `m${camel}`;
+  if (/[A-Z]/.test(base.charAt(0))) base = base.charAt(0).toLowerCase() + base.slice(1);
+  let alias = base;
+  let suffix = 2;
+  while (taken.has(alias)) {
+    alias = `${base}${suffix}`;
+    suffix += 1;
+  }
+  return alias;
+}
+
+function toUsesPins(raw: unknown): Record<string, { path: string; version?: string; sha256?: string }> | undefined {
+  if (!isPlainRecord(raw)) return undefined;
+  const out: Record<string, { path: string; version?: string; sha256?: string }> = {};
+  for (const [alias, entry] of Object.entries(raw)) {
+    if (!isPlainRecord(entry) || typeof entry.path !== 'string') continue;
+    const pin: { path: string; version?: string; sha256?: string } = { path: entry.path };
+    if (typeof entry.version === 'string') pin.version = entry.version;
+    if (typeof entry.sha256 === 'string') pin.sha256 = entry.sha256;
+    out[alias] = pin;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function callActionKey(descriptor: JsonRecord): string {
+  if (typeof descriptor.name === 'string') return descriptor.name;
+  if (typeof descriptor.ref === 'string') return descriptor.ref;
+  return typeof descriptor.type === 'string' ? descriptor.type : 'local';
+}
+
+function callActionFromScript(
+  script: Record<string, unknown>,
+  descriptor: JsonRecord,
+): ActionResult {
+  const raw = script[callActionKey(descriptor)];
+  if (!isPlainRecord(raw)) {
+    return { ok: true, data: null, errors: {}, errorList: [], effects: [] };
+  }
+  const result: ActionResult = {
+    ok: raw.ok !== false,
+    data: cloneJsonValue(raw.data ?? null),
+    errors: isPlainRecord(raw.errors) ? (cloneJsonValue(raw.errors) as Record<string, unknown>) : {},
+    errorList: Array.isArray(raw.errorList)
+      ? (cloneJsonValue(raw.errorList) as NonNullable<ActionResult['errorList']>)
+      : [],
+  };
+  return result;
+}
+
+async function executeLogicCase(
+  caseRecord: Record<string, unknown>,
+  host: EvaluateHost,
+): Promise<ConformanceActual> {
+  try {
+    const modulesRecord = isPlainRecord(caseRecord.modules) ? caseRecord.modules : {};
+    const modules: LogicSource['modules'] = {};
+    const rawModules: Record<string, unknown> = {};
+    const taken = new Set<string>();
+    for (const [modulePath, moduleValue] of Object.entries(modulesRecord)) {
+      if (!isPlainRecord(moduleValue)) continue;
+      const alias = logicAliasForPath(modulePath, taken);
+      taken.add(alias);
+      rawModules[modulePath] = moduleValue;
+      modules[alias] = {
+        computed: isPlainRecord(moduleValue.computed) ? moduleValue.computed : {},
+        handlers: isPlainRecord(moduleValue.handlers) ? moduleValue.handlers : {},
+      };
+    }
+    const source: LogicSource = { computed: {}, handlers: {}, modules };
+    if (Object.keys(modules).length === 0) {
+      return { kind: 'error', code: 'LOGIC_SCHEMA_INVALID', message: 'logic case declares no usable modules.' };
+    }
+    const uses = toUsesPins(caseRecord.uses);
+    const baseOptions = {
+      host,
+      modules: rawModules,
+      ...(uses !== undefined ? { uses } : {}),
+    };
+    const preliminary = new LogicRuntime(source, baseOptions);
+    const callActions = isPlainRecord(caseRecord.callActions) ? caseRecord.callActions : {};
+    const runtime = new LogicRuntime(source, {
+      ...baseOptions,
+      host: preliminary.hostWithFunctions(host),
+      callAction: async (descriptor) => callActionFromScript(callActions, descriptor),
+    });
+    const exportName = typeof caseRecord.export === 'string' ? caseRecord.export : '';
+    const args = Array.isArray(caseRecord.args) ? (caseRecord.args as unknown[]) : [];
+    const scopeRecord = isPlainRecord(caseRecord.scope) ? caseRecord.scope : {};
+    const scope = buildScope(scopeRecord, scopeRecord.permissions);
+    let resolvedExport = exportName;
+    if (!runtime.hasExport(resolvedExport)) {
+      for (const alias of Object.keys(modules)) {
+        const candidate = `${alias}.${exportName}`;
+        if (runtime.hasExport(candidate)) {
+          resolvedExport = candidate;
+          break;
+        }
+      }
+    }
+    if (runtime.exportKind(resolvedExport) === 'handler') {
+      const result = await runtime.executeHandler(resolvedExport, args, scope);
+      return { kind: 'value', value: cloneJsonValue(result) };
+    }
+    const value = runtime.evaluateComputed(resolvedExport, args, scope);
+    return { kind: 'value', value: cloneJsonValue(value) };
+  } catch (error) {
+    const mapped = runtimeErrorToActual(error);
+    if (mapped !== null) return mapped;
+    return exceptionActual(error);
+  }
+}
+
+function findTriggerDescriptor(
+  rootValue: unknown,
+  trigger: string,
+): { nodeKey: string; descriptor: unknown } | null {
+  let found: { nodeKey: string; descriptor: unknown } | null = null;
+  const visit = (value: unknown): void => {
+    if (found !== null || value === null || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    const events = record.events;
+    if (isPlainRecord(events) && Object.hasOwn(events, trigger) && events[trigger] !== undefined) {
+      // Pending key: node id when present, else the deterministic structural key (N6).
+      const nodeKey =
+        typeof record.id === 'string'
+          ? record.id
+          : typeof record.key === 'string'
+            ? record.key
+            : 'node';
+      found = { nodeKey, descriptor: events[trigger] };
+      return;
+    }
+    for (const child of Object.values(record)) visit(child);
+  };
+  visit(rootValue);
+  return found;
+}
+
+function actionTraceEntry(
+  type: string,
+  result: ActionResult,
+  pendingKeys: readonly string[],
+): Record<string, unknown> {
+  const errorList = (result.errorList ?? []).map((entry) => {
+    const projected: Record<string, unknown> = { code: entry.code };
+    if (entry.field !== undefined) projected.field = entry.field;
+    return projected;
+  });
+  const entry: Record<string, unknown> = {
+    type,
+    ok: result.ok,
+    data: cloneJsonValue(result.data ?? null),
+    errors: cloneJsonValue(result.errors ?? {}),
+    errorList,
+  };
+  if (pendingKeys.length > 0) entry.pending = [...pendingKeys].sort();
+  return entry;
+}
+
+function descriptorTypeOf(item: unknown): string {
+  if (isPlainRecord(item) && typeof item.type === 'string') return item.type;
+  return 'unknown';
+}
+
+function descriptorTimeoutOf(item: unknown): number | undefined {
+  if (isPlainRecord(item) && typeof item.timeoutMs === 'number' && Number.isFinite(item.timeoutMs)) {
+    return item.timeoutMs;
+  }
+  return undefined;
+}
+
+function isConditionalDescriptor(item: unknown): boolean {
+  return isPlainRecord(item) && Object.hasOwn(item, 'if') && !Object.hasOwn(item, 'type');
+}
+
+interface ActionDispatchRecord {
+  type: string;
+  descriptor: unknown;
+  pending: Set<string>;
+  promise: Promise<ActionResult> | null;
+  settled: boolean;
+}
+
+async function executeActionsCase(
+  caseRecord: Record<string, unknown>,
+  host: EvaluateHost,
+  ctx: RunnerContext,
+): Promise<ConformanceActual> {
+  const diagnostics: Diagnostic[] = [];
+  const clock = createManualClock(ctx.clockMs);
+  const deferred = new DeferredRegistry();
+  const calls: string[] = [];
+  const pendingSeen = new Set<string>();
+  let instance: DocumentRuntime | null = null;
+  const observePending = (target: Set<string> = pendingSeen): void => {
+    if (instance === null) return;
+    const pending = instance.state.meta.pending;
+    if (isPlainRecord(pending)) {
+      for (const [key, value] of Object.entries(pending)) {
+        if (value) target.add(key);
+      }
+    }
+  };
+  const runtimeHost: RuntimeHost = {
+    clock,
+    actions: {
+      operation: (request) => {
+        observePending();
+        const name = typeof request.descriptor.name === 'string' ? request.descriptor.name : 'operation';
+        calls.push(`operation:${name}`);
+        return deferred.enqueue(name);
+      },
+      model: (request) => {
+        observePending();
+        const name = typeof request.descriptor.model === 'string' ? request.descriptor.model : 'model';
+        calls.push(`model:${name}`);
+        return deferred.enqueue(name);
+      },
+      url: (request) => {
+        observePending();
+        const name = typeof request.descriptor.url === 'string' ? request.descriptor.url : 'url';
+        calls.push(`url:${name}`);
+        return deferred.enqueue(name);
+      },
+      handler: (request) => {
+        observePending();
+        const name = typeof request.descriptor.handlerKey === 'string' ? request.descriptor.handlerKey : 'handler';
+        calls.push(`handler:${name}`);
+        return deferred.enqueue(name);
+      },
+      command: (request) => {
+        observePending();
+        const name = typeof request.descriptor.command === 'string' ? request.descriptor.command : 'command';
+        calls.push(`command:${name}`);
+        return deferred.enqueue(name);
+      },
+    },
+    feedback: {
+      toast: () => {
+        observePending();
+      },
+    },
+    events: {
+      emit: () => {
+        observePending();
+      },
+    },
+    diagnosticSink: (diagnostic) => {
+      diagnostics.push(diagnostic);
+    },
+  };
+
+  const compiled = compileDocument(caseRecord.document, profileCompileOptions(caseRecord.profile));
+  diagnostics.push(...collectCompiledDiagnostics(compiled));
+  const scopeRecord = isPlainRecord(caseRecord.scope) ? caseRecord.scope : {};
+  const scope = buildScope(scopeRecord, scopeRecord.permissions);
+  const cloned = cloneScopeRecord(scope);
+  const resolvedProfile = resolveProfileManifest(caseRecord.profile ?? 'web');
+  const profileActions = resolvedProfile.capabilities !== null ? resolvedProfile.capabilities.actions : null;
+  const profileInert =
+    resolvedProfile.capabilities !== null && profileDescriptorsInert(resolvedProfile.capabilities);
+  const runtime = new DocumentRuntime(compiled, {
+    host: runtimeHost,
+    evaluateHost: { now: () => new Date(clock.now()), locale: ctx.locale },
+    initialValues: isPlainRecord(cloned.values) ? (cloned.values as Record<string, unknown>) : {},
+    initialMeta: isPlainRecord(cloned.meta) ? (cloned.meta as Record<string, unknown>) : {},
+    initialData: isPlainRecord(cloned.data) ? (cloned.data as Record<string, unknown>) : {},
+    services: isPlainRecord(cloned.services) ? (cloned.services as Record<string, unknown>) : {},
+    permissions: isPlainRecord(cloned.permissions) ? (cloned.permissions as Record<string, unknown>) : {},
+    args: isPlainRecord(cloned.args) ? (cloned.args as Record<string, unknown>) : {},
+    profileActions,
+    profileInert,
+  });
+  instance = runtime;
+  void host;
+
+  let items: unknown[] = [];
+  let nodeKey = '';
+  let triggerLabel = 'standalone';
+  if (isPlainRecord(caseRecord.action)) {
+    items = [caseRecord.action];
+  } else if (typeof caseRecord.trigger === 'string') {
+    triggerLabel = caseRecord.trigger;
+    const found = findTriggerDescriptor(compiled.root, caseRecord.trigger);
+    if (found !== null) {
+      nodeKey = found.nodeKey;
+      items = Array.isArray(found.descriptor) ? found.descriptor : [found.descriptor];
+    } else {
+      diagnostics.push(
+        makeDiagnostic('UI_SCHEMA_INVALID', 'root', `No node declares trigger '${caseRecord.trigger}'.`),
+      );
+    }
+  }
+
+  const events: unknown[] = [];
+  const recordEvent = (type: string, result: ActionResult, pendingKeys: readonly string[]): void => {
+    events.push(actionTraceEntry(type, result, pendingKeys));
+    for (const entry of result.errorList ?? []) {
+      diagnostics.push(makeDiagnostic(entry.code, entry.field, entry.message ?? entry.code));
+    }
+  };
+
+  if (Array.isArray(caseRecord.steps)) {
+    const caseSteps = caseRecord.steps;
+    const records: ActionDispatchRecord[] = [];
+    let nextIndex = 0;
+    const startDispatch = async (): Promise<ActionDispatchRecord | null> => {
+      if (nextIndex >= items.length) return null;
+      const rawItem = items[nextIndex];
+      nextIndex += 1;
+      let item: unknown = rawItem;
+      let type = descriptorTypeOf(item);
+      if (isConditionalDescriptor(item) && isPlainRecord(item)) {
+        const selected = await runtime.actions.selectConditionalBranch(item, {
+          scope: runtime.currentScope(),
+          nodeKey,
+          trigger: triggerLabel,
+        });
+        item = selected ?? null;
+        type = selected === null ? 'unknown' : descriptorTypeOf(selected);
+      }
+      const record: ActionDispatchRecord = {
+        type,
+        descriptor: item,
+        pending: new Set<string>(),
+        promise: null,
+        settled: false,
+      };
+      const promise = runtime.actions.dispatchList(item, {
+        scope: runtime.currentScope(),
+        nodeKey,
+        trigger: triggerLabel,
+      });
+      record.promise = promise;
+      void promise.then(
+        () => {
+          record.settled = true;
+        },
+        () => {
+          record.settled = true;
+        },
+      );
+      records.push(record);
+      return record;
+    };
+    const pumpRecords = async (targets: readonly ActionDispatchRecord[], maxRounds = 200): Promise<void> => {
+      for (let round = 0; round < maxRounds; round += 1) {
+        let anyUnsettled = false;
+        for (const record of targets) {
+          if (record.settled) continue;
+          anyUnsettled = true;
+          observePending(record.pending);
+        }
+        if (!anyUnsettled) return;
+        await Promise.resolve();
+      }
+    };
+    for (const stepValue of caseSteps) {
+      if (!isPlainRecord(stepValue)) continue;
+      const stepType = stepValue.type;
+      if (stepType === 'dispatch') {
+        const times = typeof stepValue.times === 'number' && stepValue.times > 0
+          ? Math.trunc(stepValue.times)
+          : 1;
+        const created: ActionDispatchRecord[] = [];
+        for (let i = 0; i < times; i += 1) {
+          const record = await startDispatch();
+          if (record === null) break;
+          created.push(record);
+        }
+        await pumpRecords(created);
+        if (stepValue.await !== false) {
+          for (const record of created) {
+            if (record.settled) continue;
+            const timeoutMs = descriptorTimeoutOf(record.descriptor);
+            if (timeoutMs !== undefined) {
+              clock.advance(timeoutMs);
+              await pumpRecords([record]);
+            }
+          }
+        }
+      } else if (stepType === 'resolve') {
+        const key = typeof stepValue.key === 'string' ? stepValue.key : '';
+        deferred.settleNext(key, cloneJsonValue(stepValue.payload), false);
+        await pumpRecords(records);
+      } else if (stepType === 'reject') {
+        const key = typeof stepValue.key === 'string' ? stepValue.key : '';
+        const rawError = stepValue.error;
+        const rejection: unknown = isPlainRecord(rawError)
+          ? {
+              code: typeof rawError.code === 'string' ? rawError.code : 'ACTION_ADAPTER_FAILED',
+              message: typeof rawError.message === 'string' ? rawError.message : 'Host action failed.',
+            }
+          : new Error(typeof rawError === 'string' ? rawError : 'Host action failed.');
+        deferred.settleNext(key, rejection, true);
+        await pumpRecords(records);
+      } else if (stepType === 'advanceClock') {
+        const ms = typeof stepValue.ms === 'number' ? stepValue.ms : 0;
+        clock.advance(ms);
+        await pumpRecords(records);
+      } else if (stepType === 'unmount') {
+        runtime.unmount();
+        await pumpRecords(records);
+      } else if (stepType === 'flush') {
+        await pumpRecords(records);
+      }
+    }
+    for (const record of records) {
+      if (record.settled) continue;
+      const timeoutMs = descriptorTimeoutOf(record.descriptor);
+      if (timeoutMs !== undefined) {
+        clock.advance(timeoutMs);
+        await pumpRecords([record]);
+      }
+    }
+    const stillPending = records.filter((record) => !record.settled);
+    if (stillPending.length > 0) {
+      deferred.resolveAll({ ok: true, data: null, errors: {}, errorList: [], effects: [] });
+      await pumpRecords(stillPending);
+    }
+    for (const record of records) {
+      try {
+        const result: ActionResult = record.promise === null
+          ? { ok: false, data: null, errors: {}, errorList: [{ code: 'UI_SCHEMA_INVALID' }], effects: [] }
+          : await record.promise;
+        recordEvent(record.type, result, [...record.pending]);
+      } catch (error) {
+        const mapped = runtimeErrorToActual(error);
+        const code = mapped !== null && mapped.kind === 'error' ? mapped.code : 'ACTION_FAILED';
+        const message = mapped !== null && mapped.kind === 'error'
+          ? mapped.message
+          : error instanceof Error ? error.message : String(error);
+        diagnostics.push(makeDiagnostic(code, undefined, message));
+        events.push({
+          type: record.type,
+          ok: false,
+          data: null,
+          errors: {},
+          errorList: [{ code, message }],
+          ...(record.pending.size > 0 ? { pending: [...record.pending].sort() } : {}),
+        });
+      }
+    }
+  } else {
+    for (const rawItem of items) {
+      // Conditional wrappers are resolved by the executor; the trace records the
+      // concrete action type that actually ran ('unknown' for unmatched branches).
+      let item: unknown = rawItem;
+      let type = descriptorTypeOf(item);
+      if (isConditionalDescriptor(item) && isPlainRecord(item)) {
+        const selected = await runtime.actions.selectConditionalBranch(item, {
+          scope: runtime.currentScope(),
+          nodeKey,
+          trigger: triggerLabel,
+        });
+        item = selected ?? null;
+        type = selected === null ? 'unknown' : descriptorTypeOf(selected);
+      }
+      pendingSeen.clear();
+      const promise = runtime.actions.dispatchList(item, {
+        scope: runtime.currentScope(),
+        nodeKey,
+        trigger: triggerLabel,
+      });
+      let settled = false;
+      void promise.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
+      // Pump microtasks in bounded slices so harness adapters can observe
+      // meta.pending while dispatch is in flight (pending is cleared on settle).
+      for (let slice = 0; slice < 500 && !settled; slice += 1) {
+        await Promise.resolve();
+        observePending();
+      }
+      if (!settled) {
+        const timeoutMs = descriptorTimeoutOf(item);
+        if (timeoutMs !== undefined) clock.advance(timeoutMs);
+        deferred.resolveAll({ ok: true, data: null, errors: {}, errorList: [], effects: [] });
+        for (let slice = 0; slice < 500 && !settled; slice += 1) {
+          await Promise.resolve();
+          observePending();
+        }
+      }
+      const result = await promise;
+      observePending();
+      recordEvent(type, result, [...pendingSeen]);
+      if (!result.ok) break;
+    }
+  }
+
+  return {
+    kind: 'actions',
+    events,
+    diagnostics: dedupeDiagnostics(diagnostics),
+    calls: [...calls],
+    state: runtime.snapshot(),
+  };
+}
+
+function toPreloadPolicy(raw: Record<string, unknown>): Record<string, 'ssr' | 'both' | 'client'> | undefined {
+  const out: Record<string, 'ssr' | 'both' | 'client'> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === 'ssr' || value === 'both' || value === 'client') out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+async function executeSsrCase(
+  caseRecord: Record<string, unknown>,
+  ctx: RunnerContext,
+): Promise<ConformanceActual> {
+  try {
+    const manifest = caseRecord.manifest;
+    const routeRequirements = isPlainRecord(caseRecord.routeRequirements)
+      ? caseRecord.routeRequirements
+      : undefined;
+    const compiled = compileDocument(caseRecord.document, {
+      ...profileCompileOptions(manifest),
+      ...(routeRequirements !== undefined ? { routeRequirements } : {}),
+    });
+    const scopeRecord = isPlainRecord(caseRecord.scope) ? caseRecord.scope : {};
+    const scope = buildScope(scopeRecord, scopeRecord.permissions);
+    const metaRecord = isPlainRecord(scopeRecord.meta) ? scopeRecord.meta : {};
+    const locale = typeof metaRecord.locale === 'string' ? metaRecord.locale : ctx.locale;
+    const dir = metaRecord.dir === 'rtl' ? 'rtl' : 'ltr';
+    const resolvedHead: Record<string, unknown> | null = isPlainRecord(caseRecord.head)
+      ? stripUndefined(caseRecord.head) as Record<string, unknown>
+      : Object.keys(compiled.requirements.route.head).length > 0
+        ? stripUndefined(compiled.requirements.route.head) as Record<string, unknown>
+        : null;
+    const options: SsrRenderOptions = {
+      scope,
+      locale,
+      dir,
+      clock: ctx.clockMs,
+      head: resolvedHead,
+    };
+    if (isPlainRecord(caseRecord.preloadedData)) options.preloadedData = caseRecord.preloadedData;
+    if (isPlainRecord(caseRecord.preloadedMetaData)) options.preloadedMetaData = caseRecord.preloadedMetaData;
+    if (typeof caseRecord.status === 'number') options.status = caseRecord.status;
+    if (isPlainRecord(caseRecord.redirect)) {
+      options.redirect = {
+        location: typeof caseRecord.redirect.location === 'string' ? caseRecord.redirect.location : '/',
+        ...(typeof caseRecord.redirect.replace === 'boolean'
+          ? { replace: caseRecord.redirect.replace }
+          : {}),
+      };
+    }
+    if (caseRecord.guardTimeout === true) options.guardTimeout = true;
+    if (caseRecord.forbidden === true) options.forbidden = true;
+    if (caseRecord.notFound === true) options.notFound = true;
+    if (caseRecord.error === true) options.error = true;
+    if (typeof caseRecord.maxSnapshotBytes === 'number') {
+      options.maxSnapshotBytes = caseRecord.maxSnapshotBytes;
+    }
+    if (isPlainRecord(caseRecord.preload)) {
+      const responses = isPlainRecord(caseRecord.preload.responses) ? caseRecord.preload.responses : {};
+      const policy = isPlainRecord(caseRecord.preload.policy)
+        ? toPreloadPolicy(caseRecord.preload.policy)
+        : undefined;
+      const preload: SsrPreloadOptions = {
+        loader: {
+          load: async (request) => {
+            const raw = responses[request.key];
+            if (isPlainRecord(raw) && raw.$reject === true) {
+              throw {
+                code: typeof raw.code === 'string' ? raw.code : 'DATA_SOURCE_FAILED',
+                message: typeof raw.message === 'string' ? raw.message : 'Preload failed.',
+              };
+            }
+            return cloneJsonValue(raw);
+          },
+        },
+      };
+      if (policy !== undefined) preload.preload = policy;
+      options.preload = preload;
+    }
+    const result = await renderSsrDocumentAsync(compiled, options);
+    const diagnostics: Diagnostic[] = [
+      ...collectCompiledDiagnostics(compiled),
+      ...dedupeDiagnostics(result.diagnostics),
+    ];
+    const planSource: Record<string, unknown> = { profile: result.plan.profile, root: result.plan.root };
+    if (result.plan.router !== undefined) planSource.router = result.plan.router;
+    const hydrationScope = {
+      values: result.snapshot.values,
+      meta: result.snapshot.meta,
+      data: result.snapshot.data,
+      services: scope.services,
+      permissions: result.snapshot.permissions,
+      args: scope.args,
+    };
+    const clientPlan = renderPlan(compiled, { profile: 'web', scope: hydrationScope });
+    const parity = compareHydrationPlans(compiled, result.plan, clientPlan);
+    diagnostics.push(...parity.diagnostics);
+    const snapshot = stripUndefined(result.snapshot) as Record<string, unknown>;
+    return {
+      kind: 'ssr',
+      html: result.html,
+      plan: stripUndefined(planSource),
+      head: resolvedHead,
+      status: result.status,
+      ...(result.location !== undefined ? { location: result.location } : {}),
+      snapshot,
+      diagnostics: dedupeDiagnostics(diagnostics),
+    };
+  } catch (error) {
+    const mapped = runtimeErrorToActual(error);
+    if (mapped !== null && mapped.kind === 'error') {
+      return {
+        kind: 'ssr',
+        html: '',
+        plan: null,
+        head: null,
+        status: 500,
+        snapshot: null,
+        diagnostics: [makeDiagnostic(mapped.code, mapped.path, mapped.message)],
+      };
+    }
+    return exceptionActual(error);
+  }
+}
+
+function snapshotSubsetMatches(expected: unknown, actual: unknown): boolean {
+  if (!isPlainRecord(expected)) return deepEqual(actual, expected);
+  if (!isPlainRecord(actual)) return false;
+  for (const [key, value] of Object.entries(expected)) {
+    if (!deepEqual(stripUndefined(actual[key]), value)) return false;
+  }
+  return true;
+}
+
+function compareLogicExpect(
+  expectRecord: Record<string, unknown>,
+  actual: ConformanceActual,
+): string | null {
+  const kind = expectRecord.kind;
+  const actualText = describeActual(actual);
+  if (kind === 'value') {
+    if (actual.kind !== 'value') return `expected value, got ${actualText}`;
+    if (!deepEqual(actual.value, expectRecord.value)) {
+      return `expected value ${describeValue(expectRecord.value)}, got ${actualText}`;
+    }
+    return null;
+  }
+  if (kind === 'error') {
+    if (actual.kind !== 'error' && actual.kind !== 'denied') {
+      return `expected error ${String(expectRecord.code)}, got ${actualText}`;
+    }
+    if (actual.code !== expectRecord.code) {
+      return `expected error ${String(expectRecord.code)}, got ${actualText}`;
+    }
+    const pattern = expectRecord.pathPattern;
+    if (typeof pattern === 'string' && !matchesPathPattern(pattern, actual)) {
+      return `expected error path matching /${pattern}/, got ${actualText}`;
+    }
+    return null;
+  }
+  if (kind === 'denied') {
+    if (actual.kind !== 'denied') {
+      return `expected denied(${String(expectRecord.reason)}), got ${actualText}`;
+    }
+    if (actual.reason !== expectRecord.reason) {
+      return `expected denied(${String(expectRecord.reason)}), got ${actualText}`;
+    }
+    return null;
+  }
+  return `expect kind '${String(kind)}' is not supported for logic cases`;
+}
+
+function compareActionsExpect(
+  expectRecord: Record<string, unknown>,
+  actual: ConformanceActual,
+): string | null {
+  if (actual.kind !== 'actions') return `expected actions, got ${describeActual(actual)}`;
+  if (!deepEqual(stripUndefined(actual.events), expectRecord.events)) {
+    return `expected events ${describeValue(expectRecord.events)}, got ${describeValue(actual.events)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'calls') && !deepEqual(actual.calls ?? [], expectRecord.calls)) {
+    return `expected calls ${describeValue(expectRecord.calls)}, got ${describeValue(actual.calls ?? [])}`;
+  }
+  if (Object.hasOwn(expectRecord, 'state') && !snapshotSubsetMatches(expectRecord.state, actual.state)) {
+    return `expected state ${describeValue(expectRecord.state)}, got ${describeValue(actual.state)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'diagnostics')) {
+    const expectedCodes = sortedUniqueCodes(codeList(expectRecord.diagnostics));
+    const actualCodes = sortedUniqueCodes(actual.diagnostics.map((d) => d.code));
+    if (!deepEqual(actualCodes, expectedCodes)) {
+      return `expected diagnostics [${expectedCodes.join(', ')}], got [${actualCodes.join(', ')}]`;
+    }
+  }
+  return null;
+}
+
+function compareSsrExpect(
+  expectRecord: Record<string, unknown>,
+  actual: ConformanceActual,
+): string | null {
+  if (actual.kind !== 'ssr') return `expected ssr, got ${describeActual(actual)}`;
+  if (typeof expectRecord.html === 'string' && expectRecord.html !== actual.html) {
+    return `expected html ${describeValue(expectRecord.html)}, got ${describeValue(actual.html)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'plan') && !deepEqual(actual.plan, expectRecord.plan)) {
+    return `expected plan ${describeValue(expectRecord.plan)}, got ${describeValue(actual.plan)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'plan') && actual.diagnostics.some((d) => d.code === 'HYDRATION_MISMATCH')) {
+    return 'expected client plan parity, got HYDRATION_MISMATCH';
+  }
+  if (Object.hasOwn(expectRecord, 'head') && !deepEqual(actual.head, expectRecord.head)) {
+    return `expected head ${describeValue(expectRecord.head)}, got ${describeValue(actual.head)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'status') && actual.status !== expectRecord.status) {
+    return `expected status ${String(expectRecord.status)}, got ${String(actual.status)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'location') && actual.location !== expectRecord.location) {
+    return `expected location ${describeValue(expectRecord.location)}, got ${describeValue(actual.location)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'snapshot') && !snapshotSubsetMatches(expectRecord.snapshot, actual.snapshot)) {
+    return `expected snapshot ${describeValue(expectRecord.snapshot)}, got ${describeValue(actual.snapshot)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'diagnostics')) {
+    const expectedCodes = sortedUniqueCodes(codeList(expectRecord.diagnostics));
+    const actualCodes = sortedUniqueCodes(actual.diagnostics.map((d) => d.code));
+    if (!deepEqual(actualCodes, expectedCodes)) {
+      return `expected diagnostics [${expectedCodes.join(', ')}], got [${actualCodes.join(', ')}]`;
+    }
+  }
+  return null;
+}
+
+function compareTraceExpect(
+  expectRecord: Record<string, unknown>,
+  actual: ConformanceActual,
+): string | null {
+  if (actual.kind !== 'trace') return `expected trace, got ${describeActual(actual)}`;
+  if (!deepEqual(stripUndefined(actual.trace), expectRecord.trace)) {
+    return `expected trace ${describeValue(expectRecord.trace)}, got ${describeValue(actual.trace)}`;
+  }
+  if (Object.hasOwn(expectRecord, 'diagnostics')) {
+    const expectedCodes = sortedUniqueCodes(codeList(expectRecord.diagnostics));
+    const actualCodes = sortedUniqueCodes(actual.diagnostics.map((d) => d.code));
+    if (!deepEqual(actualCodes, expectedCodes)) {
+      return `expected diagnostics [${expectedCodes.join(', ')}], got [${actualCodes.join(', ')}]`;
+    }
+  }
+  return null;
+}
+
+async function executeDataSourceCase(
+  caseRecord: Record<string, unknown>,
+  host: EvaluateHost,
+  ctx: RunnerContext,
+): Promise<ConformanceActual> {
+  try {
+    const diagnostics: Diagnostic[] = [];
+    const compiled = compileDocument(caseRecord.document, profileCompileOptions(caseRecord.manifest));
+    diagnostics.push(...collectCompiledDiagnostics(compiled));
+    const scopeRecord = isPlainRecord(caseRecord.scope) ? caseRecord.scope : {};
+    const scope = buildScope(scopeRecord, scopeRecord.permissions);
+    const cloned = cloneScopeRecord(scope);
+    const deferred = new DeferredRegistry();
+    const labelsByKey = new Map<string, string[]>();
+    const trackLabel = (key: string, hook: string): void => {
+      const labels = labelsByKey.get(key);
+      if (labels === undefined) labelsByKey.set(key, [hook]);
+      else labels.push(hook);
+    };
+    const runtimeHost: RuntimeHost = {
+      dataSources: {
+        load: (request) => deferred.enqueue(request.key),
+      },
+      diagnosticSink: (diagnostic) => {
+        diagnostics.push(diagnostic);
+      },
+    };
+    const runtime = new DocumentRuntime(compiled, {
+      host: runtimeHost,
+      evaluateHost: { now: () => new Date(ctx.clockMs), locale: ctx.locale },
+      initialValues: isPlainRecord(cloned.values) ? (cloned.values as Record<string, unknown>) : {},
+      initialMeta: isPlainRecord(cloned.meta) ? (cloned.meta as Record<string, unknown>) : {},
+      initialData: isPlainRecord(cloned.data) ? (cloned.data as Record<string, unknown>) : {},
+      services: isPlainRecord(cloned.services) ? (cloned.services as Record<string, unknown>) : {},
+      permissions: isPlainRecord(cloned.permissions) ? (cloned.permissions as Record<string, unknown>) : {},
+      args: isPlainRecord(cloned.args) ? (cloned.args as Record<string, unknown>) : {},
+      dataSourceHookObserver: trackLabel,
+    });
+    void host;
+
+    const manifestRecord = isPlainRecord(caseRecord.manifest) ? caseRecord.manifest : {};
+    const manifestKinds = isPlainRecord(manifestRecord.dataSources) ? manifestRecord.dataSources : {};
+    for (const requirement of compiled.requirements.dataSources) {
+      const descriptor = manifestKinds[requirement.key];
+      const kind = isPlainRecord(descriptor) && typeof descriptor.kind === 'string' ? descriptor.kind : undefined;
+      if (kind !== undefined) {
+        runtime.dataSources.register({
+          key: requirement.key,
+          source: requirement.source,
+          kind,
+          ...(requirement.params !== undefined ? { params: requirement.params } : {}),
+          ...(requirement.when !== undefined ? { when: requirement.when } : {}),
+          ...(requirement.onStart !== undefined ? { onStart: requirement.onStart } : {}),
+          ...(requirement.onSuccess !== undefined ? { onSuccess: requirement.onSuccess } : {}),
+          ...(requirement.onError !== undefined ? { onError: requirement.onError } : {}),
+          ...(requirement.onSettled !== undefined ? { onSettled: requirement.onSettled } : {}),
+        });
+      }
+    }
+
+    const declaredKeys = compiled.requirements.dataSources.map((requirement) => requirement.key);
+    for (const key of declaredKeys) labelsByKey.set(key, []);
+
+    // Full ordered settlement trace (spec/conformance-v1.md §3.11): every observable
+    // state transition per declared key, in step order, with the hook labels that fired
+    // since the previous transition. No fabricated markers.
+    const trace: unknown[] = [];
+    const lastSignatureByKey = new Map<string, string>();
+    const capture = (force = false): void => {
+      for (const key of declaredKeys) {
+        const meta = runtime.dataSources.metaFor(key);
+        if (meta === undefined) continue;
+        const entry: Record<string, unknown> = {
+          key,
+          status: meta.status,
+          requestId: meta.requestId,
+        };
+        if (meta.status === 'success') {
+          entry.data = cloneJsonValue(runtime.dataSources.dataFor(key));
+        }
+        entry.stale = meta.stale === true;
+        const signature = JSON.stringify([entry.status, entry.requestId, entry.data ?? null, entry.stale]);
+        if (!force && lastSignatureByKey.get(key) === signature) continue;
+        lastSignatureByKey.set(key, signature);
+        const labels = labelsByKey.get(key) ?? [];
+        if (labels.length > 0) entry.events = [...labels];
+        labelsByKey.set(key, []);
+        trace.push(stripUndefined(entry));
+      }
+    };
+
+    const steps = Array.isArray(caseRecord.steps) ? caseRecord.steps : [];
+    for (const stepValue of steps) {
+      if (!isPlainRecord(stepValue)) continue;
+      const stepType = stepValue.type;
+      if (stepType === 'mount') {
+        void runtime.mount().catch(() => undefined);
+        await flushRuntime();
+        capture();
+      } else if (stepType === 'resolve') {
+        const key = typeof stepValue.key === 'string' ? stepValue.key : '';
+        deferred.settleNext(key, cloneJsonValue(stepValue.payload), false);
+        await flushRuntime();
+        capture();
+      } else if (stepType === 'reject') {
+        const key = typeof stepValue.key === 'string' ? stepValue.key : '';
+        const rawError = stepValue.error;
+        const rejection: unknown = isPlainRecord(rawError)
+          ? {
+              code: typeof rawError.code === 'string' ? rawError.code : 'DATA_SOURCE_FAILED',
+              message: typeof rawError.message === 'string' ? rawError.message : 'Data source request failed.',
+            }
+          : new Error(typeof rawError === 'string' ? rawError : 'Data source request failed.');
+        deferred.settleNext(key, rejection, true);
+        await flushRuntime();
+        capture();
+      } else if (stepType === 'refresh') {
+        const key = typeof stepValue.key === 'string' ? stepValue.key : '';
+        void runtime.dataSources.refresh(key).catch(() => undefined);
+        await flushRuntime();
+        capture();
+      } else if (stepType === 'setScope') {
+        const nextScope = isPlainRecord(stepValue.scope) ? stepValue.scope : {};
+        if (isPlainRecord(nextScope.values)) runtime.state.values = cloneJsonValue(nextScope.values) as Record<string, unknown>;
+        if (isPlainRecord(nextScope.meta)) runtime.state.meta = cloneJsonValue(nextScope.meta) as Record<string, unknown>;
+        if (isPlainRecord(nextScope.data)) runtime.state.data = cloneJsonValue(nextScope.data) as Record<string, unknown>;
+        if (isPlainRecord(nextScope.services)) runtime.state.services = cloneJsonValue(nextScope.services) as Record<string, unknown>;
+        if (isPlainRecord(nextScope.args)) runtime.state.args = cloneJsonValue(nextScope.args) as Record<string, unknown>;
+        if (isPlainRecord(nextScope.permissions)) {
+          runtime.state.permissions = cloneJsonValue(nextScope.permissions) as Record<string, unknown>;
+        }
+        void runtime.syncDataSources().catch(() => undefined);
+        await flushRuntime();
+        capture();
+      } else if (stepType === 'unmount') {
+        runtime.unmount();
+        await flushRuntime();
+        capture();
+      } else if (stepType === 'capture') {
+        await flushRuntime();
+        capture(true);
+      }
+    }
+
+    for (const key of declaredKeys) {
+      const meta = runtime.dataSources.metaFor(key);
+      if (meta !== undefined && meta.status === 'error' && isPlainRecord(meta.error)) {
+        const code = typeof meta.error.code === 'string' ? meta.error.code : 'DATA_SOURCE_FAILED';
+        const message = typeof meta.error.message === 'string' ? meta.error.message : code;
+        diagnostics.push(makeDiagnostic(code, key, message));
+      }
+    }
+
+    return { kind: 'trace', trace: stripUndefined(trace) as unknown[], diagnostics: dedupeDiagnostics(diagnostics) };
+  } catch (error) {
+    const mapped = runtimeErrorToActual(error);
+    if (mapped !== null && mapped.kind === 'error') {
+      return {
+        kind: 'trace',
+        trace: [],
+        diagnostics: [makeDiagnostic(mapped.code, mapped.path, mapped.message)],
+      };
+    }
+    return exceptionActual(error);
+  }
+}
+
 async function executeCase(
   suiteName: string,
   caseRecord: Record<string, unknown>,
@@ -593,6 +1698,14 @@ async function executeCase(
       return executeRouterCase(caseRecord);
     case 'components':
       return executeComponentCase(caseRecord);
+    case 'logic':
+      return executeLogicCase(caseRecord, host);
+    case 'actions':
+      return executeActionsCase(caseRecord, host, runnerContextFromHost(host));
+    case 'ssr':
+      return executeSsrCase(caseRecord, runnerContextFromHost(host));
+    case 'data-sources':
+      return executeDataSourceCase(caseRecord, host, runnerContextFromHost(host));
     default:
       return { kind: 'exception', message: `suite '${suiteName}' is not implemented by this runner` };
   }
@@ -639,6 +1752,12 @@ function describeActual(actual: ConformanceActual): string {
       return `route ${describeValue(actual.route)}`;
     case 'resolved':
       return `resolved [${actual.resolved.map((entry) => `${entry.type}@${entry.version}`).join(', ')}] (diagnostics: ${diagnosticCodes(actual.diagnostics)})`;
+    case 'actions':
+      return `actions ${describeValue(actual.events)}`;
+    case 'ssr':
+      return `ssr status=${actual.status} html=${describeValue(actual.html)}`;
+    case 'trace':
+      return `trace ${describeValue(actual.trace)}`;
   }
 }
 
@@ -732,6 +1851,9 @@ function actualDiagnostics(actual: ConformanceActual): Diagnostic[] | null {
     case 'style':
     case 'route':
     case 'resolved':
+    case 'actions':
+    case 'ssr':
+    case 'trace':
       return actual.diagnostics;
     default:
       return null;
@@ -897,6 +2019,7 @@ function compareSuiteCase(
   legacy: boolean,
 ): string | null {
   if (suiteName === 'expressions') return compareCase(expectRecord, actual, legacy);
+  if (suiteName === 'logic') return compareLogicExpect(expectRecord, actual);
   if (suiteName === 'text-expressions') return compareTextCase(expectRecord, actual);
   const kind = expectRecord.kind;
   if (kind === 'diagnostic') return compareDiagnosticExpect(expectRecord, actual);
@@ -905,6 +2028,9 @@ function compareSuiteCase(
   if (kind === 'style') return compareStyleExpect(expectRecord, actual);
   if (kind === 'route') return compareRouteExpect(expectRecord, actual);
   if (kind === 'resolved') return compareResolvedExpect(expectRecord, actual);
+  if (kind === 'actions') return compareActionsExpect(expectRecord, actual);
+  if (kind === 'ssr') return compareSsrExpect(expectRecord, actual);
+  if (kind === 'trace') return compareTraceExpect(expectRecord, actual);
   return `expect kind '${String(kind)}' is not supported for ${suiteName} cases`;
 }
 

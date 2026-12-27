@@ -1,43 +1,219 @@
 {
   "specVersion": "v1",
   "name": "logicSample",
-  "description": "Logic fixtures: bounded loops, switch/match and collection steps. Reference runner reports explicit SKIP until logic execution is implemented.",
+  "description": "Logic fixtures: computed expr/steps, all pure steps (if/let/forEach/for/switch/match), handler callAction delegation, result normalization, error cases and uses pins. Executed by the reference runner (WP-UJ-04).",
   "suite": "logic",
   "cases": [
     {
-      "id": "logic-foreach-sum",
-      "description": "bounded forEach accumulates a local via let steps",
-      "target": "logic/order-rules.json",
+      "id": "logic-computed-expr",
+      "description": "expression computed evaluates with args bound by params",
+      "target": "logic/calc.json",
       "modules": {
-        "logic/order-rules": {
+        "logic/calc": {
           "version": "1.0.0",
           "computed": {
-            "total": {
-              "params": ["rows"],
+            "double": { "params": ["x"], "expr": "args.x * 2" }
+          }
+        }
+      },
+      "export": "double",
+      "args": [21],
+      "expect": { "kind": "value", "value": 42 }
+    },
+    {
+      "id": "logic-steps-if-then",
+      "description": "steps: let binding with a literal value and the first if branch",
+      "target": "logic/grade.json",
+      "modules": {
+        "logic/grade": {
+          "version": "1.0.0",
+          "computed": {
+            "gradeOf": {
+              "params": ["score"],
               "steps": [
-                { "let": "sum", "expr": "0" },
+                { "let": "passing", "value": 60 },
                 {
-                  "forEach": "row",
-                  "in": "args.rows",
-                  "index": "i",
-                  "steps": [
-                    { "let": "sum", "expr": "args.sum + args.row.amount" }
-                  ]
-                },
-                { "return": "args.sum" }
+                  "if": "args.score >= 90",
+                  "then": { "return": "A" },
+                  "elif": [{ "when": "args.score >= args.passing", "then": { "return": "B" } }],
+                  "else": { "return": "F" }
+                }
               ]
             }
           }
         }
       },
-      "export": "total",
-      "args": [[{ "amount": 2 }, { "amount": 3 }]],
-      "scope": { "values": {}, "meta": {} },
+      "export": "gradeOf",
+      "args": [95],
+      "expect": { "kind": "value", "value": "A" }
+    },
+    {
+      "id": "logic-steps-if-elif",
+      "description": "steps: elif branch selected when the first condition is false",
+      "target": "logic/grade.json",
+      "modules": {
+        "logic/grade": {
+          "version": "1.0.0",
+          "computed": {
+            "gradeOf": {
+              "params": ["score"],
+              "steps": [
+                { "let": "passing", "value": 60 },
+                {
+                  "if": "args.score >= 90",
+                  "then": { "return": "A" },
+                  "elif": [{ "when": "args.score >= args.passing", "then": { "return": "B" } }],
+                  "else": { "return": "F" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "gradeOf",
+      "args": [75],
+      "expect": { "kind": "value", "value": "B" }
+    },
+    {
+      "id": "logic-steps-if-else",
+      "description": "steps: else branch selected when no condition matches",
+      "target": "logic/grade.json",
+      "modules": {
+        "logic/grade": {
+          "version": "1.0.0",
+          "computed": {
+            "gradeOf": {
+              "params": ["score"],
+              "steps": [
+                { "let": "passing", "value": 60 },
+                {
+                  "if": "args.score >= 90",
+                  "then": { "return": "A" },
+                  "elif": [{ "when": "args.score >= args.passing", "then": { "return": "B" } }],
+                  "else": { "return": "F" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "gradeOf",
+      "args": [10],
+      "expect": { "kind": "value", "value": "F" }
+    },
+    {
+      "id": "logic-foreach-find-index",
+      "description": "bounded forEach iterates every item and returns the first matching index",
+      "target": "logic/find.json",
+      "modules": {
+        "logic/find": {
+          "version": "1.0.0",
+          "computed": {
+            "findIndex": {
+              "params": ["rows"],
+              "steps": [
+                {
+                  "forEach": "row",
+                  "in": "args.rows",
+                  "index": "i",
+                  "steps": [
+                    { "if": "args.row.amount == 3", "then": { "return": { "$expr": "args.i" } } }
+                  ]
+                },
+                { "return": { "$expr": "-1" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "findIndex",
+      "args": [[{ "amount": 2 }, { "amount": 3 }, { "amount": 4 }]],
+      "expect": { "kind": "value", "value": 1 }
+    },
+    {
+      "id": "logic-foreach-empty-branch",
+      "description": "forEach over an empty array takes the empty branch",
+      "target": "logic/first.json",
+      "modules": {
+        "logic/first": {
+          "version": "1.0.0",
+          "computed": {
+            "firstOf": {
+              "params": ["rows"],
+              "steps": [
+                {
+                  "forEach": "row",
+                  "in": "args.rows",
+                  "steps": [{ "return": { "$expr": "args.row" } }],
+                  "empty": { "return": "empty" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "firstOf",
+      "args": [[]],
+      "expect": { "kind": "value", "value": "empty" }
+    },
+    {
+      "id": "logic-for-range-step",
+      "description": "bounded for loop walks a stepped range and returns the first value above a limit",
+      "target": "logic/range.json",
+      "modules": {
+        "logic/range": {
+          "version": "1.0.0",
+          "computed": {
+            "nextOdd": {
+              "params": ["limit"],
+              "steps": [
+                {
+                  "for": "i",
+                  "from": 1,
+                  "to": 10,
+                  "step": 2,
+                  "steps": [
+                    { "if": "args.i > args.limit", "then": { "return": { "$expr": "args.i" } } }
+                  ]
+                },
+                { "return": { "$expr": "0" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "nextOdd",
+      "args": [4],
       "expect": { "kind": "value", "value": 5 }
     },
     {
+      "id": "logic-for-empty-range",
+      "description": "for loop with an empty range takes the empty branch",
+      "target": "logic/empty-range.json",
+      "modules": {
+        "logic/empty-range": {
+          "version": "1.0.0",
+          "computed": {
+            "none": {
+              "steps": [
+                {
+                  "for": "i",
+                  "from": 5,
+                  "to": 5,
+                  "steps": [{ "return": { "$expr": "args.i" } }],
+                  "empty": { "return": "empty" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "none",
+      "expect": { "kind": "value", "value": "empty" }
+    },
+    {
       "id": "logic-switch-match",
-      "description": "switch and match steps route to deterministic branches",
+      "description": "switch routes on an exact value match",
       "target": "logic/status.json",
       "modules": {
         "logic/status": {
@@ -61,11 +237,580 @@
       },
       "export": "label",
       "args": [2],
-      "scope": { "values": {}, "meta": {} },
       "expect": { "kind": "value", "value": "two" }
     },
     {
-      "id": "logic-while-forbidden",
+      "id": "logic-switch-default",
+      "description": "switch falls back to the default branch when no case matches",
+      "target": "logic/status.json",
+      "modules": {
+        "logic/status": {
+          "version": "1.0.0",
+          "computed": {
+            "label": {
+              "params": ["code"],
+              "steps": [
+                {
+                  "switch": "args.code",
+                  "cases": [
+                    { "when": 1, "then": { "return": "one" } },
+                    { "when": 2, "then": { "return": "two" } }
+                  ],
+                  "default": { "return": "other" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "label",
+      "args": [9],
+      "expect": { "kind": "value", "value": "other" }
+    },
+    {
+      "id": "logic-match-default",
+      "description": "match routes on boolean conditions with a default branch",
+      "target": "logic/classify.json",
+      "modules": {
+        "logic/classify": {
+          "version": "1.0.0",
+          "computed": {
+            "classifyOf": {
+              "params": ["n"],
+              "steps": [
+                {
+                  "match": [
+                    { "when": "args.n < 0", "then": { "return": "negative" } },
+                    { "when": "args.n == 0", "then": { "return": "zero" } }
+                  ],
+                  "default": { "return": "positive" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "classifyOf",
+      "args": [7],
+      "expect": { "kind": "value", "value": "positive" }
+    },
+    {
+      "id": "logic-match-first-branch",
+      "description": "match selects the first boolean condition that holds",
+      "target": "logic/classify.json",
+      "modules": {
+        "logic/classify": {
+          "version": "1.0.0",
+          "computed": {
+            "classifyOf": {
+              "params": ["n"],
+              "steps": [
+                {
+                  "match": [
+                    { "when": "args.n < 0", "then": { "return": "negative" } },
+                    { "when": "args.n == 0", "then": { "return": "zero" } }
+                  ],
+                  "default": { "return": "positive" }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "classifyOf",
+      "args": [0],
+      "expect": { "kind": "value", "value": "zero" }
+    },
+    {
+      "id": "logic-expr-calls-sibling-computed",
+      "description": "an expr computed in one module calls a computed exported by another module",
+      "target": "logic/quad.json",
+      "modules": {
+        "logic/base": {
+          "version": "1.0.0",
+          "computed": {
+            "dbl": { "params": ["x"], "expr": "args.x * 2" }
+          }
+        },
+        "logic/quad": {
+          "version": "1.0.0",
+          "computed": {
+            "quadruple": { "params": ["x"], "expr": "base.dbl(args.x) * 2" }
+          }
+        }
+      },
+      "export": "quadruple",
+      "args": [3],
+      "expect": { "kind": "value", "value": 12 }
+    },
+    {
+      "id": "logic-handler-callaction-operation",
+      "description": "handler callAction delegates an operation and binds the ActionResult for later steps",
+      "target": "logic/actions.json",
+      "modules": {
+        "logic/actions": {
+          "version": "1.0.0",
+          "handlers": {
+            "save": {
+              "params": ["payload"],
+              "steps": [
+                {
+                  "callAction": {
+                    "type": "operation",
+                    "name": "records.save",
+                    "input": { "$expr": "args.payload" }
+                  },
+                  "result": "saved"
+                },
+                { "return": { "$expr": "args.saved.data.id" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "save",
+      "args": [{ "name": "A" }],
+      "callActions": {
+        "records.save": {
+          "ok": true,
+          "data": { "id": 7 },
+          "errors": {},
+          "errorList": []
+        }
+      },
+      "expect": { "kind": "value", "value": { "ok": true, "data": 7 } }
+    },
+    {
+      "id": "logic-handler-callaction-ref",
+      "description": "handler callAction delegates a ref action through the fake action executor",
+      "target": "logic/actions.json",
+      "modules": {
+        "logic/actions": {
+          "version": "1.0.0",
+          "handlers": {
+            "load": {
+              "steps": [
+                {
+                  "callAction": {
+                    "type": "ref",
+                    "ref": "logic/helpers.prepare"
+                  },
+                  "result": "prepared"
+                },
+                { "return": { "$expr": "args.prepared.data" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "load",
+      "callActions": {
+        "logic/helpers.prepare": {
+          "ok": true,
+          "data": "ready",
+          "errors": {},
+          "errorList": []
+        }
+      },
+      "expect": { "kind": "value", "value": { "ok": true, "data": "ready" } }
+    },
+    {
+      "id": "logic-handler-callaction-local",
+      "description": "handler callAction delegates a local action and exposes its ok result",
+      "target": "logic/actions.json",
+      "modules": {
+        "logic/actions": {
+          "version": "1.0.0",
+          "handlers": {
+            "apply": {
+              "steps": [
+                {
+                  "callAction": {
+                    "type": "local",
+                    "effects": [
+                      {
+                        "type": "setMeta",
+                        "path": "meta.ui",
+                        "meta": { "$literal": { "applied": true } }
+                      }
+                    ]
+                  },
+                  "result": "applied"
+                },
+                { "return": { "$expr": "args.applied.ok" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "apply",
+      "callActions": {
+        "local": {
+          "ok": true,
+          "data": null,
+          "errors": {},
+          "errorList": []
+        }
+      },
+      "expect": { "kind": "value", "value": { "ok": true, "data": true } }
+    },
+    {
+      "id": "logic-handler-loop-callaction",
+      "description": "handler forEach executes every iteration with callAction",
+      "target": "logic/actions.json",
+      "modules": {
+        "logic/actions": {
+          "version": "1.0.0",
+          "handlers": {
+            "saveAll": {
+              "params": ["rows"],
+              "steps": [
+                {
+                  "forEach": "row",
+                  "in": "args.rows",
+                  "steps": [
+                    {
+                      "callAction": {
+                        "type": "operation",
+                        "name": "records.save",
+                        "input": { "$expr": "args.row" }
+                      },
+                      "result": "saved"
+                    }
+                  ]
+                },
+                { "return": { "$expr": "array.length(args.rows)" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "saveAll",
+      "args": [[{ "id": 1 }, { "id": 2 }]],
+      "callActions": {
+        "records.save": {
+          "ok": true,
+          "data": null,
+          "errors": {},
+          "errorList": []
+        }
+      },
+      "expect": { "kind": "value", "value": { "ok": true, "data": 2 } }
+    },
+    {
+      "id": "logic-handler-fall-off-end",
+      "description": "handler that falls off the end normalizes to null data",
+      "target": "logic/normalize.json",
+      "modules": {
+        "logic/normalize": {
+          "version": "1.0.0",
+          "handlers": {
+            "noop": {
+              "steps": [{ "let": "x", "value": 1 }]
+            }
+          }
+        }
+      },
+      "export": "noop",
+      "expect": { "kind": "value", "value": { "ok": true, "data": null } }
+    },
+    {
+      "id": "logic-handler-plain-string-return",
+      "description": "handler plain string return is a literal, not an expression",
+      "target": "logic/normalize.json",
+      "modules": {
+        "logic/normalize": {
+          "version": "1.0.0",
+          "handlers": {
+            "word": {
+              "steps": [{ "return": "done" }]
+            }
+          }
+        }
+      },
+      "export": "word",
+      "expect": { "kind": "value", "value": { "ok": true, "data": "done" } }
+    },
+    {
+      "id": "logic-computed-fall-off-end",
+      "description": "computed that falls off the end normalizes to null",
+      "target": "logic/normalize.json",
+      "modules": {
+        "logic/normalize": {
+          "version": "1.0.0",
+          "computed": {
+            "nothing": {
+              "steps": [{ "let": "x", "value": 1 }]
+            }
+          }
+        }
+      },
+      "export": "nothing",
+      "expect": { "kind": "value", "value": null }
+    },
+    {
+      "id": "logic-computed-plain-string-return",
+      "description": "computed plain string return is a literal; expressions need $expr or AST",
+      "target": "logic/normalize.json",
+      "modules": {
+        "logic/normalize": {
+          "version": "1.0.0",
+          "computed": {
+            "word": {
+              "steps": [{ "return": "two" }]
+            }
+          }
+        }
+      },
+      "export": "word",
+      "expect": { "kind": "value", "value": "two" }
+    },
+    {
+      "id": "logic-error-arity-mismatch",
+      "description": "calling a computed with the wrong argument count fails loud",
+      "target": "logic/arity.json",
+      "modules": {
+        "logic/arity": {
+          "version": "1.0.0",
+          "computed": {
+            "plus": { "params": ["a", "b"], "expr": "args.a + args.b" }
+          }
+        }
+      },
+      "export": "plus",
+      "args": [1],
+      "expect": { "kind": "error", "code": "LOGIC_ARITY_MISMATCH" }
+    },
+    {
+      "id": "logic-error-ref-unresolved",
+      "description": "evaluating an export that does not exist fails loud",
+      "target": "logic/missing.json",
+      "modules": {
+        "logic/missing": {
+          "version": "1.0.0",
+          "computed": {
+            "known": { "params": [], "expr": "1" }
+          }
+        }
+      },
+      "export": "unknown",
+      "expect": { "kind": "error", "code": "LOGIC_REF_UNRESOLVED" }
+    },
+    {
+      "id": "logic-error-pin-version-mismatch",
+      "description": "uses version pin mismatch fails loud at construction",
+      "target": "logic/lib.json",
+      "modules": {
+        "logic/lib": {
+          "version": "1.0.0",
+          "computed": {
+            "dbl": { "params": ["x"], "expr": "args.x * 2" }
+          }
+        }
+      },
+      "uses": {
+        "lib": { "path": "logic/lib", "version": "2.0.0" }
+      },
+      "export": "dbl",
+      "args": [2],
+      "expect": { "kind": "error", "code": "LOGIC_MODULE_PIN_MISMATCH" }
+    },
+    {
+      "id": "logic-error-pin-sha-mismatch",
+      "description": "uses sha256 pin mismatch fails loud at construction",
+      "target": "logic/lib.json",
+      "modules": {
+        "logic/lib": {
+          "version": "1.0.0",
+          "computed": {
+            "dbl": { "params": ["x"], "expr": "args.x * 2" }
+          }
+        }
+      },
+      "uses": {
+        "lib": {
+          "path": "logic/lib",
+          "version": "1.0.0",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "export": "dbl",
+      "args": [2],
+      "expect": { "kind": "error", "code": "LOGIC_MODULE_PIN_MISMATCH" }
+    },
+    {
+      "id": "logic-uses-cross-module-pinned",
+      "description": "cross-module uses requires and verifies version and sha256 pins",
+      "target": "logic/cart.json",
+      "modules": {
+        "logic/pricing": {
+          "version": "1.2.0",
+          "computed": {
+            "price": { "params": ["n"], "expr": "args.n * 10" }
+          }
+        },
+        "logic/cart": {
+          "version": "1.0.0",
+          "computed": {
+            "total": { "params": ["n"], "expr": "pricing.price(args.n)" }
+          }
+        }
+      },
+      "uses": {
+        "pricing": {
+          "path": "shop::logic/pricing",
+          "version": "1.2.0",
+          "sha256": "91747ca85a8e5468fb099f44feb712a7acfae9c68cdb5c83c453ee4169f003be"
+        }
+      },
+      "export": "total",
+      "args": [3],
+      "expect": { "kind": "value", "value": 30 }
+    },
+    {
+      "id": "logic-error-cycle",
+      "description": "self-recursive computed call fails loud with EXPR_CYCLE",
+      "target": "logic/cycle.json",
+      "modules": {
+        "logic/cycle": {
+          "version": "1.0.0",
+          "computed": {
+            "loop": { "params": ["x"], "expr": "cycle.loop(args.x)" }
+          }
+        }
+      },
+      "export": "loop",
+      "args": [1],
+      "expect": { "kind": "error", "code": "EXPR_CYCLE" }
+    },
+    {
+      "id": "logic-error-loop-limit",
+      "description": "for loop over more than LOGIC_MAX_ITERATIONS fails loud",
+      "target": "logic/limits.json",
+      "modules": {
+        "logic/limits": {
+          "version": "1.0.0",
+          "computed": {
+            "tooMany": {
+              "steps": [
+                {
+                  "for": "i",
+                  "from": 0,
+                  "to": 1001,
+                  "steps": [{ "let": "x", "value": 1 }]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "tooMany",
+      "expect": { "kind": "error", "code": "LOGIC_LOOP_LIMIT_EXCEEDED" }
+    },
+    {
+      "id": "logic-error-step-budget",
+      "description": "nested loops that exceed the step budget fail loud",
+      "target": "logic/limits.json",
+      "modules": {
+        "logic/limits": {
+          "version": "1.0.0",
+          "computed": {
+            "burn": {
+              "steps": [
+                {
+                  "for": "i",
+                  "from": 0,
+                  "to": 1000,
+                  "steps": [
+                    {
+                      "for": "j",
+                      "from": 0,
+                      "to": 1000,
+                      "steps": [{ "let": "x", "value": 1 }]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "burn",
+      "expect": { "kind": "error", "code": "LOGIC_STEP_BUDGET_EXCEEDED" }
+    },
+    {
+      "id": "logic-error-loop-not-array",
+      "description": "forEach over a non-array fails loud",
+      "target": "logic/errors.json",
+      "modules": {
+        "logic/errors": {
+          "version": "1.0.0",
+          "computed": {
+            "each": {
+              "params": ["rows"],
+              "steps": [
+                {
+                  "forEach": "row",
+                  "in": "args.rows",
+                  "steps": [{ "return": { "$expr": "args.row" } }]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "each",
+      "args": [5],
+      "expect": { "kind": "error", "code": "LOGIC_LOOP_NOT_ARRAY" }
+    },
+    {
+      "id": "logic-error-loop-invalid-range",
+      "description": "for loop with a zero step fails loud",
+      "target": "logic/errors.json",
+      "modules": {
+        "logic/errors": {
+          "version": "1.0.0",
+          "computed": {
+            "badRange": {
+              "steps": [
+                {
+                  "for": "i",
+                  "from": 0,
+                  "to": 10,
+                  "step": 0,
+                  "steps": [{ "let": "x", "value": 1 }]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "badRange",
+      "expect": { "kind": "error", "code": "LOGIC_LOOP_INVALID_RANGE" }
+    },
+    {
+      "id": "logic-error-condition-not-boolean",
+      "description": "if condition that evaluates to a non-boolean fails loud",
+      "target": "logic/errors.json",
+      "modules": {
+        "logic/errors": {
+          "version": "1.0.0",
+          "computed": {
+            "check": {
+              "params": ["n"],
+              "steps": [
+                { "if": "args.n", "then": { "return": true } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "check",
+      "args": [1],
+      "expect": { "kind": "error", "code": "LOGIC_CONDITION_NOT_BOOLEAN" }
+    },
+    {
+      "id": "logic-error-forbidden-while",
       "description": "unbounded while remains a permanent non-goal",
       "target": "logic/while.json",
       "modules": {
@@ -79,7 +824,98 @@
         }
       },
       "export": "bad",
-      "expect": { "kind": "error", "code": "LOGIC_STEP_FORBIDDEN" }
+      "expect": { "kind": "error", "code": "LOGIC_FORBIDDEN_CONSTRUCT" }
+    },
+    {
+      "id": "logic-error-callaction-in-computed",
+      "description": "callAction is forbidden inside a computed export",
+      "target": "logic/errors.json",
+      "modules": {
+        "logic/errors": {
+          "version": "1.0.0",
+          "computed": {
+            "bad": {
+              "steps": [
+                { "callAction": { "type": "operation", "name": "records.save" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "bad",
+      "expect": { "kind": "error", "code": "LOGIC_CALLACTION_ACTION_INVALID" }
+    },
+    {
+      "id": "logic-error-command-in-callaction",
+      "description": "command is not an allowed callAction type",
+      "target": "logic/errors.json",
+      "modules": {
+        "logic/errors": {
+          "version": "1.0.0",
+          "handlers": {
+            "run": {
+              "steps": [
+                {
+                  "callAction": {
+                    "type": "command",
+                    "target": "dialog",
+                    "command": "open"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "export": "run",
+      "expect": { "kind": "error", "code": "LOGIC_CALLACTION_ACTION_INVALID" }
+    },
+    {
+      "id": "logic-error-name-shadowed-alias",
+      "description": "let binding cannot shadow a module alias",
+      "target": "logic/main.json",
+      "modules": {
+        "logic/cfg": {
+          "version": "1.0.0",
+          "computed": {
+            "one": { "expr": "1" }
+          }
+        },
+        "logic/main": {
+          "version": "1.0.0",
+          "computed": {
+            "bad": {
+              "steps": [
+                { "let": "cfg", "value": 1 },
+                { "return": { "$expr": "args.cfg" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "bad",
+      "expect": { "kind": "error", "code": "LOGIC_NAME_SHADOWED" }
+    },
+    {
+      "id": "logic-error-name-duplicate",
+      "description": "duplicate let binding in the same scope fails loud",
+      "target": "logic/errors.json",
+      "modules": {
+        "logic/errors": {
+          "version": "1.0.0",
+          "computed": {
+            "dup": {
+              "steps": [
+                { "let": "x", "value": 1 },
+                { "let": "x", "value": 2 },
+                { "return": { "$expr": "args.x" } }
+              ]
+            }
+          }
+        }
+      },
+      "export": "dup",
+      "expect": { "kind": "error", "code": "LOGIC_NAME_DUPLICATE" }
     }
   ]
 }

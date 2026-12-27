@@ -1,19 +1,17 @@
 {
   "specVersion": "v1",
   "name": "dataSourcesSample",
-  "description": "Data-source fixtures: race/stale discard, dedup, when toggle, kind validation and SSR preload parity. Reference runner reports explicit SKIP until data-source execution is implemented.",
+  "description": "Data-source fixtures: mount/load status transitions, reactive params refetch, stale race discard, in-flight dedup, manual refresh supersede, when toggling, kind validation, permission denial, hooks order and hydration seeding. Executed by the reference runner (WP-UJ-04).",
   "suite": "data-sources",
   "cases": [
     {
-      "id": "ds-race-stale-discard",
-      "description": "a superseded response is discarded and the latest request wins",
+      "id": "ds-mount-success-transitions",
+      "description": "mount starts the host load (loading + onStart), resolving settles success and runs onSuccess then onSettled",
       "document": {
-        "name": "orders-page",
+        "name": "ds-page",
         "root": {
-          "type": "ui/list",
-          "props": {
-            "textKey": "orders.title"
-          }
+          "type": "ui/card",
+          "props": {}
         },
         "dataSources": {
           "orders": {
@@ -21,35 +19,37 @@
             "onStart": [
               {
                 "type": "setMeta",
-                "path": "meta.ui.loading",
+                "path": "meta.ui",
                 "meta": {
-                  "$literal": true
+                  "$literal": {
+                    "loading": true
+                  }
+                }
+              }
+            ],
+            "onSuccess": [
+              {
+                "type": "setMeta",
+                "path": "meta.ui",
+                "meta": {
+                  "$literal": {
+                    "loaded": true
+                  }
                 }
               }
             ],
             "onSettled": [
               {
                 "type": "setMeta",
-                "path": "meta.ui.loading",
+                "path": "meta.ui",
                 "meta": {
-                  "$literal": false
+                  "$literal": {
+                    "loading": false
+                  }
                 }
               }
             ]
           }
-        }
-      },
-      "manifest": {
-        "profile": "web",
-        "capabilities": {
-          "rawHtml": false,
-          "layerH": false,
-          "actions": [
-            "local"
-          ],
-          "components": [
-            "ui/list"
-          ]
         }
       },
       "scope": {
@@ -57,9 +57,21 @@
           "query": "open"
         },
         "meta": {},
+        "data": {},
         "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
           "allowedDataKeys": [
-            "orders"
+            "orders",
+            "detail",
+            "rows",
+            "profile"
           ]
         }
       },
@@ -77,6 +89,97 @@
           ]
         },
         {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "orders",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false,
+            "events": [
+              "onStart"
+            ]
+          },
+          {
+            "key": "orders",
+            "status": "success",
+            "requestId": 1,
+            "data": [
+              {
+                "id": "1"
+              }
+            ],
+            "stale": false,
+            "events": [
+              "onSuccess",
+              "onSettled"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ds-reactive-params-refetch",
+      "description": "a change in evaluated params supersedes the finished result and refetches with the new params",
+      "document": {
+        "name": "ds-page",
+        "root": {
+          "type": "ui/card",
+          "props": {}
+        },
+        "dataSources": {
+          "orders": {
+            "source": "values.query",
+            "params": {
+              "q": {
+                "$expr": "values.query"
+              },
+              "page": 1
+            }
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "query": "open"
+        },
+        "meta": {},
+        "data": {},
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": [
+            "orders",
+            "detail",
+            "rows",
+            "profile"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "resolve",
+          "key": "orders",
+          "payload": [
+            {
+              "id": "open-1"
+            }
+          ]
+        },
+        {
           "type": "setScope",
           "scope": {
             "values": {
@@ -89,7 +192,7 @@
           "key": "orders",
           "payload": [
             {
-              "id": "2"
+              "id": "closed-1"
             }
           ]
         },
@@ -102,54 +205,385 @@
         "trace": [
           {
             "key": "orders",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "orders",
             "status": "success",
-            "requestId": 2,
+            "requestId": 1,
             "data": [
               {
-                "id": "2"
+                "id": "open-1"
               }
             ],
             "stale": false
           },
           {
             "key": "orders",
-            "status": "idle",
-            "requestId": null,
-            "events": [
-              "onStart",
-              "onSettled"
-            ]
+            "status": "loading",
+            "requestId": 2,
+            "stale": false
+          },
+          {
+            "key": "orders",
+            "status": "success",
+            "requestId": 2,
+            "data": [
+              {
+                "id": "closed-1"
+              }
+            ],
+            "stale": false
           }
         ]
       }
     },
     {
-      "id": "ds-when-false-idle",
-      "description": "when evaluates false: source stays idle and cancels in-flight work",
+      "id": "ds-race-stale-discard",
+      "description": "rapid params change aborts the older request; its late resolution is discarded without status change or hooks",
       "document": {
-        "name": "conditional-page",
+        "name": "ds-page",
         "root": {
-          "type": "ui/text",
-          "props": {
-            "textKey": "conditional.title"
+          "type": "ui/card",
+          "props": {}
+        },
+        "dataSources": {
+          "orders": {
+            "source": "values.query",
+            "params": {
+              "q": {
+                "$expr": "values.query"
+              }
+            }
           }
+        }
+      },
+      "scope": {
+        "values": {
+          "query": "open"
+        },
+        "meta": {},
+        "data": {},
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": [
+            "orders",
+            "detail",
+            "rows",
+            "profile"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "query": "closed"
+            }
+          }
+        },
+        {
+          "type": "resolve",
+          "key": "orders",
+          "payload": [
+            {
+              "id": "stale"
+            }
+          ]
+        },
+        {
+          "type": "resolve",
+          "key": "orders",
+          "payload": [
+            {
+              "id": "fresh"
+            }
+          ]
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "orders",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "orders",
+            "status": "loading",
+            "requestId": 2,
+            "stale": false
+          },
+          {
+            "key": "orders",
+            "status": "success",
+            "requestId": 2,
+            "data": [
+              {
+                "id": "fresh"
+              }
+            ],
+            "stale": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "ds-dedup-same-params",
+      "description": "re-sync with identical evaluated params while in flight shares one request; after success identical params do not refetch",
+      "document": {
+        "name": "ds-page",
+        "root": {
+          "type": "ui/card",
+          "props": {}
+        },
+        "dataSources": {
+          "orders": {
+            "source": "values.query",
+            "params": {
+              "q": {
+                "$expr": "values.query"
+              }
+            }
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "query": "x"
+        },
+        "meta": {},
+        "data": {},
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": [
+            "orders",
+            "detail",
+            "rows",
+            "profile"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "query": "x"
+            }
+          }
+        },
+        {
+          "type": "resolve",
+          "key": "orders",
+          "payload": [
+            {
+              "id": "1"
+            }
+          ]
+        },
+        {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "query": "x"
+            }
+          }
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "orders",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "orders",
+            "status": "success",
+            "requestId": 1,
+            "data": [
+              {
+                "id": "1"
+              }
+            ],
+            "stale": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "ds-refresh-supersede-same-params",
+      "description": "manual refresh supersedes an in-flight request even with identical params; the stale resolution is discarded",
+      "document": {
+        "name": "ds-page",
+        "root": {
+          "type": "ui/card",
+          "props": {}
+        },
+        "dataSources": {
+          "orders": {
+            "source": "values.query"
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "query": "x"
+        },
+        "meta": {},
+        "data": {},
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": [
+            "orders",
+            "detail",
+            "rows",
+            "profile"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "refresh",
+          "key": "orders"
+        },
+        {
+          "type": "resolve",
+          "key": "orders",
+          "payload": [
+            {
+              "id": "stale"
+            }
+          ]
+        },
+        {
+          "type": "resolve",
+          "key": "orders",
+          "payload": [
+            {
+              "id": "fresh"
+            }
+          ]
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "orders",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "orders",
+            "status": "loading",
+            "requestId": 2,
+            "stale": false
+          },
+          {
+            "key": "orders",
+            "status": "success",
+            "requestId": 2,
+            "data": [
+              {
+                "id": "fresh"
+              }
+            ],
+            "stale": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "ds-when-toggle",
+      "description": "when=false stays idle and cancels in-flight work; re-enabling loads a fresh generation",
+      "document": {
+        "name": "ds-page",
+        "root": {
+          "type": "ui/card",
+          "props": {}
         },
         "dataSources": {
           "detail": {
             "source": "values.selected",
+            "params": {
+              "id": {
+                "$expr": "values.selected"
+              }
+            },
             "when": "values.enabled"
           }
         }
       },
       "scope": {
         "values": {
-          "selected": null,
+          "selected": "a1",
           "enabled": false
         },
         "meta": {},
+        "data": {},
         "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
           "allowedDataKeys": [
-            "detail"
+            "orders",
+            "detail",
+            "rows",
+            "profile"
           ]
         }
       },
@@ -162,6 +596,47 @@
           "key": "detail"
         },
         {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "selected": "a1",
+              "enabled": true
+            }
+          }
+        },
+        {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "selected": "a1",
+              "enabled": false
+            }
+          }
+        },
+        {
+          "type": "resolve",
+          "key": "detail",
+          "payload": {
+            "stale": true
+          }
+        },
+        {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "selected": "a1",
+              "enabled": true
+            }
+          }
+        },
+        {
+          "type": "resolve",
+          "key": "detail",
+          "payload": {
+            "id": "a1"
+          }
+        },
+        {
           "type": "unmount"
         }
       ],
@@ -171,21 +646,47 @@
           {
             "key": "detail",
             "status": "idle",
-            "requestId": null
+            "requestId": null,
+            "stale": false
+          },
+          {
+            "key": "detail",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "detail",
+            "status": "idle",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "detail",
+            "status": "loading",
+            "requestId": 2,
+            "stale": false
+          },
+          {
+            "key": "detail",
+            "status": "success",
+            "requestId": 2,
+            "data": {
+              "id": "a1"
+            },
+            "stale": false
           }
         ]
       }
     },
     {
       "id": "ds-invalid-kind",
-      "description": "resolved payload that does not match the manifest descriptor kind fails with DATA_SOURCE_KIND_INVALID",
+      "description": "a resolved payload that does not match the manifest descriptor kind fails with DATA_SOURCE_KIND_INVALID",
       "document": {
-        "name": "bad-source",
+        "name": "ds-page",
         "root": {
-          "type": "ui/text",
-          "props": {
-            "textKey": "bad.title"
-          }
+          "type": "ui/card",
+          "props": {}
         },
         "dataSources": {
           "rows": {
@@ -219,7 +720,24 @@
         "values": {
           "rows": []
         },
-        "meta": {}
+        "meta": {},
+        "data": {},
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": [
+            "orders",
+            "detail",
+            "rows",
+            "profile"
+          ]
+        }
       },
       "steps": [
         {
@@ -231,11 +749,390 @@
           "payload": {
             "not": "array"
           }
+        },
+        {
+          "type": "unmount"
         }
       ],
       "expect": {
-        "kind": "diagnostic",
-        "code": "DATA_SOURCE_KIND_INVALID"
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "rows",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "rows",
+            "status": "error",
+            "requestId": 1,
+            "stale": false
+          }
+        ],
+        "diagnostics": [
+          "DATA_SOURCE_KIND_INVALID"
+        ]
+      }
+    },
+    {
+      "id": "ds-unknown-kind",
+      "description": "an unknown manifest descriptor kind fails before calling the host loader with DATA_SOURCE_KIND_INVALID",
+      "document": {
+        "name": "ds-page",
+        "root": {
+          "type": "ui/card",
+          "props": {}
+        },
+        "dataSources": {
+          "rows": {
+            "source": "values.rows"
+          }
+        }
+      },
+      "manifest": {
+        "type": "sales/unknown-kind-widget",
+        "version": "1.0.0",
+        "tier": "native",
+        "profiles": [
+          "web"
+        ],
+        "props": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "implementation": {
+          "web": "./unknown-kind-widget-web.ts"
+        },
+        "dataSources": {
+          "rows": {
+            "source": "values.rows",
+            "kind": "mystery"
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "rows": []
+        },
+        "meta": {},
+        "data": {},
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": [
+            "orders",
+            "detail",
+            "rows",
+            "profile"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "rows",
+            "status": "error",
+            "requestId": 1,
+            "stale": false
+          }
+        ],
+        "diagnostics": [
+          "DATA_SOURCE_KIND_INVALID"
+        ]
+      }
+    },
+    {
+      "id": "ds-reject-error",
+      "description": "a rejected host request settles error status and runs onError then onSettled",
+      "document": {
+        "name": "ds-page",
+        "root": {
+          "type": "ui/card",
+          "props": {}
+        },
+        "dataSources": {
+          "detail": {
+            "source": "values.selected",
+            "onError": [
+              {
+                "type": "setMeta",
+                "path": "meta.ui",
+                "meta": {
+                  "$literal": {
+                    "failed": true
+                  }
+                }
+              }
+            ],
+            "onSettled": [
+              {
+                "type": "setMeta",
+                "path": "meta.ui",
+                "meta": {
+                  "$literal": {
+                    "settled": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "selected": "a1"
+        },
+        "meta": {},
+        "data": {},
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": [
+            "orders",
+            "detail",
+            "rows",
+            "profile"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "reject",
+          "key": "detail",
+          "error": {
+            "code": "DATA_SOURCE_FAILED",
+            "message": "boom"
+          }
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "detail",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false
+          },
+          {
+            "key": "detail",
+            "status": "error",
+            "requestId": 1,
+            "stale": false,
+            "events": [
+              "onError",
+              "onSettled"
+            ]
+          }
+        ],
+        "diagnostics": [
+          "DATA_SOURCE_FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ds-permission-denied",
+      "description": "a source not present in permissions.allowedDataKeys fails with EXPR_PATH_UNAUTHORIZED before the host loader",
+      "document": {
+        "name": "ds-page",
+        "root": {
+          "type": "ui/card",
+          "props": {}
+        },
+        "dataSources": {
+          "detail": {
+            "source": "values.selected"
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "selected": "a1"
+        },
+        "meta": {},
+        "data": {},
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": []
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "detail",
+            "status": "error",
+            "requestId": 1,
+            "stale": false
+          }
+        ],
+        "diagnostics": [
+          "EXPR_PATH_UNAUTHORIZED"
+        ]
+      }
+    },
+    {
+      "id": "ds-seeded-initial-data",
+      "description": "hydrated initial data seeds success without refetch or hooks; a params change then loads and runs hooks",
+      "document": {
+        "name": "ds-page",
+        "root": {
+          "type": "ui/card",
+          "props": {}
+        },
+        "dataSources": {
+          "profile": {
+            "source": "values.id",
+            "params": {
+              "id": {
+                "$expr": "values.id"
+              }
+            },
+            "onStart": [
+              {
+                "type": "setValue",
+                "path": "values.hookRan",
+                "value": "onStart"
+              }
+            ],
+            "onSuccess": [
+              {
+                "type": "setValue",
+                "path": "values.hookRan",
+                "value": "onSuccess"
+              }
+            ]
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "id": "u1"
+        },
+        "meta": {},
+        "data": {
+          "profile": {
+            "name": "Ada"
+          }
+        },
+        "permissions": {
+          "allowedValueFields": [
+            "query",
+            "id",
+            "rows",
+            "selected",
+            "enabled",
+            "hookRan"
+          ],
+          "allowedDataKeys": [
+            "orders",
+            "detail",
+            "rows",
+            "profile"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "type": "mount"
+        },
+        {
+          "type": "setScope",
+          "scope": {
+            "values": {
+              "id": "u2"
+            }
+          }
+        },
+        {
+          "type": "resolve",
+          "key": "profile",
+          "payload": {
+            "name": "Grace"
+          }
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "trace",
+        "trace": [
+          {
+            "key": "profile",
+            "status": "success",
+            "requestId": null,
+            "data": {
+              "name": "Ada"
+            },
+            "stale": false
+          },
+          {
+            "key": "profile",
+            "status": "loading",
+            "requestId": 1,
+            "stale": false,
+            "events": [
+              "onStart"
+            ]
+          },
+          {
+            "key": "profile",
+            "status": "success",
+            "requestId": 1,
+            "data": {
+              "name": "Grace"
+            },
+            "stale": false,
+            "events": [
+              "onSuccess"
+            ]
+          }
+        ]
       }
     }
   ]

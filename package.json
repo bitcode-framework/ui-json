@@ -19,7 +19,8 @@
     "./profile": "./src/profile/index.ts",
     "./router": "./src/router/index.ts",
     "./form": "./src/form/index.ts",
-    "./compiler": "./src/compiler/index.ts"
+    "./compiler": "./src/compiler/index.ts",
+    "./runtime": "./src/runtime/index.ts"
   },
   "files": [
     "spec",

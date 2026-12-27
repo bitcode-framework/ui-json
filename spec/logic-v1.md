@@ -133,6 +133,14 @@ Forbidden root fields: `exported`, `exports`, `kind`, `body`, `$schema`, `schema
 - Aliases are part of the shadowing namespace: a logic export or value name may not shadow an
   alias.
 - A module pin mismatch (`LOGIC_MODULE_PIN_MISMATCH`) is a hard compile error.
+- The `sha256` pin is the lowercase hex SHA-256 digest of the UTF-8 bytes of the canonical JSON
+  encoding of the resolved module content object: object keys sorted lexicographically at every
+  level, array order preserved, `undefined` object members omitted, non-finite numbers serialized
+  as `null`, no extra whitespace (for example `{"computed":{},"handlers":{},"version":"1.0.0"}`).
+  The TypeScript reference implementation is `hashContent` (`src/runtime/hash.ts`, i.e.
+  `canonicalJson` followed by pure-JS SHA-256); `LogicRuntimeOptions.hashContent` allows a host
+  to inject an equivalent digest function. A digest that does not match the pin is
+  `LOGIC_MODULE_PIN_MISMATCH`.
 
 ## 3. Steps (op-keyed, no `kind`)
 

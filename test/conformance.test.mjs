@@ -287,7 +287,7 @@ test('expect is a strict per-kind discriminated object across all fifteen kinds'
     suiteFixture('document', docCase({ kind: 'diagnostic', code: 'X', value: 1 })),
     suiteFixture('render-plan', renderPlanCase({ kind: 'plan', plan, code: 'X' })),
     suiteFixture('text-expressions', textCase({ kind: 'canonical', ast: { kind: 'literal' } })),
-    suiteFixture('ssr', ssrCase({ kind: 'ssr', html: '' })),
+    suiteFixture('ssr', ssrCase({ kind: 'ssr', html: '<div></div>', status: 99 })),
     suiteFixture('ssr', ssrCase({ kind: 'ssr' })),
     suiteFixture('styles', {
       id: 'y2',

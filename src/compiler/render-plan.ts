@@ -3,7 +3,7 @@ import { expressionErrorToDiagnostic, isExpressionError } from '../expressions/e
 import { isLiteralPrimitive } from '../expressions/ast.ts';
 import { evaluateExpression } from '../expressions/evaluate.ts';
 import type { EvaluateHost, Expression, ExpressionScope } from '../expressions/types.ts';
-import { makeDiagnostic, isPlainObject, type JsonRecord } from '../validation/common.ts';
+import { hasForbiddenSegment, makeDiagnostic, isPlainObject, type JsonRecord } from '../validation/common.ts';
 import type { NormalizedProfileCapabilities, ProfileId } from '../profile/manifest.ts';
 import { ACTION_TYPE_SET, EFFECT_TYPE_SET, resolveProfileManifest } from '../profile/manifest.ts';
 import type { ValueTypeName } from '../components/manifest.ts';
@@ -18,6 +18,14 @@ import {
   profileSupportsRouter,
 } from '../profile/capabilities.ts';
 import { sanitizeRawHtml, type RawHtmlAllowlist } from '../components/raw-html.ts';
+import { LogicRuntime, logicSourceFromCompiled } from '../runtime/logic.ts';
+import { parseFormPathSegments, resolveLoopFieldPath, type LoopFieldPathContext } from '../runtime/form.ts';
+import {
+  compositeInstancePath,
+  joinValuesPath,
+  readValuesAtPath,
+  stripValuesRoot,
+} from '../form/composite.ts';
 import { resolveStyle } from '../style/resolve.ts';
 import { descriptorToPlan } from './actions.ts';
 import { cloneJson, isJsonValue, type CompiledValue } from './value.ts';
@@ -61,6 +69,7 @@ interface RebaseRule {
 interface RenderContext {
   compiled: CompiledDocument;
   host: EvaluateHost;
+  logicRuntime: LogicRuntime | null;
   profile: ProfileId;
   capabilities: NormalizedProfileCapabilities;
   profileManifest: unknown;
@@ -71,9 +80,53 @@ interface RenderContext {
   nodeCount: number;
   stepCount: number;
   slotCounters: Map<string, number>;
-  callerScopes: Map<string, ExpressionScope>;
+  callerFrames: Map<string, RenderCallerFrame>;
   aborted: boolean;
   abortDiagnostic: Diagnostic | null;
+}
+
+interface RenderLoopFrame {
+  asName: string;
+  arraySegments: string[] | null;
+  itemSegments: string[] | null;
+  index: number;
+  /** Canonical `$for` key for this item (the source index when the key is defaulted). */
+  itemKey: string;
+}
+
+interface RenderCompositeFrame {
+  /** Full values-relative instance path from the document values root. */
+  path: string;
+  /** Instance path relative to the caller values scope. */
+  localPath: string;
+  /** Resolved input values for this composite instance. */
+  inputs: JsonRecord;
+  /** Full path of the caller composite instance ('' at the document root). */
+  callerPath: string;
+  /** Loop context active in the caller scope when the composite was expanded. */
+  callerLoopContext: LoopFieldPathContext | null;
+}
+
+function renderLoopContextOf(loops: readonly RenderLoopFrame[]): LoopFieldPathContext | null {
+  const frame = loops[loops.length - 1];
+  return frame !== undefined && frame.arraySegments !== null && frame.itemSegments !== null
+    ? { arraySegments: frame.arraySegments, itemSegments: frame.itemSegments, index: frame.index }
+    : null;
+}
+
+function resolveCallArgPath(path: string, loops: readonly RenderLoopFrame[]): string {
+  if (!path.startsWith('values.')) return path;
+  const rest = stripValuesRoot(path);
+  if (rest === '') return path;
+  const loopContext = renderLoopContextOf(loops);
+  if (loopContext === null) return path;
+  return `values.${resolveLoopFieldPath(rest, loopContext)}`;
+}
+
+interface RenderCallerFrame {
+  scope: ExpressionScope;
+  loops: readonly RenderLoopFrame[];
+  composite: RenderCompositeFrame | null;
 }
 
 interface RenderPosition {
@@ -81,6 +134,50 @@ interface RenderPosition {
   inherited: RenderFlagSet;
   rebase: readonly RebaseRule[];
   planPath: string;
+  loops: readonly RenderLoopFrame[];
+  composite: RenderCompositeFrame | null;
+}
+
+function renderLoopArraySegments(
+  expression: Expression,
+  loops: readonly RenderLoopFrame[],
+): string[] | null {
+  if (expression.kind !== 'path') return null;
+  const segments = parseFormPathSegments(expression.path);
+  if (segments.length === 0) return null;
+  const root = segments[0] as string;
+  const innermost = loops[loops.length - 1];
+  let valuesSegments: string[];
+  if (root === 'values') {
+    valuesSegments = segments.slice(1);
+  } else if (root === 'args' && segments.length >= 2) {
+    const asName = segments[1] as string;
+    let owner: RenderLoopFrame | undefined;
+    for (let i = loops.length - 1; i >= 0; i -= 1) {
+      if (loops[i]?.asName === asName) {
+        owner = loops[i];
+        break;
+      }
+    }
+    if (owner === undefined || owner.itemSegments === null) return null;
+    valuesSegments = [...owner.itemSegments, ...segments.slice(2)];
+  } else if (root === '$self') {
+    if (innermost === undefined || innermost.itemSegments === null) return null;
+    valuesSegments = [...innermost.itemSegments, ...segments.slice(1)];
+  } else {
+    return null;
+  }
+  const resolved: string[] = [];
+  for (const segment of valuesSegments) {
+    if (segment === '$index') {
+      if (innermost === undefined) return null;
+      resolved.push(String(innermost.index));
+      continue;
+    }
+    if (segment === '$self' || segment === '$parent' || segment === '$root' || segment === '*') return null;
+    resolved.push(segment);
+  }
+  return resolved.length > 0 ? resolved : null;
 }
 
 type EvalOutcome = { ok: true; value: unknown } | { ok: false; diagnostics: Diagnostic[] };
@@ -601,6 +698,7 @@ function renderFor(ctx: RenderContext, node: CompiledForNode, pos: RenderPositio
   }
   const renderedItems: RenderRepeatItem[] = [];
   const seenKeys = new Set<string>();
+  const arraySegments = renderLoopArraySegments(node.items, pos.loops);
   for (const entry of retained) {
     if (ctx.aborted) break;
     const keyOutcome = evaluateAst(ctx, node.itemKey, entry.loopScope, `${baseSource}.$for.key`);
@@ -627,10 +725,17 @@ function renderFor(ctx: RenderContext, node: CompiledForNode, pos: RenderPositio
       ...pos.rebase,
       { marker: node.frame, replacement: `${repeatPath}.${entry.index}` },
     ];
+    const loopFrame: RenderLoopFrame = {
+      asName: node.as,
+      arraySegments,
+      itemSegments: arraySegments !== null ? [...arraySegments, String(entry.index)] : null,
+      index: entry.index,
+      itemKey: canonical,
+    };
     const body = renderNodeList(
       ctx,
       node.children,
-      { ...pos, scope: entry.loopScope, rebase: itemRules },
+      { ...pos, scope: entry.loopScope, rebase: itemRules, loops: [...pos.loops, loopFrame] },
       (index) => (node.children.length === 1 ? itemNodePath : `${itemNodePath}.children[${index}]`),
     );
     if (body.length === 0) continue;
@@ -693,12 +798,14 @@ function renderSlot(ctx: RenderContext, node: CompiledSlotNode, pos: RenderPosit
   let callerRendered: RenderNode[] | undefined;
   if (callerPresent) {
     const ownerKey = node.callOwner !== undefined ? rebaseKey(node.callOwner, pos.rebase) : undefined;
-    const savedScope = ownerKey !== undefined ? ctx.callerScopes.get(ownerKey) : undefined;
-    const callerScope = savedScope ?? pos.scope;
+    const saved = ownerKey !== undefined ? ctx.callerFrames.get(ownerKey) : undefined;
+    const callerScope = saved?.scope ?? pos.scope;
+    const callerLoops = saved?.loops ?? pos.loops;
+    const callerComposite = saved !== undefined ? saved.composite : pos.composite;
     callerRendered = renderNodeList(
       ctx,
       node.callChildren ?? [],
-      { ...pos, scope: shadowArgs(callerScope) },
+      { ...pos, scope: shadowArgs(callerScope), loops: callerLoops, composite: callerComposite },
       (index) => `${pos.planPath}.children[${index}]`,
     );
   }
@@ -874,6 +981,62 @@ function evaluateA11y(
   return { ok: true, value: Object.keys(out).length > 0 ? out : undefined };
 }
 
+function resolvePlanFieldPath(
+  node: CompiledComponentNode,
+  evaluatedProps: JsonRecord,
+  pos: RenderPosition,
+): string | null {
+  const loopContext = renderLoopContextOf(pos.loops);
+  const composite = pos.composite;
+  const localPath = (raw: string): string | null => {
+    const resolved = resolveLoopFieldPath(raw, loopContext);
+    const path = composite !== null ? joinValuesPath(composite.path, resolved) : resolved;
+    return hasForbiddenSegment(path) ? null : path;
+  };
+  const outerPath = (path: string): string | null => {
+    if (!path.startsWith('values.')) return null;
+    let rest = stripValuesRoot(path);
+    if (rest === '') return null;
+    rest = resolveLoopFieldPath(rest, composite !== null ? composite.callerLoopContext : loopContext);
+    if (composite === null) return hasForbiddenSegment(rest) ? null : rest;
+    const resolved = composite.callerPath === '' ? rest : joinValuesPath(composite.callerPath, rest);
+    return hasForbiddenSegment(resolved) ? null : resolved;
+  };
+  const inputName = (path: string): string | null => {
+    if (composite === null || !path.startsWith('args.')) return null;
+    const input = path.slice('args.'.length);
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(input)) return null;
+    const value = composite.inputs[input];
+    return typeof value === 'string' && value !== '' ? value : null;
+  };
+  if (typeof evaluatedProps.name === 'string' && evaluatedProps.name !== '') {
+    return localPath(evaluatedProps.name);
+  }
+  if (evaluatedProps.name === undefined) {
+    for (const binding of node.bindings) {
+      if (binding.prop !== 'name') continue;
+      if (composite !== null) {
+        if (binding.kind === 'forward' && binding.path.startsWith('values.')) {
+          return outerPath(binding.path);
+        }
+        const fromInput = inputName(binding.path);
+        if (fromInput !== null) return localPath(fromInput);
+        if (binding.path.startsWith('args.')) {
+          const value = composite.inputs[binding.path.slice('args.'.length)];
+          return typeof value === 'string' && value !== '' ? localPath(value) : null;
+        }
+        const local = stripValuesRoot(binding.path);
+        if (local !== '') return localPath(local);
+        return null;
+      }
+      const path = stripValuesRoot(binding.path);
+      if (path !== '') return resolveLoopFieldPath(path, loopContext);
+      break;
+    }
+  }
+  return null;
+}
+
 function renderComponent(
   ctx: RenderContext,
   node: CompiledComponentNode,
@@ -956,9 +1119,28 @@ function renderComponent(
   let bindings: Record<string, { path: string; kind: 'bind' | 'forward'; owner: string }> | undefined;
   if (node.bindings.length > 0) {
     bindings = {};
+    const localLoopContext = renderLoopContextOf(pos.loops);
     for (const binding of node.bindings) {
+      let bindingPath = binding.path;
+      if (pos.composite !== null) {
+        if (binding.kind === 'bind' && bindingPath.startsWith('values.')) {
+          const rest = resolveLoopFieldPath(stripValuesRoot(bindingPath), localLoopContext);
+          bindingPath = `values.${joinValuesPath(pos.composite.path, rest)}`;
+        } else if (binding.kind === 'forward') {
+          if (bindingPath.startsWith('values.')) {
+            const rest = resolveLoopFieldPath(
+              stripValuesRoot(bindingPath),
+              pos.composite.callerLoopContext,
+            );
+            bindingPath = `values.${pos.composite.callerPath === '' ? rest : joinValuesPath(pos.composite.callerPath, rest)}`;
+          } else if (binding.prop === 'name' && bindingPath.startsWith('args.')) {
+            const fieldPath = resolvePlanFieldPath(node, evaluatedProps, pos);
+            if (fieldPath !== null) bindingPath = `values.${fieldPath}`;
+          }
+        }
+      }
       bindings[binding.prop] = {
-        path: binding.path,
+        path: bindingPath,
         kind: binding.kind,
         owner: rebaseKey(binding.owner, pos.rebase),
       };
@@ -1037,10 +1219,39 @@ function renderComponent(
     if (eventErrors.length > 0) return errorNodeFrom(key, eventErrors);
   }
 
-  const validationRules =
-    node.validationRules !== undefined && node.validationRules.length > 0
-      ? cloneJson(node.validationRules)
-      : undefined;
+  let resolvedValidationRules: Array<Record<string, unknown>> | undefined;
+  if (node.validationRules !== undefined && node.validationRules.length > 0) {
+    const compositeFrame = pos.composite;
+    if (compositeFrame !== null) {
+      const loopContext = renderLoopContextOf(pos.loops);
+      resolvedValidationRules = [];
+      for (const rule of node.validationRules) {
+        const rawPath = typeof rule.path === 'string' ? rule.path : '';
+        const localPath =
+          node.type === 'ui/form' ? rawPath : resolveLoopFieldPath(rawPath, loopContext);
+        const path = joinValuesPath(compositeFrame.path, localPath);
+        if (hasForbiddenSegment(path)) continue;
+        resolvedValidationRules.push({
+          ...(cloneJson(rule) as Record<string, unknown>),
+          path,
+        });
+      }
+    } else {
+      resolvedValidationRules = (cloneJson(node.validationRules) as Array<Record<string, unknown>>).filter(
+        (rule) => !(typeof rule.path === 'string' && hasForbiddenSegment(rule.path)),
+      );
+    }
+  }
+  if (node.fieldRules !== undefined && node.fieldRules.length > 0) {
+    const fieldPath = resolvePlanFieldPath(node, evaluatedProps, pos);
+    if (fieldPath !== null) {
+      const resolved = node.fieldRules.map((rule) => ({
+        path: fieldPath,
+        ...(cloneJson(rule) as Record<string, unknown>),
+      }));
+      resolvedValidationRules = [...(resolvedValidationRules ?? []), ...resolved];
+    }
+  }
 
   collectI18nWarnings(ctx, node, evaluatedProps, bindProps, planA11y, pos.scope, pos.planPath);
 
@@ -1048,7 +1259,11 @@ function renderComponent(
   if (node.boundary === true) {
     const rawInputs: JsonRecord = {};
     for (const [inputName, callArg] of Object.entries(node.callArgs ?? {})) {
-      const result = evaluateCallArg(ctx, callArg, pos.scope, `${baseSource}.props.${inputName}`);
+      const effectiveCallArg: CompiledValue =
+        callArg.kind === 'bind'
+          ? { kind: 'bind', path: resolveCallArgPath(callArg.path, pos.loops) }
+          : callArg;
+      const result = evaluateCallArg(ctx, effectiveCallArg, pos.scope, `${baseSource}.props.${inputName}`);
       if (!result.ok) return errorNodeFrom(key, result.diagnostics);
       rawInputs[inputName] = result.value;
     }
@@ -1064,19 +1279,34 @@ function renderComponent(
         stateValues[stateKey] = result.value;
       }
     }
+    const localPath = compositeInstancePath(node, pos.loops.map((loop) => loop.itemKey));
+    const callerPath = pos.composite?.path ?? '';
+    const fullPath = joinValuesPath(callerPath, localPath);
+    const existingLocal = readValuesAtPath(pos.scope.values, localPath);
+    const localValues: JsonRecord = {
+      ...stateValues,
+      ...(isPlainObject(existingLocal) ? existingLocal : {}),
+    };
+    const composite: RenderCompositeFrame = {
+      path: fullPath,
+      localPath,
+      inputs,
+      callerPath,
+      callerLoopContext: renderLoopContextOf(pos.loops),
+    };
     const compositeScope: ExpressionScope = {
-      values: stateValues,
+      values: localValues,
       meta: pos.scope.meta ?? {},
       data: pos.scope.data ?? {},
       services: pos.scope.services ?? {},
       permissions: pos.scope.permissions,
       args: inputs,
     };
-    ctx.callerScopes.set(key, pos.scope);
+    ctx.callerFrames.set(key, { scope: pos.scope, loops: pos.loops, composite: pos.composite });
     children = renderNodeList(
       ctx,
       node.children,
-      { ...pos, scope: compositeScope, inherited: nextInherited },
+      { ...pos, scope: compositeScope, composite, loops: [], inherited: nextInherited },
       (index) => `${pos.planPath}.children[${index}]`,
     );
   } else {
@@ -1125,7 +1355,7 @@ function renderComponent(
     planNode.inert = false;
   }
   if (rawHtml !== undefined) planNode.rawHtml = rawHtml;
-  if (validationRules !== undefined) planNode.validationRules = validationRules;
+  if (resolvedValidationRules !== undefined) planNode.validationRules = resolvedValidationRules;
   if (node.dependencies !== undefined && node.dependencies.length > 0) {
     planNode.dependencies = [...node.dependencies];
   }
@@ -1209,9 +1439,35 @@ export function renderPlan(
     attributes: [...compiledAllowlist.attributes],
   };
 
+  const baseHost: EvaluateHost = options.host ?? {};
+  let logicRuntime: LogicRuntime | null = null;
+  if (options.logicRuntime !== undefined) {
+    const explicitLogic = options.logicRuntime.logic;
+    const source =
+      explicitLogic !== undefined
+        ? {
+            computed: explicitLogic.computed,
+            handlers: explicitLogic.handlers,
+            modules: Object.fromEntries(
+              Object.entries(explicitLogic.modules).map(([alias, mod]) => [
+                alias,
+                { computed: mod.computed, handlers: mod.handlers },
+              ]),
+            ),
+          }
+        : logicSourceFromCompiled(compiled);
+    logicRuntime = new LogicRuntime(source, { host: baseHost, modules: options.logicRuntime.modules });
+  } else if (compiled.logic !== undefined) {
+    const hasLogic =
+      Object.keys(compiled.logic.computed).length > 0 ||
+      Object.keys(compiled.logic.handlers).length > 0 ||
+      Object.keys(compiled.logic.modules).length > 0;
+    if (hasLogic) logicRuntime = new LogicRuntime(logicSourceFromCompiled(compiled), { host: baseHost });
+  }
   const ctx: RenderContext = {
     compiled,
-    host: options.host ?? {},
+    host: logicRuntime === null ? baseHost : logicRuntime.hostWithFunctions(baseHost),
+    logicRuntime,
     profile,
     capabilities,
     profileManifest: resolvedProfile.manifest,
@@ -1222,7 +1478,7 @@ export function renderPlan(
     nodeCount: 0,
     stepCount: 0,
     slotCounters: new Map<string, number>(),
-    callerScopes: new Map<string, ExpressionScope>(),
+    callerFrames: new Map<string, RenderCallerFrame>(),
     aborted: false,
     abortDiagnostic: null,
   };
@@ -1271,6 +1527,8 @@ export function renderPlan(
       inherited: { disabled: false, readOnly: false, required: false },
       rebase: [],
       planPath: 'root',
+      loops: [],
+      composite: null,
     });
   } else {
     const stateValues: JsonRecord = {};
@@ -1293,6 +1551,8 @@ export function renderPlan(
       inherited: { disabled: false, readOnly: false, required: false },
       rebase: [],
       planPath: 'root',
+      loops: [],
+      composite: null,
     });
   }
 

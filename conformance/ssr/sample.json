@@ -1,12 +1,12 @@
 {
   "specVersion": "v1",
   "name": "ssrSample",
-  "description": "Minimal web-ssr fixture with expected HTML skeleton and client plan parity. Reference runner reports SKIP until WP-UJ-03/WP-UJ-05.",
+  "description": "web-ssr fixtures: full HTML skeleton and escaping (text/attribute/URL/JSON-LD/island), nested $if/$for/slot control, style CSS, route head merge, status mapping (200/302/303/403/404/500/503), safe render-error fallback, snapshot oversize fail-loud, SSR preload policies and web/web-ssr plan parity. Executed by the reference runner (WP-UJ-04).",
   "suite": "ssr",
   "cases": [
     {
-      "id": "ssr-minimal-01",
-      "description": "ui/text renders a text skeleton in web-ssr",
+      "id": "ssr-minimal-skeleton",
+      "description": "minimal document renders the full HTML skeleton, hydration island and web-ssr plan",
       "document": {
         "name": "mini",
         "root": {
@@ -21,8 +21,56 @@
         "capabilities": {
           "rawHtml": false,
           "layerH": false,
-          "actions": ["local"],
-          "components": ["ui/text"]
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
         }
       },
       "scope": {
@@ -41,7 +89,7 @@
       },
       "expect": {
         "kind": "ssr",
-        "html": "<div data-bc=\"ui/text\">mini.text</div>",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">mini.text</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
         "plan": {
           "profile": "web-ssr",
           "root": {
@@ -58,7 +106,2687 @@
             },
             "inert": true
           }
+        },
+        "status": 200,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-escaping-text-attr-url",
+      "description": "text, attribute, URL and bound input values are HTML escaped",
+      "document": {
+        "name": "esc",
+        "root": {
+          "type": "ui/card",
+          "id": "card\"1",
+          "children": [
+            {
+              "type": "ui/heading",
+              "props": {
+                "text": "Hello <World> & \"all\"",
+                "headingLevel": 2
+              }
+            },
+            {
+              "type": "ui/badge",
+              "props": {
+                "text": "Orders & 'More' <b>"
+              }
+            },
+            {
+              "type": "ui/input-text",
+              "id": "inp\"1",
+              "props": {
+                "name": "customer&\"x\"",
+                "labelKey": "f.<c>",
+                "value": {
+                  "$bind": "values.customer"
+                }
+              }
+            }
+          ]
         }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "customer": "A\"B<C>&'D"
+        },
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\" id=\"card&quot;1\"><h2 data-bc=\"ui/heading\" data-ui-key=\"ui/heading:1\" data-heading-level=\"2\">Hello &lt;World&gt; &amp; &quot;all&quot;</h2><span data-bc=\"ui/badge\" data-ui-key=\"ui/badge:2\">Orders &amp; &#39;More&#39; &lt;b&gt;</span><input data-bc=\"ui/input-text\" data-ui-key=\"ui/input-text:3\" id=\"inp&quot;1\" name=\"customer&amp;&quot;x&quot;\" value=\"A&quot;B&lt;C&gt;&amp;&#39;D\" aria-label=\"f.&lt;c&gt;\"></div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"customer\":\"A\\\"B\\u003cC\\u003e\\u0026'D\"},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "status": 200,
+        "snapshot": {
+          "values": {
+            "customer": "A\"B<C>&'D"
+          },
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-nested-control",
+      "description": "$if/$else, $for with where, slot args and slot fallback render nested control output",
+      "document": {
+        "name": "control",
+        "slots": {
+          "header": {
+            "accept": {
+              "title": {
+                "type": "string",
+                "default": "Default"
+              }
+            },
+            "fallback": {
+              "type": "ui/text",
+              "props": {
+                "text": {
+                  "$expr": "args.title"
+                }
+              }
+            }
+          },
+          "footer": {
+            "fallback": {
+              "type": "ui/text",
+              "props": {
+                "text": "Footer fallback"
+              }
+            }
+          }
+        },
+        "state": {
+          "rows": [
+            {
+              "id": "a",
+              "label": "Alpha",
+              "show": true
+            },
+            {
+              "id": "b",
+              "label": "Beta",
+              "show": false
+            }
+          ]
+        },
+        "root": {
+          "type": "ui/card",
+          "children": [
+            {
+              "$if": "values.show",
+              "then": {
+                "type": "ui/heading",
+                "props": {
+                  "text": "Shown",
+                  "headingLevel": 3
+                }
+              },
+              "else": {
+                "type": "ui/text",
+                "props": {
+                  "text": "Hidden"
+                }
+              }
+            },
+            {
+              "$for": {
+                "items": "values.rows",
+                "as": "row",
+                "key": "args.row.id",
+                "where": "args.row.show"
+              },
+              "children": [
+                {
+                  "type": "ui/text",
+                  "props": {
+                    "text": {
+                      "$expr": "args.row.label"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "$slot": "header",
+              "args": {
+                "title": "Orders"
+              }
+            },
+            {
+              "$slot": "footer"
+            }
+          ]
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "show": true
+        },
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\"><h3 data-bc=\"ui/heading\" data-ui-key=\"ui/heading:2\" data-heading-level=\"3\">Shown</h3><div data-bc=\"ui/text\" data-ui-key=\"ui/text:4.0.0\">Alpha</div><div data-bc=\"ui/text\" data-ui-key=\"ui/text:5\">Orders</div><div data-bc=\"ui/text\" data-ui-key=\"ui/text:6\">Footer fallback</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"show\":true},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "plan": {
+          "profile": "web-ssr",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/heading:2",
+                "type": "ui/heading",
+                "props": {
+                  "text": "Shown",
+                  "headingLevel": 3
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                },
+                "a11y": {
+                  "headingLevel": 3
+                },
+                "inert": true
+              },
+              {
+                "kind": "repeat",
+                "key": "repeat:4",
+                "items": [
+                  {
+                    "key": "a",
+                    "index": 0,
+                    "node": {
+                      "kind": "element",
+                      "key": "ui/text:4.0.0",
+                      "type": "ui/text",
+                      "props": {
+                        "text": "Alpha"
+                      },
+                      "flags": {
+                        "disabled": false,
+                        "readOnly": false,
+                        "required": false
+                      },
+                      "inert": true,
+                      "dependencies": [
+                        "args.row"
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "slot",
+                "key": "slot:header",
+                "name": "header",
+                "children": [
+                  {
+                    "kind": "element",
+                    "key": "ui/text:5",
+                    "type": "ui/text",
+                    "props": {
+                      "text": "Orders"
+                    },
+                    "flags": {
+                      "disabled": false,
+                      "readOnly": false,
+                      "required": false
+                    },
+                    "inert": true,
+                    "dependencies": [
+                      "args.title"
+                    ]
+                  }
+                ],
+                "args": {
+                  "title": "Orders"
+                }
+              },
+              {
+                "kind": "slot",
+                "key": "slot:footer",
+                "name": "footer",
+                "children": [
+                  {
+                    "kind": "element",
+                    "key": "ui/text:6",
+                    "type": "ui/text",
+                    "props": {
+                      "text": "Footer fallback"
+                    },
+                    "flags": {
+                      "disabled": false,
+                      "readOnly": false,
+                      "required": false
+                    },
+                    "inert": true
+                  }
+                ]
+              }
+            ],
+            "inert": true,
+            "dependencies": [
+              "args.row",
+              "args.title",
+              "values.rows",
+              "values.show"
+            ]
+          }
+        },
+        "status": 200,
+        "snapshot": {
+          "values": {
+            "show": true
+          },
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-style-base-css",
+      "description": "base style resolves (className + explicit) and is emitted in the layered data-ui-key stylesheet (not inline); states are emitted in the state layer",
+      "document": {
+        "name": "styled",
+        "root": {
+          "type": "ui/card",
+          "className": "p-4",
+          "style": {
+            "padding": 16,
+            "gap": 8,
+            "states": {
+              "hover": {
+                "padding": 24
+              }
+            }
+          },
+          "children": [
+            {
+              "type": "ui/text",
+              "props": {
+                "text": "styled"
+              }
+            }
+          ]
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><style data-bc-styles>@layer ui-base, ui-state, ui-container, ui-breakpoint;@layer ui-base{[data-ui-key=\"ui/card:0\"]{padding:16px;gap:8px}}@layer ui-state{[data-ui-key=\"ui/card:0\"]:hover{padding:24px}}</style></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\"><div data-bc=\"ui/text\" data-ui-key=\"ui/text:1\">styled</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "plan": {
+          "profile": "web-ssr",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "style": {
+              "base": {
+                "padding": 16,
+                "gap": 8
+              },
+              "states": {
+                "hover": {
+                  "padding": 24
+                }
+              }
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:1",
+                "type": "ui/text",
+                "props": {
+                  "text": "styled"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                },
+                "inert": true
+              }
+            ],
+            "inert": true
+          }
+        },
+        "status": 200,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-button-events-inert",
+      "description": "web-ssr renders event-bearing buttons with inert plan markers and no HTML event attributes",
+      "document": {
+        "name": "inert-button",
+        "root": {
+          "type": "ui/card",
+          "children": [
+            {
+              "type": "ui/button",
+              "id": "save",
+              "props": {
+                "textKey": "actions.save"
+              },
+              "events": {
+                "press": {
+                  "type": "local",
+                  "effects": [
+                    {
+                      "type": "toast",
+                      "messageKey": "saved"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\"><button data-bc=\"ui/button\" data-ui-key=\"ui/button:1\" id=\"save\" type=\"button\">actions.save</button></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "plan": {
+          "profile": "web-ssr",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/button:1",
+                "type": "ui/button",
+                "props": {
+                  "textKey": "actions.save"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                },
+                "id": "save",
+                "events": {
+                  "press": {
+                    "type": "local",
+                    "effects": [
+                      {
+                        "type": "toast",
+                        "messageKey": "saved"
+                      }
+                    ]
+                  }
+                },
+                "inert": true
+              }
+            ],
+            "inert": true
+          }
+        },
+        "status": 200,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-head-merge",
+      "description": "head emits title, description, canonical, robots, Open Graph, Twitter and escaped JSON-LD",
+      "document": {
+        "name": "head-doc",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Hi"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "head": {
+        "title": {
+          "text": "Title <&>"
+        },
+        "meta": {
+          "description": "Desc \"quoted\" & <tag>",
+          "canonical": "https://example.com/a?b=1&c=2",
+          "robots": "noindex"
+        },
+        "openGraph": {
+          "title": "OG <T>",
+          "description": "OG desc"
+        },
+        "twitter": {
+          "card": "summary_large_image",
+          "title": "Tw"
+        },
+        "jsonLd": {
+          "@type": "Thing",
+          "name": "</script><script>alert(1)</script>",
+          "line": "a b"
+        }
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Title &lt;&amp;&gt;</title><meta name=\"description\" content=\"Desc &quot;quoted&quot; &amp; &lt;tag&gt;\"><link rel=\"canonical\" href=\"https://example.com/a?b=1&amp;c=2\"><meta name=\"robots\" content=\"noindex\"><meta property=\"og:title\" content=\"OG &lt;T&gt;\"><meta property=\"og:description\" content=\"OG desc\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:title\" content=\"Tw\"><script type=\"application/ld+json\">{\"@type\":\"Thing\",\"name\":\"\\u003c/script>\\u003cscript>alert(1)\\u003c/script>\",\"line\":\"a\\u2028b\"}</script></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Hi</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "head": {
+          "title": {
+            "text": "Title <&>"
+          },
+          "meta": {
+            "description": "Desc \"quoted\" & <tag>",
+            "canonical": "https://example.com/a?b=1&c=2",
+            "robots": "noindex"
+          },
+          "openGraph": {
+            "title": "OG <T>",
+            "description": "OG desc"
+          },
+          "twitter": {
+            "card": "summary_large_image",
+            "title": "Tw"
+          },
+          "jsonLd": {
+            "@type": "Thing",
+            "name": "</script><script>alert(1)</script>",
+            "line": "a b"
+          }
+        },
+        "status": 200,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-route-requirements-head",
+      "description": "routeRequirements head is emitted when the case supplies no explicit head",
+      "document": {
+        "name": "route-head",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Route head"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "routeRequirements": {
+        "head": {
+          "title": {
+            "text": "Route Title"
+          },
+          "meta": {
+            "description": "Route desc"
+          }
+        }
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Route Title</title><meta name=\"description\" content=\"Route desc\"></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Route head</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "head": {
+          "title": {
+            "text": "Route Title"
+          },
+          "meta": {
+            "description": "Route desc"
+          }
+        },
+        "status": 200,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-head-overrides-route-head",
+      "description": "explicit case head wins over routeRequirements head",
+      "document": {
+        "name": "head-override",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Override"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "head": {
+        "title": {
+          "text": "Explicit"
+        }
+      },
+      "routeRequirements": {
+        "head": {
+          "title": {
+            "text": "Route"
+          }
+        }
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><title>Explicit</title></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Override</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "head": {
+          "title": {
+            "text": "Explicit"
+          }
+        },
+        "status": 200,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-status-302-redirect",
+      "description": "redirect returns status 302 with empty body and Location header",
+      "document": {
+        "name": "r302",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Redirect"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "redirect": {
+        "location": "/login?next=/a&b=<x>"
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "",
+        "status": 302,
+        "location": "/login?next=/a&b=<x>",
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-status-303-redirect-replace",
+      "description": "redirect with replace returns status 303 with empty body and Location header",
+      "document": {
+        "name": "r303",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Redirect"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "redirect": {
+        "location": "/after",
+        "replace": true
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "",
+        "status": 303,
+        "location": "/after",
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-status-403-forbidden",
+      "description": "forbidden route guard maps to status 403",
+      "document": {
+        "name": "s403",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Forbidden"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "forbidden": true,
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Forbidden</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "status": 403,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-status-404-not-found",
+      "description": "not-found route maps to status 404",
+      "document": {
+        "name": "s404",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Not found"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "notFound": true,
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Not found</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "status": 404,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-status-500-error",
+      "description": "explicit error route status maps to 500",
+      "document": {
+        "name": "s500",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Error"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "error": true,
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Error</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "status": 500,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-status-503-guard-timeout",
+      "description": "guard timeout maps to status 503",
+      "document": {
+        "name": "s503",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Unavailable"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "guardTimeout": true,
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Unavailable</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "status": 503,
+        "snapshot": {
+          "values": {},
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-render-error-fallback",
+      "description": "a failing expression renders an accessible escaped diagnostic fallback with SSR_RENDER_ERROR and status 500",
+      "document": {
+        "name": "bad",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$expr": "nosuchFn(values.x)"
+            }
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "x": 1
+        },
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/error\" role=\"alert\" data-bc-error=\"EXPR_CALL_UNKNOWN_FN\">Unknown function &#39;nosuchFn&#39;.</div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"x\":1},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[{\"code\":\"EXPR_CALL_UNKNOWN_FN\",\"message\":\"Unknown function 'nosuchFn'.\",\"severity\":\"error\",\"source\":\"expression\",\"path\":\"root.props.text.$expr\",\"nodePath\":\"call.fn\"},{\"code\":\"SSR_RENDER_ERROR\",\"message\":\"SSR render failed; accessible diagnostic fallback emitted.\",\"severity\":\"error\",\"source\":\"ssr\",\"path\":\"root\"}]}</script></body></html>",
+        "status": 500,
+        "snapshot": {
+          "values": {
+            "x": 1
+          },
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": [
+          "EXPR_CALL_UNKNOWN_FN",
+          "SSR_RENDER_ERROR"
+        ]
+      }
+    },
+    {
+      "id": "ssr-snapshot-island-escaping",
+      "description": "hydration island escapes </script> and U+2028 inside values",
+      "document": {
+        "name": "island",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Island"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "note": "</script><script>alert(1)</script>",
+          "sep": "a b"
+        },
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Island</div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"note\":\"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\",\"sep\":\"a\\u2028b\"},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "status": 200,
+        "snapshot": {
+          "values": {
+            "note": "</script><script>alert(1)</script>",
+            "sep": "a b"
+          },
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-snapshot-oversize",
+      "description": "snapshot larger than maxSnapshotBytes emits UI_SNAPSHOT_TOO_LARGE and an empty island",
+      "document": {
+        "name": "big",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Big"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "payload": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "maxSnapshotBytes": 100,
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Big</div><script type=\"application/json\" data-bc-hydration></script></body></html>",
+        "status": 200,
+        "snapshot": {
+          "values": {
+            "payload": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          "data": {},
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": [
+          "UI_SNAPSHOT_TOO_LARGE"
+        ]
+      }
+    },
+    {
+      "id": "ssr-preload-ssr-both-client",
+      "description": "SSR preload loads ssr/both route sources with hooks inert and skips client sources",
+      "document": {
+        "name": "preload-page",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": {
+              "$expr": "data.profile.name"
+            }
+          }
+        },
+        "dataSources": {
+          "profile": {
+            "source": "values.id",
+            "onStart": [
+              {
+                "type": "setValue",
+                "path": "values.hookRan",
+                "value": "onStart"
+              }
+            ],
+            "onSuccess": [
+              {
+                "type": "setValue",
+                "path": "values.hookRan",
+                "value": "onSuccess"
+              }
+            ]
+          },
+          "draft": {
+            "source": "values.id"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {
+          "id": "u1"
+        },
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "routeRequirements": {
+        "dataSources": [
+          {
+            "key": "profile",
+            "source": "values.id",
+            "preload": "both"
+          },
+          {
+            "key": "draft",
+            "source": "values.id",
+            "preload": "client"
+          }
+        ]
+      },
+      "preload": {
+        "responses": {
+          "profile": {
+            "name": "Ada"
+          },
+          "draft": {
+            "name": "Draft"
+          }
+        }
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Ada</div><script type=\"application/json\" data-bc-hydration>{\"values\":{\"id\":\"u1\"},\"data\":{\"draft\":null,\"profile\":{\"name\":\"Ada\"}},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{\"draft\":{\"status\":\"idle\",\"error\":null,\"requestId\":null},\"profile\":{\"status\":\"success\",\"error\":null,\"requestId\":1}},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "plan": {
+          "profile": "web-ssr",
+          "root": {
+            "kind": "element",
+            "key": "ui/text:0",
+            "type": "ui/text",
+            "props": {
+              "text": "Ada"
+            },
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "inert": true,
+            "dependencies": [
+              "data.profile"
+            ]
+          }
+        },
+        "status": 200,
+        "snapshot": {
+          "values": {
+            "id": "u1"
+          },
+          "data": {
+            "draft": null,
+            "profile": {
+              "name": "Ada"
+            }
+          },
+          "meta": {
+            "mode": "view",
+            "locale": "en",
+            "dir": "ltr",
+            "errors": {},
+            "touched": {},
+            "pending": {},
+            "data": {
+              "draft": {
+                "status": "idle",
+                "error": null,
+                "requestId": null
+              },
+              "profile": {
+                "status": "success",
+                "error": null,
+                "requestId": 1
+              }
+            },
+            "dirty": {}
+          },
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-preload-error-diagnostic",
+      "description": "a rejected preload writes an error status and diagnostic into the snapshot",
+      "document": {
+        "name": "preload-error",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Preload"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "routeRequirements": {
+        "dataSources": [
+          {
+            "key": "detail",
+            "source": "route.detail",
+            "preload": "ssr"
+          }
+        ]
+      },
+      "preload": {
+        "responses": {
+          "detail": {
+            "$reject": true,
+            "code": "DATA_SOURCE_FAILED",
+            "message": "down"
+          }
+        }
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Preload</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{\"detail\":null},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{\"detail\":{\"status\":\"error\",\"error\":{\"code\":\"DATA_SOURCE_FAILED\",\"message\":\"down\"},\"requestId\":1}},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[{\"code\":\"DATA_SOURCE_FAILED\",\"message\":\"down\",\"severity\":\"error\",\"source\":\"language\",\"path\":\"detail\"}]}</script></body></html>",
+        "status": 200,
+        "snapshot": {
+          "values": {},
+          "data": {
+            "detail": null
+          },
+          "meta": {
+            "mode": "view",
+            "locale": "en",
+            "dir": "ltr",
+            "errors": {},
+            "touched": {},
+            "pending": {},
+            "data": {
+              "detail": {
+                "status": "error",
+                "error": {
+                  "code": "DATA_SOURCE_FAILED",
+                  "message": "down"
+                },
+                "requestId": 1
+              }
+            },
+            "dirty": {}
+          },
+          "locale": "en",
+          "dir": "ltr"
+        },
+        "diagnostics": [
+          "DATA_SOURCE_FAILED"
+        ]
+      }
+    },
+    {
+      "id": "ssr-style-layers-css",
+      "description": "SSR emits deterministic layered CSS for base, states, ancestor container queries, breakpoints, transition, animation keyframes and prefers-reduced-motion; base is not inline",
+      "document": {
+        "name": "all-layers",
+        "root": {
+          "type": "ui/card",
+          "id": "card",
+          "style": {
+            "padding": 16,
+            "container": {
+              "name": "card",
+              "type": "inline-size"
+            },
+            "states": {
+              "hover": {
+                "padding": 24
+              }
+            },
+            "breakpoints": {
+              "sm": {
+                "padding": 20
+              },
+              "md": {
+                "padding": 32
+              }
+            },
+            "transition": {
+              "properties": [
+                "padding"
+              ],
+              "duration": 200,
+              "easing": "ease",
+              "reducedMotion": "disable"
+            },
+            "animation": {
+              "name": "fadeIn",
+              "duration": 300,
+              "reducedMotion": "disable"
+            }
+          },
+          "children": [
+            {
+              "type": "ui/text",
+              "props": {
+                "text": "x"
+              },
+              "style": {
+                "states": {
+                  "focus": {
+                    "gap": 4
+                  }
+                },
+                "animation": {
+                  "name": "spin",
+                  "duration": 100,
+                  "iterations": "infinite",
+                  "reducedMotion": "ignore"
+                },
+                "containerBreakpoints": {
+                  "sm": {
+                    "padding": 20
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {}
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head><style data-bc-styles>@keyframes ui-fadeIn{from{opacity:0}to{opacity:1}}@keyframes ui-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}@layer ui-base, ui-state, ui-container, ui-breakpoint;@layer ui-base{[data-ui-key=\"ui/card:0\"]{padding:16px;container-type:inline-size;container-name:card}}@layer ui-state{[data-ui-key=\"ui/card:0\"]:hover{padding:24px}[data-ui-key=\"ui/text:1\"]:focus{gap:4px}}@layer ui-container{@container card (min-width: 640px){[data-ui-key=\"ui/text:1\"]{padding:20px}}}@layer ui-breakpoint{@media (min-width: 640px){[data-ui-key=\"ui/card:0\"]{padding:20px}}@media (min-width: 768px){[data-ui-key=\"ui/card:0\"]{padding:32px}}}@media (prefers-reduced-motion: no-preference){[data-ui-key=\"ui/card:0\"]{transition-property:padding;transition-duration:200ms;transition-timing-function:ease;transition-delay:0ms}}@media (prefers-reduced-motion: no-preference){[data-ui-key=\"ui/card:0\"]{animation:ui-fadeIn 300ms ease 0ms 1 normal}}[data-ui-key=\"ui/text:1\"]{animation:ui-spin 100ms ease 0ms infinite normal}</style></head><body><div data-bc=\"ui/card\" data-ui-key=\"ui/card:0\" id=\"card\"><div data-bc=\"ui/text\" data-ui-key=\"ui/text:1\">x</div></div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{},\"dirty\":{}},\"permissions\":{},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[]}</script></body></html>",
+        "status": 200,
+        "plan": {
+          "profile": "web-ssr",
+          "root": {
+            "kind": "element",
+            "key": "ui/card:0",
+            "type": "ui/card",
+            "props": {},
+            "flags": {
+              "disabled": false,
+              "readOnly": false,
+              "required": false
+            },
+            "id": "card",
+            "style": {
+              "base": {
+                "padding": 16
+              },
+              "states": {
+                "hover": {
+                  "padding": 24
+                }
+              },
+              "breakpoints": {
+                "sm": {
+                  "padding": 20
+                },
+                "md": {
+                  "padding": 32
+                }
+              },
+              "container": {
+                "name": "card",
+                "type": "inline-size"
+              },
+              "transition": {
+                "properties": [
+                  "padding"
+                ],
+                "duration": 200,
+                "easing": "ease",
+                "reducedMotion": "disable"
+              },
+              "animation": {
+                "name": "fadeIn",
+                "duration": 300,
+                "reducedMotion": "disable"
+              }
+            },
+            "children": [
+              {
+                "kind": "element",
+                "key": "ui/text:1",
+                "type": "ui/text",
+                "props": {
+                  "text": "x"
+                },
+                "flags": {
+                  "disabled": false,
+                  "readOnly": false,
+                  "required": false
+                },
+                "style": {
+                  "states": {
+                    "focus": {
+                      "gap": 4
+                    }
+                  },
+                  "containerBreakpoints": {
+                    "sm": {
+                      "padding": 20
+                    }
+                  },
+                  "animation": {
+                    "name": "spin",
+                    "duration": 100,
+                    "iterations": "infinite",
+                    "reducedMotion": "ignore"
+                  }
+                },
+                "inert": true
+              }
+            ],
+            "inert": true
+          }
+        },
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "ssr-preload-permission-denied",
+      "description": "SSR preload enforces permissions.allowedDataKeys: denied key never reaches the loader, writes EXPR_PATH_UNAUTHORIZED error meta/diagnostic and leaks no payload",
+      "document": {
+        "name": "preload-denied",
+        "root": {
+          "type": "ui/text",
+          "props": {
+            "text": "Denied"
+          }
+        }
+      },
+      "manifest": {
+        "profile": "web-ssr",
+        "capabilities": {
+          "rawHtml": false,
+          "layerH": false,
+          "actions": [
+            "local"
+          ],
+          "effects": [
+            "setValue",
+            "setMeta",
+            "setError",
+            "resetForm",
+            "refreshDataSource",
+            "invalidateKey",
+            "toast",
+            "navigate",
+            "emit",
+            "focus",
+            "scrollTo",
+            "measure"
+          ],
+          "components": [
+            "ui/text",
+            "ui/heading",
+            "ui/button",
+            "ui/card",
+            "ui/input-text",
+            "ui/image",
+            "ui/link",
+            "ui/alert",
+            "ui/badge"
+          ],
+          "styles": {
+            "reactive": true,
+            "states": [
+              "hover",
+              "focus",
+              "focusVisible",
+              "active",
+              "disabled",
+              "selected",
+              "invalid"
+            ],
+            "breakpoints": [
+              "sm",
+              "md",
+              "lg",
+              "xl"
+            ],
+            "containerQueries": true,
+            "transitions": true,
+            "animations": true,
+            "printBreaks": false
+          }
+        }
+      },
+      "scope": {
+        "values": {},
+        "meta": {
+          "mode": "view",
+          "locale": "en",
+          "dir": "ltr",
+          "errors": {},
+          "touched": {},
+          "pending": {},
+          "data": {}
+        },
+        "data": {},
+        "permissions": {
+          "allowedDataKeys": []
+        }
+      },
+      "routeRequirements": {
+        "dataSources": [
+          {
+            "key": "detail",
+            "source": "route.detail",
+            "preload": "ssr"
+          }
+        ]
+      },
+      "preload": {
+        "responses": {
+          "detail": {
+            "name": "secret"
+          }
+        }
+      },
+      "expect": {
+        "kind": "ssr",
+        "html": "<html lang=\"en\" dir=\"ltr\"><head></head><body><div data-bc=\"ui/text\" data-ui-key=\"ui/text:0\">Denied</div><script type=\"application/json\" data-bc-hydration>{\"values\":{},\"data\":{\"detail\":null},\"meta\":{\"mode\":\"view\",\"locale\":\"en\",\"dir\":\"ltr\",\"errors\":{},\"touched\":{},\"pending\":{},\"data\":{\"detail\":{\"status\":\"error\",\"error\":{\"code\":\"EXPR_PATH_UNAUTHORIZED\",\"message\":\"Data source 'detail' is not permitted.\"},\"requestId\":1}},\"dirty\":{}},\"permissions\":{\"allowedDataKeys\":[]},\"locale\":\"en\",\"dir\":\"ltr\",\"clock\":1767225600000,\"diagnostics\":[{\"code\":\"EXPR_PATH_UNAUTHORIZED\",\"message\":\"Data source 'detail' is not permitted.\",\"severity\":\"error\",\"source\":\"expression\",\"path\":\"detail\"}]}</script></body></html>",
+        "status": 200,
+        "diagnostics": [
+          "EXPR_PATH_UNAUTHORIZED"
+        ]
       }
     }
   ]

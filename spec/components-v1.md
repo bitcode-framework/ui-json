@@ -385,6 +385,9 @@ grammar as document `dataSources` keys, `spec/data-v1.md`) to
   `UI_SLOT_MISSING`).
 - A `$slot` outlet is not a component node and inherits no `style`/`id`/`a11y`/`events` from the
   caller.
+- Caller content rendered through a `$slot` outlet stays in the caller frame: its expressions,
+  bindings, form ownership, validation rules and enclosing `$for` item context resolve against the
+  caller's scope, not the composite's local values scope (`spec/data-v1.md` §7.3).
 - `$slot` inside a `$for` subtree is governed by §5.3 (allowed only for scoped slots with args).
 
 ### 5.3 Scoped slots and `accept`
@@ -477,7 +480,9 @@ default `a11y`; composite manifests do not (root node `a11y` is the source; comp
 - Multi-root composite: `root` may be an array; caller `props`/`events`/`a11y`/`style`/`id` stay on
   the caller node, `$bind` forwarding only through bindable `inputs`, and the root array adds no
   visual wrapper (RenderPlan `fragment`).
-- Instance identity inside `$for`: `<id>#<itemKey>` when the node has an `id`.
+- Instance identity inside `$for`: `<id>#<itemKey>` when the node has an `id`; a composite without
+  an `id` uses its stable structural id, and every enclosing `$for` appends `#<itemKey>`
+  (`spec/data-v1.md` §7.3).
 
 ## 7. Baseline `ui/*` catalog (v1 locked set)
 

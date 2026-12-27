@@ -469,7 +469,19 @@ function validateLogicCase(
 ): void {
   checkClosed(
     caseValue,
-    ['id', 'description', 'notes', 'target', 'modules', 'export', 'args', 'scope', 'expect'],
+    [
+      'id',
+      'description',
+      'notes',
+      'target',
+      'modules',
+      'export',
+      'args',
+      'scope',
+      'uses',
+      'callActions',
+      'expect',
+    ],
     label,
     errors,
   );
@@ -496,6 +508,43 @@ function validateLogicCase(
     }
   }
   if (hasOwn(caseValue, 'scope')) validateScope(caseValue.scope, `${label}.scope`, errors);
+  if (hasOwn(caseValue, 'uses')) {
+    if (!isPlainRecord(caseValue.uses) || Object.keys(caseValue.uses).length === 0) {
+      errors.push(`${label}.uses: must be a non-empty object`);
+    } else {
+      for (const [alias, pin] of Object.entries(caseValue.uses)) {
+        const pinLabel = `${label}.uses['${alias}']`;
+        if (!isPlainRecord(pin)) {
+          errors.push(`${pinLabel}: must be an object`);
+          continue;
+        }
+        checkClosed(pin, ['path', 'version', 'sha256'], pinLabel, errors);
+        if (typeof pin.path !== 'string' || pin.path.length === 0) {
+          errors.push(`${pinLabel}.path: must be a non-empty string`);
+        }
+        if (hasOwn(pin, 'version') && (typeof pin.version !== 'string' || pin.version.length === 0)) {
+          errors.push(`${pinLabel}.version: must be a non-empty string`);
+        }
+        if (
+          hasOwn(pin, 'sha256') &&
+          (typeof pin.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(pin.sha256))
+        ) {
+          errors.push(`${pinLabel}.sha256: must be 64 lowercase hex characters`);
+        }
+      }
+    }
+  }
+  if (hasOwn(caseValue, 'callActions')) {
+    if (!isPlainRecord(caseValue.callActions) || Object.keys(caseValue.callActions).length === 0) {
+      errors.push(`${label}.callActions: must be a non-empty object`);
+    } else {
+      for (const [key, result] of Object.entries(caseValue.callActions)) {
+        if (!isPlainRecord(result)) {
+          errors.push(`${label}.callActions['${key}']: must be an object`);
+        }
+      }
+    }
+  }
   validateCommonCaseFields(caseValue, label, errors);
 }
 
@@ -593,7 +642,18 @@ function validateActionCase(
 ): void {
   checkClosed(
     caseValue,
-    ['id', 'description', 'notes', 'document', 'profile', 'scope', 'trigger', 'action', 'expect'],
+    [
+      'id',
+      'description',
+      'notes',
+      'document',
+      'profile',
+      'scope',
+      'trigger',
+      'action',
+      'steps',
+      'expect',
+    ],
     label,
     errors,
   );
@@ -612,7 +672,55 @@ function validateActionCase(
   if (hasOwn(caseValue, 'action') && (!isPlainRecord(caseValue.action) || Object.keys(caseValue.action).length === 0)) {
     errors.push(`${label}: action must be a non-empty object`);
   }
+  if (hasOwn(caseValue, 'steps')) {
+    if (!Array.isArray(caseValue.steps) || caseValue.steps.length === 0) {
+      errors.push(`${label}: steps must be a non-empty array`);
+    } else {
+      caseValue.steps.forEach((step, index) => {
+        validateActionStep(step, `${label}.steps[${index}]`, errors);
+      });
+    }
+  }
   validateCommonCaseFields(caseValue, label, errors);
+}
+
+function validateActionStep(step: unknown, label: string, errors: string[]): void {
+  if (!isPlainRecord(step)) {
+    errors.push(`${label}: must be an object`);
+    return;
+  }
+  const type = step.type;
+  if (type === 'dispatch') {
+    checkClosed(step, ['type', 'times', 'await'], label, errors);
+    if (hasOwn(step, 'times') && (typeof step.times !== 'number' || !Number.isInteger(step.times) || step.times < 1)) {
+      errors.push(`${label}.times: must be an integer >= 1`);
+    }
+    if (hasOwn(step, 'await') && typeof step.await !== 'boolean') {
+      errors.push(`${label}.await: must be a boolean`);
+    }
+    return;
+  }
+  if (type === 'resolve' || type === 'reject') {
+    const valueKey = type === 'resolve' ? 'payload' : 'error';
+    checkClosed(step, ['type', 'key', valueKey], label, errors);
+    if (typeof step.key !== 'string' || step.key.length === 0) {
+      errors.push(`${label}.key: must be a non-empty string`);
+    }
+    if (!hasOwn(step, valueKey)) errors.push(`${label}: missing ${valueKey}`);
+    return;
+  }
+  if (type === 'advanceClock') {
+    checkClosed(step, ['type', 'ms'], label, errors);
+    if (typeof step.ms !== 'number' || !Number.isInteger(step.ms) || step.ms < 0) {
+      errors.push(`${label}.ms: must be an integer >= 0`);
+    }
+    return;
+  }
+  if (type === 'unmount' || type === 'flush') {
+    checkClosed(step, ['type'], label, errors);
+    return;
+  }
+  errors.push(`${label}: type must be one of dispatch, resolve, reject, advanceClock, unmount, flush`);
 }
 
 function validateRouterCase(
@@ -668,7 +776,7 @@ function validateStyleCase(
   validateCommonCaseFields(caseValue, label, errors);
 }
 
-const DATA_SOURCE_STEPS = new Set(['mount', 'resolve', 'reject', 'refresh', 'setScope', 'unmount']);
+const DATA_SOURCE_STEPS = new Set(['mount', 'resolve', 'reject', 'refresh', 'setScope', 'unmount', 'capture']);
 
 function validateDataSourceCase(
   caseValue: Record<string, unknown>,
@@ -701,10 +809,10 @@ function validateDataSourceCase(
       }
       const type = step.type;
       if (typeof type !== 'string' || !DATA_SOURCE_STEPS.has(type)) {
-        errors.push(`${stepLabel}: type must be one of mount, resolve, reject, refresh, setScope, unmount`);
+        errors.push(`${stepLabel}: type must be one of mount, resolve, reject, refresh, setScope, unmount, capture`);
         return;
       }
-      if (type === 'mount' || type === 'unmount') {
+      if (type === 'mount' || type === 'unmount' || type === 'capture') {
         checkClosed(step, ['type'], stepLabel, errors);
         return;
       }
@@ -807,7 +915,27 @@ function validateSsrCase(
 ): void {
   checkClosed(
     caseValue,
-    ['id', 'description', 'notes', 'document', 'manifest', 'scope', 'expect'],
+    [
+      'id',
+      'description',
+      'notes',
+      'document',
+      'manifest',
+      'scope',
+      'head',
+      'status',
+      'redirect',
+      'guardTimeout',
+      'forbidden',
+      'notFound',
+      'error',
+      'preloadedData',
+      'preloadedMetaData',
+      'preload',
+      'routeRequirements',
+      'maxSnapshotBytes',
+      'expect',
+    ],
     label,
     errors,
   );
@@ -821,6 +949,61 @@ function validateSsrCase(
     errors.push(`${label}: missing scope`);
   } else {
     validateScope(caseValue.scope, `${label}.scope`, errors);
+  }
+  for (const key of ['head', 'preloadedData', 'preloadedMetaData', 'routeRequirements'] as const) {
+    if (hasOwn(caseValue, key) && !isPlainRecord(caseValue[key])) {
+      errors.push(`${label}.${key}: must be an object`);
+    }
+  }
+  if (hasOwn(caseValue, 'status')) validateStatusCode(caseValue.status, label, errors);
+  if (hasOwn(caseValue, 'redirect')) {
+    const redirect = caseValue.redirect;
+    if (!isPlainRecord(redirect)) {
+      errors.push(`${label}.redirect: must be an object`);
+    } else {
+      checkClosed(redirect, ['location', 'replace'], `${label}.redirect`, errors);
+      validateNonEmptyStringField(redirect, 'location', `${label}.redirect`, errors);
+      if (hasOwn(redirect, 'replace') && typeof redirect.replace !== 'boolean') {
+        errors.push(`${label}.redirect.replace: must be a boolean`);
+      }
+    }
+  }
+  for (const key of ['guardTimeout', 'forbidden', 'notFound', 'error'] as const) {
+    if (hasOwn(caseValue, key) && typeof caseValue[key] !== 'boolean') {
+      errors.push(`${label}.${key}: must be a boolean`);
+    }
+  }
+  if (hasOwn(caseValue, 'preload')) {
+    const preload = caseValue.preload;
+    if (!isPlainRecord(preload)) {
+      errors.push(`${label}.preload: must be an object`);
+    } else {
+      checkClosed(preload, ['responses', 'policy'], `${label}.preload`, errors);
+      if (hasOwn(preload, 'responses') && !isPlainRecord(preload.responses)) {
+        errors.push(`${label}.preload.responses: must be an object`);
+      }
+      if (hasOwn(preload, 'policy')) {
+        const policy = preload.policy;
+        if (!isPlainRecord(policy)) {
+          errors.push(`${label}.preload.policy: must be an object`);
+        } else {
+          for (const [key, value] of Object.entries(policy)) {
+            if (value !== 'ssr' && value !== 'both' && value !== 'client') {
+              errors.push(`${label}.preload.policy['${key}']: must be ssr, both or client`);
+            }
+          }
+        }
+      }
+    }
+  }
+  if (
+    hasOwn(caseValue, 'maxSnapshotBytes') &&
+    (typeof caseValue.maxSnapshotBytes !== 'number' ||
+      !Number.isInteger(caseValue.maxSnapshotBytes) ||
+      caseValue.maxSnapshotBytes < 1 ||
+      caseValue.maxSnapshotBytes > 8388608)
+  ) {
+    errors.push(`${label}.maxSnapshotBytes: must be an integer between 1 and 8388608`);
   }
   validateCommonCaseFields(caseValue, label, errors);
 }
@@ -1018,12 +1201,12 @@ function validateExpect(expect: unknown, label: string, errors: string[]): void 
     case 'ssr':
       checkClosed(
         expect,
-        ['kind', 'html', 'plan', 'head', 'status', 'snapshot', 'diagnostics'],
+        ['kind', 'html', 'plan', 'head', 'status', 'location', 'snapshot', 'diagnostics'],
         label,
         errors,
       );
-      if (typeof expect.html !== 'string' || expect.html.length === 0) {
-        errors.push(`${label}: html must be a non-empty string`);
+      if (typeof expect.html !== 'string') {
+        errors.push(`${label}: html must be a string`);
       }
       if (hasOwn(expect, 'plan') && !isJsonValue(expect.plan)) {
         errors.push(`${label}: plan must be a JSON value`);
@@ -1032,6 +1215,9 @@ function validateExpect(expect: unknown, label: string, errors: string[]): void 
         errors.push(`${label}: head must be an object`);
       }
       if (hasOwn(expect, 'status')) validateStatusCode(expect.status, label, errors);
+      if (hasOwn(expect, 'location') && (typeof expect.location !== 'string' || expect.location.length === 0)) {
+        errors.push(`${label}.location: must be a non-empty string`);
+      }
       if (hasOwn(expect, 'snapshot') && !isJsonValue(expect.snapshot)) {
         errors.push(`${label}: snapshot must be a JSON value`);
       }
@@ -1040,11 +1226,18 @@ function validateExpect(expect: unknown, label: string, errors: string[]): void 
       }
       return;
     case 'actions':
-      checkClosed(expect, ['kind', 'events'], label, errors);
+      checkClosed(expect, ['kind', 'events', 'calls', 'state', 'diagnostics'], label, errors);
       if (!Array.isArray(expect.events) || expect.events.length === 0) {
         errors.push(`${label}: events must be a non-empty array`);
       } else if (!expect.events.every((entry) => isPlainRecord(entry))) {
         errors.push(`${label}: events entries must be objects`);
+      }
+      if (hasOwn(expect, 'calls')) validateStringArrayField(expect, 'calls', label, errors);
+      if (hasOwn(expect, 'state') && !isPlainRecord(expect.state)) {
+        errors.push(`${label}: state must be an object`);
+      }
+      if (hasOwn(expect, 'diagnostics')) {
+        validateCodeList(expect.diagnostics, `${label}.diagnostics`, errors);
       }
       return;
     case 'route': {
@@ -1143,7 +1336,10 @@ function validateExpect(expect: unknown, label: string, errors: string[]): void 
       }
       return;
     case 'trace':
-      checkClosed(expect, ['kind', 'trace'], label, errors);
+      checkClosed(expect, ['kind', 'trace', 'diagnostics'], label, errors);
+      if (hasOwn(expect, 'diagnostics')) {
+        validateCodeList(expect.diagnostics, `${label}.diagnostics`, errors);
+      }
       if (!Array.isArray(expect.trace) || expect.trace.length === 0) {
         errors.push(`${label}: trace must be a non-empty array`);
         return;

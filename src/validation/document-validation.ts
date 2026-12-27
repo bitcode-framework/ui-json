@@ -1029,9 +1029,13 @@ export function validateDocument(
         collectValueWrappers(effect.meta, `${p}.meta`);
         break;
       }
-      case 'setError':
+      case 'setError': {
+        if (typeof effect.path === 'string' && hasForbiddenSegment(effect.path)) {
+          add('FORM_PATH_INVALID', `${p}.path`);
+        }
         collectValueWrappers(effect.error, `${p}.error`);
         break;
+      }
       case 'refreshDataSource':
       case 'invalidateKey':
         if (typeof effect.key === 'string' && !Object.hasOwn(docDataSources, effect.key)) {
@@ -1472,7 +1476,7 @@ export function validateDocument(
       }
     }
     if (Object.hasOwn(props, 'rules')) {
-      const fieldPath = typeof props.name === 'string' && props.name.length > 0 ? props.name : 'field';
+      const fieldPath = typeof props.name === 'string' ? props.name : '';
       const compiled = compileFieldRules(props.rules, fieldPath, `${p}.props.rules`, {
         resolveValidator: resolveValidatorStatus,
       });
@@ -1594,7 +1598,9 @@ export function validateDocument(
       const declaresContainer =
         isPlainObject(node.style) && isPlainObject(node.style.container);
       if (node.style !== undefined) {
-        checkStyle(node.style, `${p}.style`, ctx.hasAncestorContainer || declaresContainer);
+        // style-v1 §6.1: containerBreakpoints measures the nearest ANCESTOR container; a node's
+        // own `container` declaration never satisfies its own containerBreakpoints.
+        checkStyle(node.style, `${p}.style`, ctx.hasAncestorContainer);
       }
       if (node.className !== undefined) {
         checkClassName(node.className, `${p}.className`);

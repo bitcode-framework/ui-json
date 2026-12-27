@@ -250,7 +250,13 @@ The closed state set is:
 
 - Web/web-ssr emit state layers as CSS pseudo-class/attribute selectors keyed by the deterministic
   node key (never by DOM `id`; document `id` is not a selector). The same stylesheet is produced by
-  SSR and the client so hydration has one source of truth.
+  SSR and the client so hydration has one source of truth. Every style layer is emitted in that
+  stylesheet, base included; the base layer is never emitted as an inline `style` attribute.
+  Web values follow the §2 mapping: logical lengths emit `<n>px`, `opacity`/`lineHeight` stay
+  unitless, `fontWeight` maps to `400`/`500`/`600`/`700`, sizing accepts bounded percentage
+  strings, and sizing properties emit `box-sizing: border-box`. CSS cascade layers are declared in
+  §8 order (`@layer ui-base, ui-state, ui-container, ui-breakpoint;`) so the browser cascade
+  preserves the §8 precedence.
 - Flutter/RN evaluate state at runtime through their widget/primitive state props and the mapping
   table; states unavailable for a platform/component are fail-loud (`PROFILE_STYLE_UNSUPPORTED`)
   when the host capability manifest does not declare them. There is no silent drop.
@@ -285,11 +291,17 @@ The closed state set is:
 A component node becomes a query container with the top-level reserved `container` key:
 
 ```json
-"style": {
-  "container": { "name": "card", "type": "inline-size" },
-  "containerBreakpoints": {
-    "sm": { "flexDirection": "column" }
-  }
+"root": {
+  "type": "ui/card",
+  "style": { "container": { "name": "card", "type": "inline-size" } },
+  "children": [{
+    "type": "ui/text",
+    "style": {
+      "containerBreakpoints": {
+        "sm": { "fontWeight": "semibold" }
+      }
+    }
+  }]
 }
 ```
 
@@ -305,7 +317,10 @@ A component node becomes a query container with the top-level reserved `containe
   without an ancestor container. Values/validation match §3.
 - Web / web-ssr emit `@container [<name>] (min-width: <N>px)` rules using the same node-key
   selectors and deterministic stylesheet as §6. The `container` declaration emits
-  `container-type: inline-size` (and `container-name: <name>` when given).
+  `container-type: inline-size` (and `container-name: <name>` when given). A rule always targets
+  the nearest ancestor container: a node's own `container` never satisfies its own
+  `containerBreakpoints`, anonymous ancestors emit `@container (min-width: <N>px)` without a
+  name, and no `@container` rule is emitted when no ancestor container exists.
 - Flutter uses a `LayoutBuilder` at each container node and propagates the container width to
   descendants; React Native uses `onLayout` width at each container node. Both evaluate layers in
   ascending order per property like viewport breakpoints.
@@ -372,7 +387,9 @@ component default < variant/recipe < className < explicit style base < state lay
 
 - Merge is per property; there is no CSS cascade or selector specificity. A later layer replaces
   the earlier layer's value for the same property; properties not set in a layer remain from the
-  previous layer.
+  previous layer. In the web/web-ssr stylesheet this ordering is expressed with CSS cascade layers
+  declared `@layer ui-base, ui-state, ui-container, ui-breakpoint;` in ascending precedence; the
+  keyframes for animations precede the rules, motion rules follow the layered rules.
 - `className` utilities populate the base, state, containerBreakpoints and breakpoints layers
   (§11); explicit `style` base and layers always win over className for the same property.
 - Inside `states`, the named state overrides the merged base. Inside `containerBreakpoints` and

@@ -63,6 +63,8 @@ export interface CompiledComponentNode {
   bindings: CompiledBinding[];
   flags: CompiledFlags;
   validationRules?: Array<Record<string, unknown>>;
+  /** Field-level rules for a dynamic `name` (`$expr`/`$bind`); the field path is resolved per render/scope. */
+  fieldRules?: Array<Record<string, unknown>>;
   rawHtml?: SanitizedRawHtml;
   dependencies?: string[];
   profiles: ProfileId[];
@@ -180,6 +182,18 @@ export interface CompiledRawHtmlAllowlist {
   attributes: string[];
 }
 
+export interface CompiledLogicModule {
+  computed: Record<string, unknown>;
+  handlers: Record<string, unknown>;
+}
+
+export interface CompiledLogic {
+  computed: Record<string, unknown>;
+  handlers: Record<string, unknown>;
+  /** External modules resolved from `uses` at compile time, keyed by alias. */
+  modules: Record<string, CompiledLogicModule>;
+}
+
 export interface CompiledDocument {
   document: { name: string };
   profileSet: ProfileId[];
@@ -191,6 +205,8 @@ export interface CompiledDocument {
   diagnostics: Diagnostic[];
   state?: Record<string, CompiledValue>;
   inputs?: Record<string, CompiledInputDeclaration>;
+  /** Inline document logic + resolved `uses` modules (WP-UJ-04 runtime input). */
+  logic?: CompiledLogic;
 }
 
 export interface CompiledRouteRequirementsInput {
@@ -288,6 +304,13 @@ export interface RouterPlanMetaInput {
   [key: string]: unknown;
 }
 
+export interface RenderPlanLogicOptions {
+  /** Inline logic + resolved `uses` modules. Defaults to `CompiledDocument.logic`. */
+  logic?: CompiledLogic;
+  /** External module contents keyed by local path (re-resolved when `logic` is absent). */
+  modules?: Record<string, unknown>;
+}
+
 export interface RenderPlanOptions {
   profile: string;
   profileManifest?: unknown;
@@ -297,6 +320,8 @@ export interface RenderPlanOptions {
   tokens?: readonly string[] | ReadonlySet<string>;
   i18nCatalog?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   rawHtmlAllowlist?: RawHtmlAllowlist;
+  /** WP-UJ-04: evaluate document computed calls (`name(...)` / `alias.export(...)`) while rendering. */
+  logicRuntime?: RenderPlanLogicOptions;
 }
 
 export interface RenderPlanResult {

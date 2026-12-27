@@ -177,13 +177,11 @@ function collectCompiledNodeDeps(
         for (const param of Object.values(node.a11y.labelParams ?? {})) collectValueDeps(param, out, calls);
         for (const param of Object.values(node.a11y.descriptionParams ?? {})) collectValueDeps(param, out, calls);
       }
-      if (node.validationRules !== undefined) {
-        for (const rule of node.validationRules) {
-          if (isPlainObject(rule) && isPlainObject(rule.when) && Object.hasOwn(rule.when, '$expr')) {
-            collectExpressionDeps(rule.when.$expr, out, calls, false);
-          }
-          if (isPlainObject(rule) && rule.params !== undefined) collectRawWrappers(rule.params, out, calls);
+      for (const rule of [...(node.validationRules ?? []), ...(node.fieldRules ?? [])]) {
+        if (isPlainObject(rule) && isPlainObject(rule.when) && Object.hasOwn(rule.when, '$expr')) {
+          collectExpressionDeps(rule.when.$expr, out, calls, false);
         }
+        if (isPlainObject(rule) && rule.params !== undefined) collectRawWrappers(rule.params, out, calls);
       }
       if (node.callArgs !== undefined) {
         for (const arg of Object.values(node.callArgs)) collectValueDeps(arg, out, calls);

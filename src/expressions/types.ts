@@ -82,11 +82,25 @@ export interface NestedBindings {
   $index?: unknown;
 }
 
+/** Document-logic call resolved by the runtime (`src/runtime/logic.ts`), never by the evaluator itself. */
+export interface LogicFunctionCall {
+  /** Evaluated positional arguments. */
+  args: readonly unknown[];
+  /** Scope captured at the call site (node/dispatch scope). */
+  scope: ExpressionScope;
+}
+
 export interface EvaluateHost {
   now?: () => Date | string;
   locale?: string;
   nested?: NestedBindings;
   platformFunctions?: Iterable<string>;
+  /**
+   * Document computed calls (`name(...)` / `alias.export(...)`). When provided, the evaluator
+   * resolves those names through this hook instead of rejecting them; unknown names still fail
+   * loud. The hook must throw an `ExpressionError` (or any error) to fail the call.
+   */
+  functions?: Readonly<Record<string, (call: LogicFunctionCall) => unknown>>;
   i18nCatalog?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   i18nPluralRules?: (locale: string, count: number) => string;
   diagnosticSink?: (diagnostic: Diagnostic) => void;
@@ -94,6 +108,8 @@ export interface EvaluateHost {
 
 export interface ValidateExpressionOptions {
   platformFunctions?: Iterable<string>;
+  /** Document-logic call names the validator must accept in addition to builtins. */
+  allowedFunctions?: Iterable<string>;
 }
 
 export interface ExpressionValidationResult {

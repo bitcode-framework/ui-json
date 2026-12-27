@@ -1842,3 +1842,36 @@ test('diagnostics expression registry matches canonical EXPRESSION_ERROR_CODES a
     '§4.6 notes generated validation entry codes are not registry codes',
   );
 });
+
+test('setError effect paths reject reserved prototype segments in schema', () => {
+  const actionDoc = (pathValue) =>
+    miniDoc({
+      state: { x: '' },
+      root: {
+        type: 'ui/button',
+        props: { textKey: 'b.t' },
+        events: {
+          press: [{ type: 'local', effects: [{ type: 'setError', path: pathValue, error: null }] }],
+        },
+      },
+    });
+  for (const badPath of [
+    '__proto__',
+    '__proto__.x',
+    '__proto__[0]',
+    'constructor.x',
+    'constructor[0]',
+    'prototype.x',
+    'prototype[0].x',
+    'box[__proto__].polluted',
+    'box[constructor].x',
+    'box[prototype][x]',
+    'values.box[__proto__].polluted',
+    'box.__proto__.polluted',
+  ]) {
+    assert.equal(validate('ui-json', actionDoc(badPath)), false, `${badPath} should be rejected`);
+  }
+  for (const okPath of ['x', 'box.qty', 'box[0].qty']) {
+    assert.equal(validate('ui-json', actionDoc(okPath)), true, `${okPath} should be valid: ${errors('ui-json')}`);
+  }
+});

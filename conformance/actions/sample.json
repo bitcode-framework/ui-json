@@ -1,14 +1,14 @@
 {
   "specVersion": "v1",
   "name": "actionsSample",
-  "description": "Action fixtures: deterministic ActionResult traces, hooks, timeout/cancel and failed-list stop. Reference runner reports explicit SKIP until action execution is implemented.",
+  "description": "Action fixtures: sequential/stop-on-failure lists, lazy conditionals, hooks order and failure semantics, manual-clock timeout, cancellation, dedup, error mapping, command/ref/handler profiles and adapter dispatch. Executed by the reference runner (WP-UJ-04).",
   "suite": "actions",
   "cases": [
     {
-      "id": "action-local-effects",
-      "description": "local action runs effects in order and records the trace",
+      "id": "actions-local-effects-order",
+      "description": "local action effects run in declared order and mutate values, meta and errors",
       "document": {
-        "name": "action-doc",
+        "name": "actions-doc",
         "root": {
           "type": "ui/button",
           "id": "save",
@@ -21,8 +21,15 @@
                 "type": "local",
                 "effects": [
                   {
+                    "type": "setValue",
+                    "path": "values.seq",
+                    "value": {
+                      "$expr": "string.concat(values.seq, 'a')"
+                    }
+                  },
+                  {
                     "type": "setMeta",
-                    "path": "meta.ui.saved",
+                    "path": "meta.ui",
                     "meta": {
                       "$literal": {
                         "saved": true
@@ -30,11 +37,106 @@
                     }
                   },
                   {
-                    "type": "toast",
-                    "level": "success",
-                    "messageKey": "saved.message"
+                    "type": "setError",
+                    "path": "email",
+                    "error": {
+                      "$literal": "Email invalid"
+                    }
+                  },
+                  {
+                    "type": "setValue",
+                    "path": "values.seq",
+                    "value": {
+                      "$expr": "string.concat(values.seq, 'b')"
+                    }
                   }
                 ]
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "seq": ""
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": [
+              "save"
+            ]
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {
+            "seq": "ab"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {
+              "email": {
+                "messageKey": "Email invalid"
+              }
+            },
+            "touched": {},
+            "dirty": {
+              "seq": true
+            },
+            "data": {},
+            "ui": {
+              "saved": true
+            }
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-list-sequential",
+      "description": "an action list runs every action in order and exposes each host call",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "run",
+          "props": {
+            "textKey": "run.label"
+          },
+          "events": {
+            "press": [
+              {
+                "type": "operation",
+                "name": "records.first"
+              },
+              {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "setValue",
+                    "path": "values.touched",
+                    "value": "local"
+                  }
+                ]
+              },
+              {
+                "type": "operation",
+                "name": "records.second"
               }
             ]
           }
@@ -54,17 +156,954 @@
         "kind": "actions",
         "events": [
           {
+            "type": "operation",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": [
+              "run"
+            ]
+          },
+          {
             "type": "local",
-            "ok": true
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": [
+              "run"
+            ]
+          },
+          {
+            "type": "operation",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": [
+              "run"
+            ]
           }
+        ],
+        "calls": [
+          "operation:records.first",
+          "operation:records.second"
+        ],
+        "state": {
+          "values": {
+            "touched": "local"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {
+              "touched": true
+            },
+            "data": {}
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-list-stop-on-failure",
+      "description": "a failing action stops the list; later actions and host calls never run",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "run",
+          "props": {
+            "textKey": "run.label"
+          },
+          "events": {
+            "press": [
+              {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "setMeta",
+                    "path": "meta.ui.result",
+                    "meta": {
+                      "$expr": "values.bad"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "operation",
+                "name": "records.never"
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "bad": "not-an-object"
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [
+              {
+                "code": "UI_EFFECT_PATH_ROOT_INVALID"
+              }
+            ],
+            "pending": [
+              "run"
+            ]
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {
+            "bad": "not-an-object"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "UI_EFFECT_PATH_ROOT_INVALID"
         ]
       }
     },
     {
-      "id": "action-operation-timeout",
-      "description": "operation timeout aborts the action and reports ACTION_TIMEOUT",
+      "id": "actions-conditional-lazy",
+      "description": "the unchosen conditional branch is never evaluated (its failing expression never runs)",
       "document": {
-        "name": "timeout-doc",
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "decide",
+          "props": {
+            "textKey": "decide.label"
+          },
+          "events": {
+            "press": [
+              {
+                "if": "values.enabled",
+                "then": {
+                  "type": "local",
+                  "effects": [
+                    {
+                      "type": "setValue",
+                      "path": "values.bad",
+                      "value": {
+                        "$expr": "values.missing.deep"
+                      }
+                    }
+                  ]
+                },
+                "else": {
+                  "type": "local",
+                  "effects": [
+                    {
+                      "type": "setValue",
+                      "path": "values.taken",
+                      "value": "else"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "enabled": false
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": [
+              "decide"
+            ]
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {
+            "enabled": false,
+            "taken": "else"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {
+              "taken": true
+            },
+            "data": {}
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-hooks-order-success",
+      "description": "hooks run onStart -> effects -> onSuccess -> onSettled with args.result bound",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          },
+          "events": {
+            "press": [
+              {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "setValue",
+                    "path": "values.seq",
+                    "value": {
+                      "$expr": "string.concat(values.seq, 'L')"
+                    }
+                  }
+                ],
+                "onStart": [
+                  {
+                    "type": "setValue",
+                    "path": "values.seq",
+                    "value": {
+                      "$expr": "string.concat(values.seq, 'S')"
+                    }
+                  }
+                ],
+                "onSuccess": [
+                  {
+                    "type": "setValue",
+                    "path": "values.seq",
+                    "value": {
+                      "$expr": "string.concat(values.seq, 'C')"
+                    }
+                  },
+                  {
+                    "type": "setValue",
+                    "path": "values.resultOk",
+                    "value": {
+                      "$expr": "args.result.ok"
+                    }
+                  }
+                ],
+                "onSettled": [
+                  {
+                    "type": "setValue",
+                    "path": "values.seq",
+                    "value": {
+                      "$expr": "string.concat(values.seq, 'T')"
+                    }
+                  },
+                  {
+                    "type": "setValue",
+                    "path": "values.settledOk",
+                    "value": {
+                      "$expr": "args.result.ok"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "seq": ""
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": [],
+            "pending": [
+              "save"
+            ]
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {
+            "seq": "SLCT",
+            "resultOk": true,
+            "settledOk": true
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {
+              "seq": true,
+              "resultOk": true,
+              "settledOk": true
+            },
+            "data": {}
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-hooks-order-error",
+      "description": "a rejected operation runs onStart then onError then onSettled with args.result bound",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "seq": ""
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "operation",
+        "name": "records.save",
+        "onStart": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'S')"
+            }
+          }
+        ],
+        "onError": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'E')"
+            }
+          },
+          {
+            "type": "setValue",
+            "path": "values.errorCode",
+            "value": {
+              "$expr": "args.result.errorList[0].code"
+            }
+          }
+        ],
+        "onSettled": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'T')"
+            }
+          },
+          {
+            "type": "setValue",
+            "path": "values.settledCode",
+            "value": {
+              "$expr": "args.result.errorList[0].code"
+            }
+          }
+        ]
+      },
+      "steps": [
+        {
+          "type": "dispatch",
+          "await": false
+        },
+        {
+          "type": "reject",
+          "key": "records.save",
+          "error": {
+            "code": "HOST_DOWN",
+            "message": "boom"
+          }
+        }
+      ],
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "operation",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [
+              {
+                "code": "HOST_DOWN"
+              }
+            ]
+          }
+        ],
+        "calls": [
+          "operation:records.save"
+        ],
+        "state": {
+          "values": {
+            "seq": "SET",
+            "errorCode": "HOST_DOWN",
+            "settledCode": "HOST_DOWN"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {
+              "seq": true,
+              "errorCode": true,
+              "settledCode": true
+            },
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "HOST_DOWN"
+        ]
+      }
+    },
+    {
+      "id": "actions-hook-failure-semantics",
+      "description": "a failing hook marks the action failed, emits ACTION_EFFECT_FAILED and still runs onSettled",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "bad": "not-an-object"
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "local",
+        "effects": [],
+        "onSuccess": [
+          {
+            "type": "setMeta",
+            "path": "meta.ui.result",
+            "meta": {
+              "$expr": "values.bad"
+            }
+          }
+        ],
+        "onSettled": [
+          {
+            "type": "setValue",
+            "path": "values.settledOk",
+            "value": {
+              "$expr": "args.result.ok"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "local",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [
+              {
+                "code": "ACTION_EFFECT_FAILED"
+              }
+            ]
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {
+            "bad": "not-an-object",
+            "settledOk": false
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {
+              "settledOk": true
+            },
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "ACTION_EFFECT_FAILED",
+          "UI_EFFECT_PATH_ROOT_INVALID"
+        ]
+      }
+    },
+    {
+      "id": "actions-onstart-failure",
+      "description": "a failing onStart stops before the host call and keeps the adapter uncalled",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "bad": "not-an-object"
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "operation",
+        "name": "records.save",
+        "onStart": [
+          {
+            "type": "setMeta",
+            "path": "meta.ui.result",
+            "meta": {
+              "$expr": "values.bad"
+            }
+          }
+        ]
+      },
+      "steps": [
+        {
+          "type": "dispatch"
+        }
+      ],
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "operation",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [
+              {
+                "code": "ACTION_EFFECT_FAILED"
+              }
+            ]
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {
+            "bad": "not-an-object"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "ACTION_EFFECT_FAILED",
+          "UI_EFFECT_PATH_ROOT_INVALID"
+        ]
+      }
+    },
+    {
+      "id": "actions-timeout-with-hooks",
+      "description": "manual clock expiry aborts the operation and still runs onError and onSettled",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "seq": ""
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "operation",
+        "name": "records.save",
+        "timeoutMs": 1000,
+        "onStart": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'S')"
+            }
+          }
+        ],
+        "onError": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'E')"
+            }
+          },
+          {
+            "type": "setValue",
+            "path": "values.errorCode",
+            "value": {
+              "$expr": "args.result.errorList[0].code"
+            }
+          }
+        ],
+        "onSettled": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'T')"
+            }
+          }
+        ]
+      },
+      "steps": [
+        {
+          "type": "dispatch",
+          "await": false
+        },
+        {
+          "type": "advanceClock",
+          "ms": 1000
+        }
+      ],
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "operation",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [
+              {
+                "code": "ACTION_TIMEOUT"
+              }
+            ]
+          }
+        ],
+        "calls": [
+          "operation:records.save"
+        ],
+        "state": {
+          "values": {
+            "seq": "SET",
+            "errorCode": "ACTION_TIMEOUT"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {
+              "seq": true,
+              "errorCode": true
+            },
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "ACTION_TIMEOUT"
+        ]
+      }
+    },
+    {
+      "id": "actions-cancel-unmount",
+      "description": "unmount cancels in-flight actions: no post-cancel hooks, pending cleared",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {
+          "seq": ""
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "operation",
+        "name": "records.save",
+        "onStart": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'S')"
+            }
+          }
+        ],
+        "onError": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'E')"
+            }
+          }
+        ],
+        "onSettled": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'T')"
+            }
+          }
+        ]
+      },
+      "steps": [
+        {
+          "type": "dispatch",
+          "await": false
+        },
+        {
+          "type": "unmount"
+        }
+      ],
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "operation",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [
+              {
+                "code": "ACTION_CANCELLED"
+              }
+            ]
+          }
+        ],
+        "calls": [
+          "operation:records.save"
+        ],
+        "state": {
+          "values": {
+            "seq": "S"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {
+              "seq": true
+            },
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "ACTION_CANCELLED"
+        ]
+      }
+    },
+    {
+      "id": "actions-dedup-same-trigger",
+      "description": "two concurrent dispatches for the same node+trigger share one host call and one pending key",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          },
+          "events": {
+            "press": [
+              {
+                "type": "operation",
+                "name": "records.save"
+              },
+              {
+                "type": "local",
+                "effects": [
+                  {
+                    "type": "setValue",
+                    "path": "values.second",
+                    "value": "ran"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "trigger": "press",
+      "steps": [
+        {
+          "type": "dispatch",
+          "times": 2,
+          "await": false
+        },
+        {
+          "type": "resolve",
+          "key": "records.save",
+          "payload": {
+            "ok": true,
+            "data": {
+              "id": 1
+            },
+            "errors": {},
+            "errorList": []
+          }
+        }
+      ],
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "operation",
+            "ok": true,
+            "data": {
+              "id": 1
+            },
+            "errors": {},
+            "errorList": [],
+            "pending": [
+              "save"
+            ]
+          },
+          {
+            "type": "local",
+            "ok": true,
+            "data": {
+              "id": 1
+            },
+            "errors": {},
+            "errorList": [],
+            "pending": [
+              "save"
+            ]
+          }
+        ],
+        "calls": [
+          "operation:records.save"
+        ],
+        "state": {
+          "values": {},
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-error-mapping",
+      "description": "a failed operation maps server errors and errorList fields into meta.errors",
+      "document": {
+        "name": "actions-doc",
         "root": {
           "type": "ui/button",
           "id": "save",
@@ -77,16 +1116,487 @@
       "scope": {
         "values": {},
         "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
         "permissions": {}
       },
       "action": {
         "type": "operation",
         "name": "records.save",
-        "timeoutMs": 1000
+        "onError": [
+          {
+            "type": "setValue",
+            "path": "values.mapped",
+            "value": {
+              "$expr": "args.result.errors.email"
+            }
+          }
+        ]
+      },
+      "steps": [
+        {
+          "type": "dispatch",
+          "await": false
+        },
+        {
+          "type": "resolve",
+          "key": "records.save",
+          "payload": {
+            "ok": false,
+            "data": null,
+            "errors": {
+              "email": "Email already used"
+            },
+            "errorList": [
+              {
+                "code": "ACTION_FAILED",
+                "field": "email",
+                "message": "duplicate"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "operation",
+            "ok": false,
+            "data": null,
+            "errors": {
+              "email": "Email already used"
+            },
+            "errorList": [
+              {
+                "code": "ACTION_FAILED",
+                "field": "email"
+              }
+            ]
+          }
+        ],
+        "calls": [
+          "operation:records.save"
+        ],
+        "state": {
+          "values": {
+            "mapped": "Email already used"
+          },
+          "meta": {
+            "pending": {},
+            "errors": {
+              "email": {
+                "code": "ACTION_FAILED",
+                "message": "duplicate"
+              }
+            },
+            "touched": {},
+            "dirty": {
+              "mapped": true
+            },
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "ACTION_FAILED"
+        ]
+      }
+    },
+    {
+      "id": "actions-handler-profile-web",
+      "description": "handler action dispatches to the host handler adapter in web",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "handler",
+        "handlerKey": "pricing",
+        "input": {
+          "$literal": {
+            "n": 2
+          }
+        }
       },
       "expect": {
-        "kind": "diagnostic",
-        "code": "ACTION_TIMEOUT"
+        "kind": "actions",
+        "events": [
+          {
+            "type": "handler",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": []
+          }
+        ],
+        "calls": [
+          "handler:pricing"
+        ],
+        "state": {
+          "values": {},
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-command-web",
+      "description": "command action dispatches through the host adapter in web",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "dialogBtn",
+          "props": {
+            "textKey": "dialogBtn.label"
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "command",
+        "target": "dialogBtn",
+        "command": "open",
+        "input": {
+          "$literal": {
+            "wide": true
+          }
+        }
+      },
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "command",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": []
+          }
+        ],
+        "calls": [
+          "command:open"
+        ],
+        "state": {
+          "values": {},
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-command-webssr-inert",
+      "description": "command action is inert in web-ssr: host adapter is never called and hooks never run",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "dialogBtn",
+          "props": {
+            "textKey": "dialogBtn.label"
+          }
+        }
+      },
+      "profile": "web-ssr",
+      "scope": {
+        "values": {
+          "seq": ""
+        },
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "command",
+        "target": "dialogBtn",
+        "command": "open",
+        "onStart": [
+          {
+            "type": "setValue",
+            "path": "values.seq",
+            "value": {
+              "$expr": "string.concat(values.seq, 'S')"
+            }
+          }
+        ]
+      },
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "command",
+            "ok": true,
+            "data": null,
+            "errors": {},
+            "errorList": []
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {
+            "seq": ""
+          },
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-command-email-unsupported",
+      "description": "command action in email is rejected with PROFILE_COMMAND_UNSUPPORTED",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "dialogBtn",
+          "props": {
+            "textKey": "dialogBtn.label"
+          }
+        }
+      },
+      "profile": "email",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "command",
+        "target": "dialogBtn",
+        "command": "open"
+      },
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "command",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [
+              {
+                "code": "PROFILE_COMMAND_UNSUPPORTED"
+              }
+            ]
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {},
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "PROFILE_COMMAND_UNSUPPORTED"
+        ]
+      }
+    },
+    {
+      "id": "actions-ref-handler-arity-a6",
+      "description": "ref action passes an exact-key input object to a multi-param logic handler",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        },
+        "logic": {
+          "handlers": {
+            "add": {
+              "params": [
+                "a",
+                "b"
+              ],
+              "steps": [
+                {
+                  "return": {
+                    "$expr": "args.a + args.b"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "ref",
+        "ref": "add",
+        "input": {
+          "$literal": {
+            "a": 4,
+            "b": 3
+          }
+        }
+      },
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "ref",
+            "ok": true,
+            "data": 7,
+            "errors": {},
+            "errorList": []
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {},
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        }
+      }
+    },
+    {
+      "id": "actions-ref-handler-arity-mismatch",
+      "description": "ref action with an input object missing a declared param reports LOGIC_ARITY_MISMATCH",
+      "document": {
+        "name": "actions-doc",
+        "root": {
+          "type": "ui/button",
+          "id": "save",
+          "props": {
+            "textKey": "save.label"
+          }
+        },
+        "logic": {
+          "handlers": {
+            "add": {
+              "params": [
+                "a",
+                "b"
+              ],
+              "steps": [
+                {
+                  "return": {
+                    "$expr": "args.a + args.b"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "profile": "web",
+      "scope": {
+        "values": {},
+        "meta": {},
+        "data": {},
+        "services": {},
+        "args": {},
+        "permissions": {}
+      },
+      "action": {
+        "type": "ref",
+        "ref": "add",
+        "input": {
+          "$literal": {
+            "a": 4
+          }
+        }
+      },
+      "expect": {
+        "kind": "actions",
+        "events": [
+          {
+            "type": "ref",
+            "ok": false,
+            "data": null,
+            "errors": {},
+            "errorList": [
+              {
+                "code": "LOGIC_ARITY_MISMATCH"
+              }
+            ]
+          }
+        ],
+        "calls": [],
+        "state": {
+          "values": {},
+          "meta": {
+            "pending": {},
+            "errors": {},
+            "touched": {},
+            "dirty": {},
+            "data": {}
+          },
+          "data": {}
+        },
+        "diagnostics": [
+          "LOGIC_ARITY_MISMATCH"
+        ]
       }
     }
   ]

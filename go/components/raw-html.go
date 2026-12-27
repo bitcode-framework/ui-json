@@ -3,6 +3,7 @@ package components
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/bitcode-framework/ui-json/go/expressions"
 )
@@ -102,11 +103,11 @@ var allowedRawHtmlAttributeSet = stringSet(AllowedRawHtmlAttributes)
 var (
 	assetRe                = regexp.MustCompile(`^[a-z0-9][a-z0-9/_.-]*$`)
 	templatingRe           = regexp.MustCompile(`\{\{|\}\}|<%=?|%>`)
-	httpsOriginRe          = regexp.MustCompile(`^https://([^/?#]+)(.*)$`)
+	httpsOriginRe          = regexp.MustCompile(`^https://([^/?#]+)([^\n\r\x{2028}\x{2029}]*)$`)
 	hrefSchemeRe           = regexp.MustCompile(`^(https?):\/\/([^/?#]+)`)
 	rawHTMLAttrNameRe      = regexp.MustCompile(`^[A-Za-z_:][A-Za-z0-9_:.-]*`)
 	rawHTMLTagNameRe       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*`)
-	rawHTMLUnquotedValueRe = regexp.MustCompile(`^[^\s"'=<>` + "`" + `]+`)
+	rawHTMLUnquotedValueRe = regexp.MustCompile(`^[^ \t\n\v\f\r\x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}"'=<>` + "`" + `]+`)
 	rawHTMLIdRe            = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
 )
 
@@ -288,17 +289,24 @@ type tagToken struct {
 	selfClosing bool
 }
 
-func isASCIIWhitespace(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f' || b == '\v'
+// skipJSWhitespace advances past ECMAScript whitespace code points (the set
+// matched by /\s/ in the TS reference).
+func skipJSWhitespace(source string, index int) int {
+	for index < len(source) {
+		r, size := utf8.DecodeRuneInString(source[index:])
+		if !expressions.IsJSWhitespace(r) {
+			break
+		}
+		index += size
+	}
+	return index
 }
 
 func parseRawHtmlAttributes(source string, start int) (attrs []parsedAttribute, end int, errIssue *RawIssue) {
 	attrs = []parsedAttribute{}
 	index := start
 	for index < len(source) {
-		for index < len(source) && isASCIIWhitespace(source[index]) {
-			index++
-		}
+		index = skipJSWhitespace(source, index)
 		if index >= len(source) {
 			issue := rawIssue("UI_RAWHTML_INVALID", "Unclosed tag.")
 			return nil, 0, &issue
@@ -313,15 +321,11 @@ func parseRawHtmlAttributes(source string, start int) (attrs []parsedAttribute, 
 		}
 		name := strings.ToLower(nameMatch)
 		index += len(nameMatch)
-		for index < len(source) && isASCIIWhitespace(source[index]) {
-			index++
-		}
+		index = skipJSWhitespace(source, index)
 		value := ""
 		if index < len(source) && source[index] == '=' {
 			index++
-			for index < len(source) && isASCIIWhitespace(source[index]) {
-				index++
-			}
+			index = skipJSWhitespace(source, index)
 			if index < len(source) && (source[index] == '"' || source[index] == '\'') {
 				quote := source[index]
 				index++
@@ -371,9 +375,7 @@ func tokenizeHTML(html string) ([]tagToken, []RawIssue) {
 		}
 		flushText(lt)
 		cursor := lt + 1
-		for cursor < len(html) && isASCIIWhitespace(html[cursor]) {
-			cursor++
-		}
+		cursor = skipJSWhitespace(html, cursor)
 		if cursor < len(html) && html[cursor] == '/' {
 			cursor++
 			nameMatch := rawHTMLTagNameRe.FindString(html[cursor:])
@@ -381,9 +383,7 @@ func tokenizeHTML(html string) ([]tagToken, []RawIssue) {
 				return nil, []RawIssue{rawIssue("UI_RAWHTML_INVALID", "Malformed closing tag.")}
 			}
 			cursor += len(nameMatch)
-			for cursor < len(html) && isASCIIWhitespace(html[cursor]) {
-				cursor++
-			}
+			cursor = skipJSWhitespace(html, cursor)
 			if cursor >= len(html) || html[cursor] != '>' {
 				return nil, []RawIssue{rawIssue("UI_RAWHTML_INVALID", "Malformed closing tag.")}
 			}

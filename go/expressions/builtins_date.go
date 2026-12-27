@@ -174,6 +174,9 @@ func parseDateArg(fn string, value any, label string, tz string) (int64, error) 
 	if components.hasOffset {
 		return utcMsFromParts(components.year, components.month, components.day, components.hour, components.minute, components.second, components.ms) - components.offsetMs, nil
 	}
+	if tz == "" {
+		tz = "UTC"
+	}
 	loc, ok := loadTimeZone(tz)
 	if !ok {
 		return 0, argError(fn, "invalid timezone '"+tz+"'")
@@ -210,98 +213,6 @@ func isValidDateMs(epoch int64) bool {
 	return math.Abs(float64(epoch)) <= maxDateMs
 }
 
-func monthName(locale string, month int, long bool) string {
-	names := englishMonthsLong
-	if !long {
-		names = englishMonthsShort
-	}
-	if strings.HasPrefix(strings.ToLower(NormalizeLocale(locale)), "de") {
-		if long {
-			names = germanMonthsLong
-		} else {
-			names = germanMonthsShort
-		}
-	} else if strings.HasPrefix(strings.ToLower(NormalizeLocale(locale)), "fr") {
-		if long {
-			names = frenchMonthsLong
-		} else {
-			names = frenchMonthsShort
-		}
-	} else if strings.HasPrefix(strings.ToLower(NormalizeLocale(locale)), "es") {
-		if long {
-			names = spanishMonthsLong
-		} else {
-			names = spanishMonthsShort
-		}
-	} else if strings.HasPrefix(strings.ToLower(NormalizeLocale(locale)), "id") {
-		if long {
-			names = indonesianMonthsLong
-		} else {
-			names = indonesianMonthsShort
-		}
-	}
-	if month < 1 || month > 12 {
-		return ""
-	}
-	return names[month-1]
-}
-
-func weekdayName(locale string, weekday time.Weekday, long bool) string {
-	names := englishWeekdaysLong
-	if !long {
-		names = englishWeekdaysShort
-	}
-	lower := strings.ToLower(NormalizeLocale(locale))
-	if strings.HasPrefix(lower, "de") {
-		if long {
-			names = germanWeekdaysLong
-		} else {
-			names = germanWeekdaysShort
-		}
-	} else if strings.HasPrefix(lower, "fr") {
-		if long {
-			names = frenchWeekdaysLong
-		} else {
-			names = frenchWeekdaysShort
-		}
-	} else if strings.HasPrefix(lower, "es") {
-		if long {
-			names = spanishWeekdaysLong
-		} else {
-			names = spanishWeekdaysShort
-		}
-	} else if strings.HasPrefix(lower, "id") {
-		if long {
-			names = indonesianWeekdaysLong
-		} else {
-			names = indonesianWeekdaysShort
-		}
-	}
-	return names[int(weekday)]
-}
-
-var englishMonthsLong = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
-var englishMonthsShort = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
-var germanMonthsLong = []string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
-var germanMonthsShort = []string{"Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."}
-var frenchMonthsLong = []string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}
-var frenchMonthsShort = []string{"janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."}
-var spanishMonthsLong = []string{"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"}
-var spanishMonthsShort = []string{"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"}
-var indonesianMonthsLong = []string{"Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"}
-var indonesianMonthsShort = []string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
-
-var englishWeekdaysLong = []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
-var englishWeekdaysShort = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
-var germanWeekdaysLong = []string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}
-var germanWeekdaysShort = []string{"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"}
-var frenchWeekdaysLong = []string{"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"}
-var frenchWeekdaysShort = []string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."}
-var spanishWeekdaysLong = []string{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"}
-var spanishWeekdaysShort = []string{"dom", "lun", "mar", "mié", "jue", "vie", "sáb"}
-var indonesianWeekdaysLong = []string{"Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"}
-var indonesianWeekdaysShort = []string{"Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"}
-
 var formatTokenOrder = []string{"MMMM", "MMM", "EEEE", "EEE", "SSS", "yyyy", "yy", "MM", "M", "dd", "d", "HH", "H", "mm", "m", "ss", "s"}
 
 func formatDatePattern(epochMs int64, pattern, tz, locale, fn string) (string, error) {
@@ -319,10 +230,16 @@ func formatDatePattern(epochMs int64, pattern, tz, locale, fn string) (string, e
 		if !isValidLocale(locale) {
 			return "", argError(fn, "invalid locale '"+locale+"'")
 		}
-		monthLong = monthName(locale, parts.month, true)
-		monthShort = monthName(locale, parts.month, false)
-		weekdayLong = weekdayName(locale, time.UnixMilli(epochMs).In(loc).Weekday(), true)
-		weekdayShort = weekdayName(locale, time.UnixMilli(epochMs).In(loc).Weekday(), false)
+		data := resolveDateLocale(locale)
+		monthIndex := parts.month
+		if data.calendar == "persian" {
+			monthIndex = persianMonthIndex(parts.year, parts.month, parts.day)
+		}
+		weekday := time.UnixMilli(epochMs).In(loc).Weekday()
+		monthLong = monthName(data, monthIndex, true)
+		monthShort = monthName(data, monthIndex, false)
+		weekdayLong = weekdayName(data, weekday, true)
+		weekdayShort = weekdayName(data, weekday, false)
 	}
 	tokens := map[string]string{
 		"MMMM": monthLong,

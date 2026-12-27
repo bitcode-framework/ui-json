@@ -1,8 +1,11 @@
 package expressions_test
 
 import (
+	"encoding/json"
+	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/bitcode-framework/ui-json/go/expressions"
 )
@@ -407,6 +410,185 @@ func TestTextParserSyntaxLimitsAndCanonicalSugar(t *testing.T) {
 	serialized, err := expressions.SerializeExpression(ast, nil)
 	if err != nil || serialized != "{\"kind\":\"literal\",\"value\":0}" {
 		t.Fatalf("serialize -0 = %q, %v", serialized, err)
+	}
+}
+
+func evalBuiltin(t *testing.T, fn string, args ...any) (any, error) {
+	t.Helper()
+	host := &expressions.EvaluateHost{
+		Now:    func() any { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		Locale: "en",
+	}
+	return expressions.EvaluateExpression(callExpr(fn, args...), &expressions.ExpressionScope{}, host)
+}
+
+func TestBuiltinJSReferenceParity(t *testing.T) {
+	cases := []struct {
+		fn   string
+		args []any
+		want any
+	}{
+		{"math.round", []any{0.49999999999999994}, float64(0)},
+		{"format.bytes", []any{0.049999999999999994}, "0 B"},
+		{"string.upper", []any{"straße"}, "STRASSE"},
+		{"string.upper", []any{"ﬁle"}, "FILE"},
+		{"string.upper", []any{"ᾊ"}, "ἊΙ"},
+		{"string.upper", []any{"ǰ"}, "J\u030c"},
+		{"string.lower", []any{"İ"}, "i\u0307"},
+		{"string.lower", []any{"ΟΣ"}, "ος"},
+		{"string.lower", []any{"ΑΣ"}, "ας"},
+		{"string.slugify", []any{"ﬁle"}, "file"},
+		{"string.slugify", []any{"ﬃ"}, "ffi"},
+		{"string.slugify", []any{"ＡＢＣ"}, "abc"},
+		{"date.parse", []any{"2026-01-15"}, "2026-01-15T00:00:00.000Z"},
+		{"date.toISO", []any{"2026-01-15"}, "2026-01-15T00:00:00.000Z"},
+		{"date.fromISO", []any{"2026-01-15"}, "2026-01-15T00:00:00.000Z"},
+		{"date.toUnix", []any{"2026-01-15"}, float64(1768435200)},
+		{"date.format", []any{"2026-01-15T23:30:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "Europe/Berlin", "de"}, "2026-01-16 00:30 Freitag Januar Jan Fr"},
+		{"date.format", []any{"2026-09-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "en-GB"}, "2026-09-15 12:00 Tuesday September Sept Tue"},
+		{"date.format", []any{"2026-01-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "ja"}, "2026-01-15 12:00 木曜日 1月 1月 木"},
+		{"date.format", []any{"2026-01-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "ru"}, "2026-01-15 12:00 четверг январь янв. чт"},
+		{"date.format", []any{"2026-09-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "pt-BR"}, "2026-09-15 12:00 terça-feira setembro set. ter."},
+		{"date.format", []any{"2026-09-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "zh-CN"}, "2026-09-15 12:00 星期二 九月 9月 周二"},
+		{"date.format", []any{"2026-09-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "ar-SA"}, "2026-09-15 12:00 الثلاثاء سبتمبر سبتمبر الثلاثاء"},
+		{"date.format", []any{"2026-01-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "fa-IR"}, "2026-01-15 12:00 پنجشنبه دی دی پنجشنبه"},
+		{"date.format", []any{"2025-03-20T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "fa-IR"}, "2025-03-20 12:00 پنجشنبه اسفند اسفند پنجشنبه"},
+		{"date.format", []any{"2025-03-21T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "fa-IR"}, "2025-03-21 12:00 جمعه فروردین فروردین جمعه"},
+		{"date.format", []any{"2026-01-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "de-AT"}, "2026-01-15 12:00 Donnerstag Jänner Jän Do"},
+		{"date.format", []any{"2026-09-15T12:00:00Z", "yyyy-MM-dd HH:mm EEEE MMMM MMM EEE", "UTC", "zz-ZZ"}, "2026-09-15 12:00 Tuesday September Sept Tue"},
+		{"format.number", []any{1234567.891, "ar-SA"}, "١٬٢٣٤٬٥٦٧٫٨٩١"},
+		{"format.number", []any{1234567.891, "en-IN"}, "12,34,567.891"},
+		{"format.number", []any{1234567.891, "hi-IN"}, "12,34,567.891"},
+		{"format.number", []any{1234567.891, "fa-IR"}, "۱٬۲۳۴٬۵۶۷٫۸۹۱"},
+		{"format.number", []any{1234567.891, "es-ES"}, "1.234.567,891"},
+		{"format.number", []any{1234567.891, "pl-PL"}, "1\u00a0234\u00a0567,891"},
+		{"format.number", []any{1234567.891, "de-CH"}, "1'234'567.891"},
+		{"format.number", []any{1234567.891, "bn-IN"}, "১২,৩৪,৫৬৭.৮৯১"},
+		{"format.number", []any{1234567.891, "zz-ZZ"}, "1,234,567.891"},
+		{"format.number", []any{1234.5, "ar-SA"}, "١٬٢٣٤٫٥"},
+		{"format.number", []any{1000, "es-ES"}, "1000"},
+		{"format.number", []any{10000, "es-ES"}, "10.000"},
+		{"format.number", []any{100000, "es-ES"}, "100.000"},
+		{"format.number", []any{1000, "ee"}, "1000"},
+		{"format.number", []any{10000, "ee"}, "10000"},
+		{"format.number", []any{100000, "ee"}, "100,000"},
+		{"format.number", []any{1234.5678, 2, "en-US"}, "1,234.57"},
+		{"format.number", []any{0.125, 2, "en-US"}, "0.13"},
+		{"format.number", []any{0.5, 0, "en-US"}, "1"},
+		{"format.number", []any{2.5, 0, "en-US"}, "3"},
+		{"format.number", []any{-0.125, 2, "en-US"}, "-0.13"},
+		{"format.number", []any{math.Copysign(0, -1), "en-US"}, "-0"},
+		{"format.number", []any{-1234567.891, "de-DE"}, "-1.234.567,891"},
+		{"format.percent", []any{0.12345, "pt-BR"}, "12,35%"},
+		{"format.percent", []any{0.12345, "tr-TR"}, "%12,35"},
+		{"format.percent", []any{0.12345, "ar-SA"}, "١٢٫٣٥٪؜"},
+		{"format.percent", []any{0.12345, "fa-IR"}, "۱۲٫۳۵٪"},
+		{"format.percent", []any{0.12345, "de-DE"}, "12,35\u00a0%"},
+		{"format.percent", []any{0.12345, "pl-PL"}, "12,35%"},
+		{"format.percent", []any{-0.0001, "en-US"}, "-0.01%"},
+		{"format.percent", []any{0.0005, "en-US"}, "0.05%"},
+		{"format.percent", []any{1, "en-US"}, "100%"},
+		{"format.percent", []any{-0.12345, "ar-SA"}, "؜-١٢٫٣٥٪؜"},
+	}
+	for _, tc := range cases {
+		args := make([]any, len(tc.args))
+		for i, arg := range tc.args {
+			args[i] = literal(arg)
+		}
+		got, err := evalBuiltin(t, tc.fn, args...)
+		if err != nil {
+			t.Errorf("%s(%v) error: %v", tc.fn, tc.args, err)
+			continue
+		}
+		if !expressions.DeepEqual(got, tc.want) {
+			t.Errorf("%s(%v) = %#v, want %#v", tc.fn, tc.args, got, tc.want)
+		}
+	}
+
+	_, err := evalBuiltin(t, "date.format", literal("2026-01-15T12:00:00Z"), literal("MMMM"), literal("UTC"), literal("123"))
+	requireErrorCode(t, err, "EXPR_CALL_ARG_TYPE")
+}
+
+func TestValidatorJSUnicodeWhitespaceParity(t *testing.T) {
+	cases := []struct {
+		fn   string
+		arg  string
+		want bool
+	}{
+		{"validate.isEmail", "a\u00a0b@c.com", false},
+		{"validate.isEmail", "a\u1680b@c.com", false},
+		{"validate.isEmail", "a\u2028b@c.com", false},
+		{"validate.isEmail", "a b@c.com", false},
+		{"validate.isEmail", "a@b.com", true},
+		{"validate.isURL", "https://a\u00a0b", false},
+		{"validate.isURL", "https://a\u1680b", false},
+		{"validate.isURL", "https://a\u2028b", false},
+		{"validate.isURL", "https://a.example/path", true},
+	}
+	for _, tc := range cases {
+		got, err := evalBuiltin(t, tc.fn, literal(tc.arg))
+		if err != nil {
+			t.Errorf("%s(%q) error: %v", tc.fn, tc.arg, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("%s(%q) = %#v, want %v", tc.fn, tc.arg, got, tc.want)
+		}
+	}
+}
+
+func TestLoneSurrogatesPreservedAsWTF8(t *testing.T) {
+	value, err := evalBuiltin(t, "string.substring", literal("😀ab"), literal(float64(0)), literal(float64(1)))
+	if err != nil {
+		t.Fatalf("string.substring error: %v", err)
+	}
+	if value != "\xed\xa0\xbd" {
+		t.Fatalf("substring value bytes = % x, want WTF-8 ed a0 bd", []byte(value.(string)))
+	}
+	if got := expressions.JSONStringify(value); got != "\"\\ud83d\"" {
+		t.Fatalf("JSONStringify = %s, want \"\\ud83d\"", got)
+	}
+	value, err = evalBuiltin(t, "string.substring", literal("😀ab"), literal(float64(1)), literal(float64(3)))
+	if err != nil || value != "\xed\xb8\x80a" {
+		t.Fatalf("substring(1,3) = %q, %v; want WTF-8 de00 + a", value, err)
+	}
+	if got := expressions.JSONStringify(value); got != "\"\\ude00a\"" {
+		t.Fatalf("JSONStringify = %s, want \"\\ude00a\"", got)
+	}
+	value, err = evalBuiltin(t, "string.padLeft", literal("a"), literal(float64(4)), literal("😀"))
+	if err != nil || expressions.JSONStringify(value) != "\"😀\\ud83da\"" {
+		t.Fatalf("padLeft = %q (%v), JSON %s", value, err, expressions.JSONStringify(value))
+	}
+	value, err = evalBuiltin(t, "string.padRight", literal("a"), literal(float64(4)), literal("😀"))
+	if err != nil || expressions.JSONStringify(value) != "\"a😀\\ud83d\"" {
+		t.Fatalf("padRight = %q (%v), JSON %s", value, err, expressions.JSONStringify(value))
+	}
+}
+
+func TestTextParserAstralErrorMessageAndJSON(t *testing.T) {
+	_, err := expressions.ParseExpressionText("😀", nil)
+	exprErr := requireErrorCode(t, err, "EXPR_TEXT_SYNTAX")
+	if exprErr.Message != "Unexpected character '\xed\xa0\xbd'." {
+		t.Fatalf("message = %q", exprErr.Message)
+	}
+	encoded, marshalErr := json.Marshal(exprErr)
+	if marshalErr != nil {
+		t.Fatalf("json.Marshal: %v", marshalErr)
+	}
+	if string(encoded) != `{"code":"EXPR_TEXT_SYNTAX","message":"Unexpected character '\ud83d'."}` {
+		t.Fatalf("error JSON = %s", encoded)
+	}
+}
+
+func TestExpressionErrorSuggestionsJSON(t *testing.T) {
+	_, err := evalBuiltin(t, "array.findIndex", literal([]any{float64(1), float64(2), float64(3)}))
+	exprErr := requireErrorCode(t, err, "EXPR_CALL_UNKNOWN_FN")
+	encoded, marshalErr := json.Marshal(exprErr)
+	if marshalErr != nil {
+		t.Fatalf("json.Marshal: %v", marshalErr)
+	}
+	if string(encoded) != `{"code":"EXPR_CALL_UNKNOWN_FN","message":"Unknown function 'array.findIndex'.","nodePath":"call.fn","suggestions":["array.find","array.includes"]}` {
+		t.Fatalf("error JSON = %s", encoded)
 	}
 }
 

@@ -248,8 +248,8 @@ func executeCase(suiteName string, caseRecord map[string]any, host expressions.E
 
 func describeValue(value any) string {
 	text := expressions.JSONStringify(value)
-	if len(text) > 160 {
-		return text[:157] + "..."
+	if expressions.UTF16Len(text) > 160 {
+		return expressions.UTF16Slice(text, 0, 157) + "..."
 	}
 	return text
 }
@@ -702,13 +702,13 @@ func parseClock(clock string) time.Time {
 
 // RunConformance mirrors runConformance in src/conformance/runner.ts.
 func RunConformance(input Input, options Options) Report {
-	clock := options.Clock
-	if clock == "" {
-		clock = DefaultConformanceClock
+	clock := DefaultConformanceClock
+	if options.HasClock {
+		clock = options.Clock
 	}
-	locale := options.Locale
-	if locale == "" {
-		locale = DefaultConformanceLocale
+	locale := DefaultConformanceLocale
+	if options.HasLocale {
+		locale = options.Locale
 	}
 	fatal := []string{}
 

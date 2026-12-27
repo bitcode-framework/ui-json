@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/bitcode-framework/ui-json/go/internal/wtf8"
 )
 
 const (
@@ -147,11 +149,11 @@ func scanTextNumber(text string, start int, signed bool) (int, error) {
 func scanTextString(text string, start int) (string, int, error) {
 	quote := text[start]
 	i := start + 1
-	var out strings.Builder
+	var out []byte
 	for i < len(text) {
 		ch := text[i]
 		if ch == quote {
-			return out.String(), i + 1, nil
+			return string(out), i + 1, nil
 		}
 		if ch == '\\' {
 			i++
@@ -161,27 +163,27 @@ func scanTextString(text string, start int) (string, int, error) {
 			esc := text[i]
 			switch esc {
 			case '"', '\'', '\\', '/':
-				out.WriteByte(esc)
+				out = append(out, esc)
 				i++
 				continue
 			case 'b':
-				out.WriteByte('\b')
+				out = append(out, '\b')
 				i++
 				continue
 			case 'f':
-				out.WriteByte('\f')
+				out = append(out, '\f')
 				i++
 				continue
 			case 'n':
-				out.WriteByte('\n')
+				out = append(out, '\n')
 				i++
 				continue
 			case 'r':
-				out.WriteByte('\r')
+				out = append(out, '\r')
 				i++
 				continue
 			case 't':
-				out.WriteByte('\t')
+				out = append(out, '\t')
 				i++
 				continue
 			case 'u':
@@ -193,7 +195,7 @@ func scanTextString(text string, start int) (string, int, error) {
 				}
 				code, _ := strconv.ParseInt(text[i+1:i+5], 16, 32)
 				r := rune(code)
-				// Combine UTF-16 surrogate pairs.
+				// Combine UTF-16 surrogate pairs; lone surrogates are kept as WTF-8.
 				if code >= 0xD800 && code <= 0xDBFF && i+10 < len(text) && text[i+5] == '\\' && text[i+6] == 'u' {
 					valid := true
 					for j := 7; j <= 10; j++ {
@@ -210,7 +212,7 @@ func scanTextString(text string, start int) (string, int, error) {
 						}
 					}
 				}
-				out.WriteRune(r)
+				out = wtf8.AppendRune(out, r)
 				i += 5
 				continue
 			default:
@@ -220,7 +222,7 @@ func scanTextString(text string, start int) (string, int, error) {
 		if ch < 0x20 {
 			return "", 0, textSyntaxError("Unescaped control character in string literal.")
 		}
-		out.WriteByte(ch)
+		out = append(out, ch)
 		i++
 	}
 	return "", 0, textSyntaxError("Unterminated string literal.")
@@ -308,7 +310,12 @@ func tokenizeText(text string) ([]textToken, error) {
 		if ch == '{' || ch == '}' {
 			return nil, textSyntaxError("Object literals are not part of the text grammar.")
 		}
-		return nil, textSyntaxError("Unexpected character '" + string(ch) + "'.")
+		unit := wtf8.Units(text[i:])
+		offending := ""
+		if len(unit) > 0 {
+			offending = wtf8.FromUnits(unit[:1])
+		}
+		return nil, textSyntaxError("Unexpected character '" + offending + "'.")
 	}
 	push(textToken{kind: "eof", value: ""})
 	return tokens, nil

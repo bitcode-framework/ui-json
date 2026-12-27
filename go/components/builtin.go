@@ -31,12 +31,32 @@ func merged(base map[string]any, extra map[string]any) map[string]any {
 	return out
 }
 
+func profilesFromExtra(extra map[string]any) ([]string, bool) {
+	if extra == nil {
+		return nil, false
+	}
+	switch p := extra["profiles"].(type) {
+	case []string:
+		return p, true
+	case []any:
+		out := make([]string, 0, len(p))
+		for _, item := range p {
+			text, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, text)
+		}
+		return out, true
+	default:
+		return nil, false
+	}
+}
+
 func nativeManifest(typ string, props map[string]any, extra map[string]any) map[string]any {
 	profiles := allProfiles
-	if extra != nil {
-		if p, ok := extra["profiles"].([]string); ok {
-			profiles = p
-		}
+	if p, ok := profilesFromExtra(extra); ok {
+		profiles = p
 	}
 	manifest := map[string]any{
 		"type":           typ,
@@ -131,7 +151,7 @@ func interactiveInputExtra(kind string) map[string]any {
 		commands["decrement"] = map[string]any{}
 	}
 	return map[string]any{
-		"profiles": profileListAny(interactiveProfiles),
+		"profiles": interactiveProfiles,
 		"events": map[string]any{
 			"change": payload(inputChangePayload(kind)),
 		},
@@ -161,7 +181,7 @@ func buildBuiltinManifests() map[string]any {
 			"disabled": propBindable("boolean"),
 			"loading":  prop("boolean"),
 		}, map[string]any{
-			"profiles": profileListAny(interactiveProfiles),
+			"profiles": interactiveProfiles,
 			"events": map[string]any{
 				"press": payload(nil),
 			},
@@ -180,7 +200,7 @@ func buildBuiltinManifests() map[string]any {
 			"required":   propBindable("boolean"),
 			"validation": prop("object"),
 		}, map[string]any{
-			"profiles": profileListAny(interactiveProfiles),
+			"profiles": interactiveProfiles,
 			"events": map[string]any{
 				"submit": payload(nil),
 				"change": payload(map[string]any{"value": "any", "name": "string"}),
@@ -221,7 +241,7 @@ func buildBuiltinManifests() map[string]any {
 			"title":    prop("any"),
 			"params":   prop("object"),
 		}, map[string]any{
-			"profiles": profileListAny(staticProfiles),
+			"profiles": staticProfiles,
 			"slots": map[string]any{
 				"default": slotNotRequired(),
 				"header":  slotNotRequired(),
@@ -238,7 +258,7 @@ func buildBuiltinManifests() map[string]any {
 			"params":      prop("object"),
 			"titleParams": prop("object"),
 		}, map[string]any{
-			"profiles": profileListAny(interactiveProfiles),
+			"profiles": interactiveProfiles,
 			"events": map[string]any{
 				"close": payload(map[string]any{"reason": "string"}),
 			},

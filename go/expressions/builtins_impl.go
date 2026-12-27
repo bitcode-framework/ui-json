@@ -6,7 +6,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/bitcode-framework/ui-json/go/jsregex"
 )
+
+func mustCompileJS(pattern string) *jsregex.Regex {
+	re, err := jsregex.Compile(pattern)
+	if err != nil {
+		panic(err)
+	}
+	return re
+}
 
 func argError(fn, message string) error {
 	return ExprError("EXPR_CALL_ARG_TYPE", fn+": "+message, nil)
@@ -322,13 +332,13 @@ func stableSortIndices(count int, compare func(i, j int) (int, error)) ([]int, e
 }
 
 var (
-	builtinEmailRe    = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
-	builtinURLRe      = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*://[^\s/$.?#][^\s]*$`)
-	builtinUUIDRe     = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	builtinEmailRe    = mustCompileJS(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+	builtinURLRe      = mustCompileJS(`^[A-Za-z][A-Za-z0-9+.-]*://[^\s/$.?#][^\s]*$`)
+	builtinUUIDRe     = mustCompileJS(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	builtinNumericRe  = regexp.MustCompile(`^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$`)
 	builtinAlphaRe    = regexp.MustCompile(`^[A-Za-z]+$`)
 	builtinAlphaNumRe = regexp.MustCompile(`^[A-Za-z0-9]+$`)
-	builtinHexRe      = regexp.MustCompile(`(?i)^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$`)
+	builtinHexRe      = mustCompileJS(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`)
 	toNumberRe        = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
 	ipv4PartRe        = regexp.MustCompile(`^(0|[1-9]\d{0,2})$`)
 	ipv6CharsRe       = regexp.MustCompile(`^[0-9A-Fa-f:]+$`)
@@ -997,8 +1007,8 @@ var builtinImplementations = map[string]BuiltinFunc{
 		}
 		return b.String(), nil
 	},
-	"string.upper": stringUnary("string.upper", func(s string) any { return strings.ToUpper(s) }),
-	"string.lower": stringUnary("string.lower", func(s string) any { return strings.ToLower(s) }),
+	"string.upper": stringUnary("string.upper", func(s string) any { return jsToUpper(s) }),
+	"string.lower": stringUnary("string.lower", func(s string) any { return jsToLower(s) }),
 	"string.trim":  stringUnary("string.trim", func(s string) any { return jsTrim(s) }),
 	"string.length": stringUnary("string.length", func(s string) any {
 		return float64(UTF16Len(s))

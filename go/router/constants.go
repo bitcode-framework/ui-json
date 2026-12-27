@@ -2,7 +2,19 @@
 // resolution, mirroring src/router/*.
 package router
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/bitcode-framework/ui-json/go/jsregex"
+)
+
+func mustCompileJS(pattern string) *jsregex.Regex {
+	re, err := jsregex.Compile(pattern)
+	if err != nil {
+		panic(err)
+	}
+	return re
+}
 
 // ROUTER_ROOT_FIELDS mirrors ROUTER_ROOT_FIELDS.
 var ROUTER_ROOT_FIELDS = []string{
@@ -101,8 +113,8 @@ var (
 	ROOT_PATH_RE         = regexp.MustCompile(`^/(?:(?:[A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*))*)?(?:/\*)?$`)
 	CHILD_PATH_RE        = regexp.MustCompile(`^(?:(?:[A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*))*(?:/\*)?)?$`)
 	HEAD_KEY_RE          = regexp.MustCompile(`^[a-z0-9_]+(?:\.[a-z0-9_]+)+$`)
-	CANONICAL_URL_RE     = regexp.MustCompile(`^(?:https?://[^\s#]+|/[^\s#]*)$`)
-	ABS_URL_RE           = regexp.MustCompile(`^https?://[^\s#]+$`)
+	CANONICAL_URL_RE     = mustCompileJS(`^(?:https?://[^\s#]+|/[^\s#]*)$`)
+	ABS_URL_RE           = mustCompileJS(`^https?://[^\s#]+$`)
 	OPEN_GRAPH_LOCALE_RE = regexp.MustCompile(`^[a-z]{2}(?:-[A-Z]{2})?$`)
 	TWITTER_SITE_RE      = regexp.MustCompile(`^@[A-Za-z0-9_]{1,30}$`)
 	LANG_RE              = regexp.MustCompile(`^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`)

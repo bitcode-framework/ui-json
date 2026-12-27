@@ -120,7 +120,7 @@ func callActionKey(descriptor map[string]any) string {
 func callActionFromScript(script map[string]any, descriptor map[string]any) map[string]any {
 	raw, ok := script[callActionKey(descriptor)].(map[string]any)
 	if !ok {
-		return map[string]any{"ok": true, "data": nil, "errors": map[string]any{}, "errorList": []any{}}
+		return map[string]any{"ok": true, "data": nil, "errors": map[string]any{}, "errorList": []any{}, "effects": []any{}}
 	}
 	okValue := true
 	if rawOK, present := raw["ok"]; present {

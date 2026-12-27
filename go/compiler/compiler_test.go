@@ -245,6 +245,26 @@ func TestRenderPlanDiagnostics(t *testing.T) {
 	}
 }
 
+func TestRenderPlanNilCompiledDocument(t *testing.T) {
+	result := compiler.RenderPlan(nil, nil)
+	if result.Profile != "web" {
+		t.Fatalf("profile = %q, want web", result.Profile)
+	}
+	errorNode, ok := result.Root.(*compiler.RenderErrorNode)
+	if !ok {
+		t.Fatalf("root = %T, want *compiler.RenderErrorNode", result.Root)
+	}
+	if errorNode.Kind != "error" || errorNode.Key != "root" {
+		t.Fatalf("error node = %#v", errorNode)
+	}
+	if !hasDiagnosticCode(errorNode.Diagnostics, "UI_SCHEMA_INVALID") {
+		t.Fatalf("diagnostics = %#v, want UI_SCHEMA_INVALID", errorNode.Diagnostics)
+	}
+	if errorNode.Diagnostics[0].Path != "root" {
+		t.Fatalf("diagnostic path = %q, want root", errorNode.Diagnostics[0].Path)
+	}
+}
+
 func TestCompileAndRenderMalformedInputsDoNotPanic(t *testing.T) {
 	inputs := []any{
 		nil,

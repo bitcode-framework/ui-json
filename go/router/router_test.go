@@ -125,6 +125,27 @@ func TestValidateRouterExamplesAndDuplicates(t *testing.T) {
 	}
 }
 
+func TestValidateHeadRejectsECMAScriptWhitespace(t *testing.T) {
+	for _, canonical := range []string{"https://a\u00a0b", "https://a\u1680b", "https://a\u2028b", "https://a\u2029b"} {
+		diagnostics := router.ValidateHead(map[string]any{"canonical": canonical}, nil)
+		if !hasCode(diagnostics, "ROUTER_HEAD_INVALID") {
+			t.Errorf("canonical %q diagnostics = %v, want ROUTER_HEAD_INVALID", canonical, diagnosticCodes(diagnostics))
+		}
+		foundPath := false
+		for _, diagnostic := range diagnostics {
+			if diagnostic.Code == "ROUTER_HEAD_INVALID" && diagnostic.Path == "head.canonical" {
+				foundPath = true
+			}
+		}
+		if !foundPath {
+			t.Errorf("canonical %q diagnostics = %#v, want ROUTER_HEAD_INVALID at head.canonical", canonical, diagnostics)
+		}
+	}
+	if diagnostics := router.ValidateHead(map[string]any{"canonical": "https://example.test/path"}, nil); len(diagnostics) != 0 {
+		t.Fatalf("valid canonical rejected: %v", diagnosticCodes(diagnostics))
+	}
+}
+
 func resolveOptions(facts map[string]bool) *router.ResolveRouteOptions {
 	return &router.ResolveRouteOptions{
 		Scope: &router.RouteScope{

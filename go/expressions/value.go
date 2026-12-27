@@ -8,8 +8,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/bitcode-framework/ui-json/go/internal/wtf8"
 )
 
 // Values are dynamic JSON-shaped values: nil, bool, string, float64, []any, map[string]any.
@@ -164,20 +165,13 @@ func DeepEqual(a, b any) bool {
 
 // UTF16Len returns the JS String.prototype.length of s (UTF-16 code units).
 func UTF16Len(s string) int {
-	n := 0
-	for _, r := range s {
-		if r > 0xFFFF {
-			n += 2
-		} else {
-			n++
-		}
-	}
-	return n
+	return len(UTF16Units(s))
 }
 
-// UTF16Units returns the UTF-16 code units of s.
+// UTF16Units returns the UTF-16 code units of s (WTF-8 aware, so lone
+// surrogates produced by JS-compatible string operations stay intact).
 func UTF16Units(s string) []uint16 {
-	return utf16.Encode([]rune(s))
+	return wtf8.Units(s)
 }
 
 // UTF16Slice slices s by UTF-16 code units, mirroring String.prototype.slice/substring.
@@ -192,7 +186,7 @@ func UTF16Slice(s string, start, end int) string {
 	if start >= end {
 		return ""
 	}
-	return string(utf16.Decode(units[start:end]))
+	return wtf8.FromUnits(units[start:end])
 }
 
 // CompareUTF16 compares two strings by UTF-16 code units (JS default string sort).
@@ -315,11 +309,21 @@ func mapStrings(items []any) []string {
 }
 
 // JSONQuoteString quotes a Go string exactly like JSON.stringify for a JS string.
+// Valid surrogate pairs are emitted as their UTF-8 character; lone surrogates
+// (WTF-8 in the Go string) are emitted as \uXXXX escapes like JSON.stringify.
 func JSONQuoteString(s string) string {
+	units := wtf8.Units(s)
 	var b strings.Builder
 	b.WriteByte('"')
-	for _, r := range s {
-		switch r {
+	for i := 0; i < len(units); i++ {
+		u := units[i]
+		if u >= 0xD800 && u <= 0xDBFF && i+1 < len(units) && units[i+1] >= 0xDC00 && units[i+1] <= 0xDFFF {
+			r := rune(0x10000 + (int32(u-0xD800) << 10) + int32(units[i+1]-0xDC00))
+			b.WriteRune(r)
+			i++
+			continue
+		}
+		switch u {
 		case '"':
 			b.WriteString("\\\"")
 		case '\\':
@@ -335,12 +339,10 @@ func JSONQuoteString(s string) string {
 		case '\t':
 			b.WriteString("\\t")
 		default:
-			if r < 0x20 {
-				b.WriteString(fmt.Sprintf("\\u%04x", r))
-			} else if r >= 0xD800 && r <= 0xDFFF {
-				b.WriteString(fmt.Sprintf("\\u%04x", r))
+			if u < 0x20 || (u >= 0xD800 && u <= 0xDFFF) {
+				b.WriteString(fmt.Sprintf("\\u%04x", u))
 			} else {
-				b.WriteRune(r)
+				b.WriteRune(rune(u))
 			}
 		}
 	}
@@ -377,6 +379,41 @@ func JSONStringify(value any) string {
 			parts[i] = JSONStringify(item)
 		}
 		return "[" + strings.Join(parts, ",") + "]"
+	case []string:
+		parts := make([]string, len(v))
+		for i, item := range v {
+			parts[i] = JSONQuoteString(item)
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	case []int:
+		parts := make([]string, len(v))
+		for i, item := range v {
+			parts[i] = FormatJSNumber(float64(item))
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	case []int64:
+		parts := make([]string, len(v))
+		for i, item := range v {
+			parts[i] = FormatJSNumber(float64(item))
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	case []float64:
+		parts := make([]string, len(v))
+		for i, item := range v {
+			parts[i] = JSONStringify(item)
+		}
+		return "[" + strings.Join(parts, ",") + "]"
+	case map[string]string:
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		sort.Slice(keys, func(i, j int) bool { return CompareUTF16(keys[i], keys[j]) < 0 })
+		parts := make([]string, 0, len(keys))
+		for _, key := range keys {
+			parts = append(parts, JSONQuoteString(key)+":"+JSONQuoteString(v[key]))
+		}
+		return "{" + strings.Join(parts, ",") + "}"
 	case map[string]any:
 		keys := make([]string, 0, len(v))
 		for key := range v {

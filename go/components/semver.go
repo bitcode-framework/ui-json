@@ -19,7 +19,7 @@ type SemverVersion struct {
 var (
 	versionRe    = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$`)
 	partialRe    = regexp.MustCompile(`^(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?(?:\.(0|[1-9]\d*))?$`)
-	comparatorRe = regexp.MustCompile(`^(>=|<=|>|<|=|\^|~)?(.+)$`)
+	comparatorRe = regexp.MustCompile(`^(>=|<=|>|<|=|\^|~)?([^\n\r\x{2028}\x{2029}]+)$`)
 )
 
 // ParseVersion mirrors parseVersion in src/components/semver.ts.

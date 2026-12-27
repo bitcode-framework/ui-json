@@ -1,21 +1,23 @@
 // Package jsregex implements the JavaScript regular expression subset used by
-// the ui-json v1 schemas and conformance wrapper. It supports alternation,
-// groups (capturing and non-capturing), negative lookahead, character classes,
+// the ui-json v1 schemas, conformance wrapper and form validation rules. It
+// matches over UTF-16 code units with ECMAScript semantics for alternation,
+// groups (capturing, non-capturing, lookahead, named), character classes,
 // quantifiers, anchors and the common escape sequences. It never uses a host
 // regex engine, so schemas that rely on lookahead compile and match with the
-// same semantics as ECMAScript RegExp.
+// same semantics as ECMAScript RegExp (non-unicode mode).
 package jsregex
 
 import (
 	"fmt"
 	"strings"
+
+	"github.com/bitcode-framework/ui-json/go/internal/wtf8"
 )
 
 // Regex is a compiled JavaScript-compatible regular expression.
 type Regex struct {
 	pattern string
 	root    node
-	source  []rune
 }
 
 // String mirrors RegExp.prototype.source roughly (the original pattern).
@@ -25,24 +27,24 @@ func (r *Regex) String() string {
 
 // Compile parses a JavaScript regular expression pattern.
 func Compile(pattern string) (*Regex, error) {
-	parser := &parser{src: []rune(pattern), pos: 0}
+	parser := &parser{src: wtf8.Units(pattern), pos: 0}
 	root, err := parser.parseAlternation()
 	if err != nil {
 		return nil, err
 	}
 	if parser.pos < len(parser.src) {
-		return nil, fmt.Errorf("invalid regex %q: unexpected ')' at position %d", pattern, parser.pos)
+		if parser.src[parser.pos] == ')' {
+			return nil, fmt.Errorf("invalid regex: Unmatched ')'")
+		}
+		return nil, fmt.Errorf("invalid regex %q: unexpected character at position %d", pattern, parser.pos)
 	}
 	return &Regex{pattern: pattern, root: root}, nil
 }
 
 // MatchString reports whether the regular expression matches anywhere in s.
 func (r *Regex) MatchString(s string) bool {
-	input := []rune(s)
+	input := wtf8.Units(s)
 	ctx := &matchCtx{input: input}
-	if startsWithAnchor(r.root) {
-		return r.root.match(ctx, 0, func(int) bool { return true })
-	}
 	for start := 0; start <= len(input); start++ {
 		if r.root.match(ctx, start, func(int) bool { return true }) {
 			return true
@@ -61,45 +63,21 @@ func MatchStringCompiled(pattern, s string) (bool, error) {
 }
 
 type matchCtx struct {
-	input []rune
+	input []uint16
 }
 
 type node interface {
 	match(ctx *matchCtx, pos int, cont func(int) bool) bool
 }
 
-func startsWithAnchor(n node) bool {
-	switch v := n.(type) {
-	case *altNode:
-		if len(v.options) == 0 {
-			return false
-		}
-		return startsWithAnchor(v.options[0])
-	case *seqNode:
-		if len(v.items) == 0 {
-			return false
-		}
-		return startsWithAnchor(v.items[0])
-	case *anchorStartNode:
-		return true
-	case *groupNode:
-		return startsWithAnchor(v.child)
-	case *repeatNode:
-		return startsWithAnchor(v.child)
-	case *lookaheadNode:
-		return startsWithAnchor(v.child)
-	}
-	return false
-}
-
 type anchorStartNode struct{}
 type anchorEndNode struct{}
 type dotNode struct{}
 type wordBoundaryNode struct{ negated bool }
-type literalNode struct{ ch rune }
+type literalNode struct{ ch uint16 }
 type classNode struct {
 	negated bool
-	ranges  []runeRange
+	ranges  []unitRange
 	classes []byte // 'd','D','w','W','s','S'
 }
 type seqNode struct{ items []node }
@@ -115,7 +93,29 @@ type repeatNode struct {
 	max    int // -1 means unbounded
 	greedy bool
 }
-type runeRange struct{ lo, hi rune }
+type unitRange struct{ lo, hi uint16 }
+
+func isLineTerminator(u uint16) bool {
+	return u == 0x000A || u == 0x000D || u == 0x2028 || u == 0x2029
+}
+
+func isECMAScriptWhitespace(u uint16) bool {
+	switch {
+	case u == 0x0009 || u == 0x000A || u == 0x000B || u == 0x000C || u == 0x000D:
+		return true
+	case u == 0x0020 || u == 0x00A0 || u == 0x1680:
+		return true
+	case u >= 0x2000 && u <= 0x200A:
+		return true
+	case u == 0x2028 || u == 0x2029 || u == 0x202F || u == 0x205F || u == 0x3000 || u == 0xFEFF:
+		return true
+	}
+	return false
+}
+
+func isWordUnit(u uint16) bool {
+	return (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || (u >= '0' && u <= '9') || u == '_'
+}
 
 func (n *anchorStartNode) match(ctx *matchCtx, pos int, cont func(int) bool) bool {
 	if pos != 0 {
@@ -132,21 +132,15 @@ func (n *anchorEndNode) match(ctx *matchCtx, pos int, cont func(int) bool) bool 
 }
 
 func (n *dotNode) match(ctx *matchCtx, pos int, cont func(int) bool) bool {
-	if pos >= len(ctx.input) {
-		return false
-	}
-	if ctx.input[pos] == '\n' || ctx.input[pos] == '\r' {
+	if pos >= len(ctx.input) || isLineTerminator(ctx.input[pos]) {
 		return false
 	}
 	return cont(pos + 1)
 }
 
 func (n *wordBoundaryNode) match(ctx *matchCtx, pos int, cont func(int) bool) bool {
-	isWord := func(r rune) bool {
-		return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_'
-	}
-	before := pos > 0 && isWord(ctx.input[pos-1])
-	after := pos < len(ctx.input) && isWord(ctx.input[pos])
+	before := pos > 0 && isWordUnit(ctx.input[pos-1])
+	after := pos < len(ctx.input) && isWordUnit(ctx.input[pos])
 	boundary := before != after
 	if n.negated {
 		boundary = !boundary
@@ -164,10 +158,9 @@ func (n *literalNode) match(ctx *matchCtx, pos int, cont func(int) bool) bool {
 	return cont(pos + 1)
 }
 
-func matchEscapeClass(class byte, r rune) bool {
-	isDigit := r >= '0' && r <= '9'
-	isWord := isDigit || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '_'
-	isSpace := r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' || r == '\v' || r == 0x00a0 || r == 0xfeff || r == 0x2028 || r == 0x2029
+func matchEscapeClass(class byte, u uint16) bool {
+	isDigit := u >= '0' && u <= '9'
+	isWord := isDigit || (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || u == '_'
 	switch class {
 	case 'd':
 		return isDigit
@@ -178,24 +171,24 @@ func matchEscapeClass(class byte, r rune) bool {
 	case 'W':
 		return !isWord
 	case 's':
-		return isSpace
+		return isECMAScriptWhitespace(u)
 	case 'S':
-		return !isSpace
+		return !isECMAScriptWhitespace(u)
 	}
 	return false
 }
 
-func (n *classNode) matches(r rune) bool {
+func (n *classNode) matches(u uint16) bool {
 	matched := false
 	for _, rng := range n.ranges {
-		if r >= rng.lo && r <= rng.hi {
+		if u >= rng.lo && u <= rng.hi {
 			matched = true
 			break
 		}
 	}
 	if !matched {
 		for _, class := range n.classes {
-			if matchEscapeClass(class, r) {
+			if matchEscapeClass(class, u) {
 				matched = true
 				break
 			}
@@ -265,7 +258,6 @@ func (n *repeatNode) matchCount(ctx *matchCtx, pos, count int, cont func(int) bo
 	if count < n.min {
 		return n.child.match(ctx, pos, func(next int) bool {
 			if next == pos && count+1 < n.min {
-				// Avoid infinite loop on empty matches; count one empty iteration.
 				return n.matchCount(ctx, next, n.min, cont)
 			}
 			return n.matchCount(ctx, next, count+1, cont)
@@ -301,15 +293,8 @@ func (n *repeatNode) matchCount(ctx *matchCtx, pos, count int, cont func(int) bo
 // --- parser ---
 
 type parser struct {
-	src []rune
+	src []uint16
 	pos int
-}
-
-func (p *parser) peek() (rune, bool) {
-	if p.pos >= len(p.src) {
-		return 0, false
-	}
-	return p.src[p.pos], true
 }
 
 func (p *parser) parseAlternation() (node, error) {
@@ -340,106 +325,168 @@ func (p *parser) parseSequence() (node, error) {
 		if ch == '|' || ch == ')' {
 			break
 		}
-		atom, err := p.parseAtom()
+		atom, quantifiable, err := p.parseAtom()
 		if err != nil {
 			return nil, err
 		}
-		if atom == nil {
-			continue
-		}
-		atom, err = p.parseQuantifier(atom)
-		if err != nil {
-			return nil, err
+		if p.quantifierStart() {
+			if !quantifiable {
+				return nil, fmt.Errorf("invalid regex: Nothing to repeat")
+			}
+			atom, err = p.parseQuantifier(atom)
+			if err != nil {
+				return nil, err
+			}
 		}
 		items = append(items, atom)
 	}
 	return &seqNode{items: items}, nil
 }
 
-func (p *parser) parseAtom() (node, error) {
+func (p *parser) parseAtom() (node, bool, error) {
 	ch := p.src[p.pos]
 	switch ch {
 	case '^':
 		p.pos++
-		return &anchorStartNode{}, nil
+		return &anchorStartNode{}, false, nil
 	case '$':
 		p.pos++
-		return &anchorEndNode{}, nil
+		return &anchorEndNode{}, false, nil
 	case '.':
 		p.pos++
-		return &dotNode{}, nil
+		return &dotNode{}, true, nil
 	case '(':
 		return p.parseGroup()
 	case '[':
-		return p.parseClass()
+		class, err := p.parseClass()
+		if err != nil {
+			return nil, false, err
+		}
+		return class, true, nil
 	case '\\':
-		return p.parseEscape()
+		atom, err := p.parseEscape()
+		if err != nil {
+			return nil, false, err
+		}
+		return atom, true, nil
 	case '*', '+', '?':
-		return nil, fmt.Errorf("invalid regex: nothing to repeat at position %d", p.pos)
+		return nil, false, fmt.Errorf("invalid regex: Nothing to repeat")
+	case '{':
+		if _, _, _, ok := p.braceQuantifier(p.pos); ok {
+			return nil, false, fmt.Errorf("invalid regex: Nothing to repeat")
+		}
+		p.pos++
+		return &literalNode{ch: ch}, true, nil
 	}
 	p.pos++
-	return &literalNode{ch: ch}, nil
+	return &literalNode{ch: ch}, true, nil
 }
 
-func (p *parser) parseGroup() (node, error) {
+func (p *parser) parseGroup() (node, bool, error) {
 	p.pos++ // consume '('
-	group := &groupNode{}
 	if p.pos < len(p.src) && p.src[p.pos] == '?' {
 		p.pos++
-		ch, ok := p.peek()
-		if !ok {
-			return nil, fmt.Errorf("invalid regex: unterminated group")
+		if p.pos >= len(p.src) {
+			return nil, false, fmt.Errorf("invalid regex: Invalid group")
 		}
-		switch ch {
+		switch p.src[p.pos] {
 		case ':':
 			p.pos++
 		case '=':
 			p.pos++
 			child, err := p.parseAlternation()
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 			if err := p.expectCloseParen(); err != nil {
-				return nil, err
+				return nil, false, err
 			}
-			return &lookaheadNode{child: child, negative: false}, nil
+			return &lookaheadNode{child: child, negative: false}, true, nil
 		case '!':
 			p.pos++
 			child, err := p.parseAlternation()
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 			if err := p.expectCloseParen(); err != nil {
-				return nil, err
+				return nil, false, err
 			}
-			return &lookaheadNode{child: child, negative: true}, nil
+			return &lookaheadNode{child: child, negative: true}, true, nil
+		case '<':
+			p.pos++
+			if p.pos < len(p.src) && (p.src[p.pos] == '=' || p.src[p.pos] == '!') {
+				return nil, false, fmt.Errorf("invalid regex: Invalid group")
+			}
+			start := p.pos
+			for p.pos < len(p.src) && p.src[p.pos] != '>' {
+				p.pos++
+			}
+			if p.pos >= len(p.src) || p.pos == start {
+				return nil, false, fmt.Errorf("invalid regex: Invalid group")
+			}
+			p.pos++ // consume '>'
 		default:
-			return nil, fmt.Errorf("invalid regex: unsupported group prefix '(?%c'", ch)
+			return nil, false, fmt.Errorf("invalid regex: Invalid group")
 		}
 	}
 	child, err := p.parseAlternation()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := p.expectCloseParen(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	group.child = child
-	return group, nil
+	return &groupNode{child: child}, true, nil
 }
 
 func (p *parser) expectCloseParen() error {
 	if p.pos >= len(p.src) || p.src[p.pos] != ')' {
-		return fmt.Errorf("invalid regex: missing ')'")
+		return fmt.Errorf("invalid regex: Unterminated group")
 	}
 	p.pos++
 	return nil
 }
 
+func (p *parser) hexValue(count int) (uint16, bool) {
+	if p.pos+count > len(p.src) {
+		return 0, false
+	}
+	var value uint16
+	for i := 0; i < count; i++ {
+		u := p.src[p.pos+i]
+		var digit uint16
+		switch {
+		case u >= '0' && u <= '9':
+			digit = u - '0'
+		case u >= 'a' && u <= 'f':
+			digit = u - 'a' + 10
+		case u >= 'A' && u <= 'F':
+			digit = u - 'A' + 10
+		default:
+			return 0, false
+		}
+		value = value*16 + digit
+	}
+	return value, true
+}
+
+func (p *parser) octalEscape(first uint16) uint16 {
+	value := first - '0'
+	limit := 2
+	if first > '3' {
+		limit = 1
+	}
+	for i := 0; i < limit && p.pos < len(p.src) && p.src[p.pos] >= '0' && p.src[p.pos] <= '7'; i++ {
+		value = value*8 + (p.src[p.pos] - '0')
+		p.pos++
+	}
+	return value
+}
+
 func (p *parser) parseEscape() (node, error) {
 	p.pos++ // consume '\\'
 	if p.pos >= len(p.src) {
-		return nil, fmt.Errorf("invalid regex: trailing backslash")
+		return nil, fmt.Errorf("invalid regex: \\ at end of pattern")
 	}
 	ch := p.src[p.pos]
 	p.pos++
@@ -460,48 +507,39 @@ func (p *parser) parseEscape() (node, error) {
 		return &literalNode{ch: '\f'}, nil
 	case 'v':
 		return &literalNode{ch: '\v'}, nil
-	case '0':
-		return &literalNode{ch: 0}, nil
-	case 'u':
-		// \uXXXX or \u{XXXXX}
-		if p.pos < len(p.src) && p.src[p.pos] == '{' {
-			p.pos++
-			start := p.pos
-			for p.pos < len(p.src) && p.src[p.pos] != '}' {
-				p.pos++
-			}
-			if p.pos >= len(p.src) {
-				return nil, fmt.Errorf("invalid regex: unterminated \\u{...}")
-			}
-			hex := string(p.src[start:p.pos])
-			p.pos++
-			var code rune
-			if _, err := fmt.Sscanf(hex, "%x", &code); err != nil {
-				return nil, fmt.Errorf("invalid regex: bad \\u{%s}", hex)
-			}
-			return &literalNode{ch: code}, nil
-		}
-		if p.pos+4 <= len(p.src) {
-			hex := string(p.src[p.pos : p.pos+4])
-			var code rune
-			if _, err := fmt.Sscanf(hex, "%x", &code); err == nil {
-				p.pos += 4
-				return &literalNode{ch: code}, nil
-			}
-		}
-		return &literalNode{ch: 'u'}, nil
+	case '0', '1', '2', '3', '4', '5', '6', '7':
+		return &literalNode{ch: p.octalEscape(ch)}, nil
+	case '8', '9':
+		return &literalNode{ch: ch}, nil
 	case 'x':
-		if p.pos+2 <= len(p.src) {
-			hex := string(p.src[p.pos : p.pos+2])
-			var code rune
-			if _, err := fmt.Sscanf(hex, "%x", &code); err == nil {
-				p.pos += 2
-				return &literalNode{ch: code}, nil
-			}
+		if value, ok := p.hexValue(2); ok {
+			p.pos += 2
+			return &literalNode{ch: value}, nil
 		}
 		return &literalNode{ch: 'x'}, nil
+	case 'u':
+		if value, ok := p.hexValue(4); ok {
+			p.pos += 4
+			return &literalNode{ch: value}, nil
+		}
+		return &literalNode{ch: 'u'}, nil
+	case 'c':
+		if p.pos < len(p.src) {
+			next := p.src[p.pos]
+			if (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') {
+				p.pos++
+				return &literalNode{ch: next % 32}, nil
+			}
+		}
+		return &literalNode{ch: 'c'}, nil
 	}
 	return &literalNode{ch: ch}, nil
+}
+
+type classToken struct {
+	isClass bool
+	class   byte
+	ch      uint16
 }
 
 func (p *parser) parseClass() (node, error) {
@@ -511,109 +549,161 @@ func (p *parser) parseClass() (node, error) {
 		class.negated = true
 		p.pos++
 	}
-	first := true
+	tokens := []classToken{}
+	closed := false
 	for p.pos < len(p.src) {
 		ch := p.src[p.pos]
-		if ch == ']' && !first {
+		if ch == ']' {
 			p.pos++
-			return class, nil
+			closed = true
+			break
 		}
-		first = false
-		var lo rune
 		if ch == '\\' {
-			l, c, code, err := p.parseClassEscape()
+			token, err := p.parseClassEscape()
 			if err != nil {
 				return nil, err
 			}
-			if c {
-				class.classes = append(class.classes, code)
-				continue
-			}
-			lo = l
-		} else {
-			lo = ch
-			p.pos++
-		}
-		if p.pos+1 < len(p.src) && p.src[p.pos] == '-' && p.src[p.pos+1] != ']' {
-			p.pos++ // consume '-'
-			var hi rune
-			if p.src[p.pos] == '\\' {
-				h, c, code, err := p.parseClassEscape()
-				if err != nil {
-					return nil, err
-				}
-				if c {
-					class.ranges = append(class.ranges, runeRange{lo: lo, hi: lo})
-					class.ranges = append(class.ranges, runeRange{lo: '-', hi: '-'})
-					class.classes = append(class.classes, code)
-					continue
-				}
-				hi = h
-			} else {
-				hi = p.src[p.pos]
-				p.pos++
-			}
-			if hi < lo {
-				return nil, fmt.Errorf("invalid regex: range out of order in character class")
-			}
-			class.ranges = append(class.ranges, runeRange{lo: lo, hi: hi})
+			tokens = append(tokens, token)
 			continue
 		}
-		class.ranges = append(class.ranges, runeRange{lo: lo, hi: lo})
+		p.pos++
+		tokens = append(tokens, classToken{ch: ch})
 	}
-	return nil, fmt.Errorf("invalid regex: unterminated character class")
+	if !closed {
+		return nil, fmt.Errorf("invalid regex: Unterminated character class")
+	}
+	for i := 0; i < len(tokens); {
+		if tokens[i].isClass {
+			class.classes = append(class.classes, tokens[i].class)
+			i++
+			continue
+		}
+		if tokens[i].ch == '-' && (i+1 >= len(tokens) || tokens[i+1].isClass || tokens[i+1].ch != '-') {
+			class.ranges = append(class.ranges, unitRange{lo: '-', hi: '-'})
+			i++
+			continue
+		}
+		if i+2 < len(tokens) && !tokens[i+1].isClass && tokens[i+1].ch == '-' && !tokens[i+2].isClass {
+			lo, hi := tokens[i].ch, tokens[i+2].ch
+			if hi < lo {
+				return nil, fmt.Errorf("invalid regex: Range out of order in character class")
+			}
+			class.ranges = append(class.ranges, unitRange{lo: lo, hi: hi})
+			i += 3
+			continue
+		}
+		if tokens[i].ch == '-' && i+1 < len(tokens) && !tokens[i+1].isClass && tokens[i+1].ch == '-' {
+			class.ranges = append(class.ranges, unitRange{lo: '-', hi: '-'})
+			i++
+			continue
+		}
+		class.ranges = append(class.ranges, unitRange{lo: tokens[i].ch, hi: tokens[i].ch})
+		i++
+	}
+	return class, nil
 }
 
-func (p *parser) parseClassEscape() (rune, bool, byte, error) {
+func (p *parser) parseClassEscape() (classToken, error) {
 	p.pos++ // consume '\\'
 	if p.pos >= len(p.src) {
-		return 0, false, 0, fmt.Errorf("invalid regex: trailing backslash in character class")
+		return classToken{}, fmt.Errorf("invalid regex: \\ at end of pattern")
 	}
 	ch := p.src[p.pos]
 	p.pos++
 	switch ch {
 	case 'd', 'D', 'w', 'W', 's', 'S':
-		return 0, true, byte(ch), nil
-	case 'n':
-		return '\n', false, 0, nil
-	case 'r':
-		return '\r', false, 0, nil
-	case 't':
-		return '\t', false, 0, nil
-	case 'f':
-		return '\f', false, 0, nil
-	case 'v':
-		return '\v', false, 0, nil
+		return classToken{isClass: true, class: byte(ch)}, nil
 	case 'b':
-		return '\b', false, 0, nil
-	case '0':
-		return 0, false, 0, nil
+		return classToken{ch: '\b'}, nil
+	case 'n':
+		return classToken{ch: '\n'}, nil
+	case 'r':
+		return classToken{ch: '\r'}, nil
+	case 't':
+		return classToken{ch: '\t'}, nil
+	case 'f':
+		return classToken{ch: '\f'}, nil
+	case 'v':
+		return classToken{ch: '\v'}, nil
+	case '0', '1', '2', '3', '4', '5', '6', '7':
+		return classToken{ch: p.octalEscape(ch)}, nil
+	case '8', '9':
+		return classToken{ch: ch}, nil
 	case 'x':
-		if p.pos+2 <= len(p.src) {
-			var code rune
-			if _, err := fmt.Sscanf(string(p.src[p.pos:p.pos+2]), "%x", &code); err == nil {
-				p.pos += 2
-				return code, false, 0, nil
-			}
+		if value, ok := p.hexValue(2); ok {
+			p.pos += 2
+			return classToken{ch: value}, nil
 		}
-		return 'x', false, 0, nil
+		return classToken{ch: 'x'}, nil
 	case 'u':
-		if p.pos+4 <= len(p.src) {
-			var code rune
-			if _, err := fmt.Sscanf(string(p.src[p.pos:p.pos+4]), "%x", &code); err == nil {
-				p.pos += 4
-				return code, false, 0, nil
+		if value, ok := p.hexValue(4); ok {
+			p.pos += 4
+			return classToken{ch: value}, nil
+		}
+		return classToken{ch: 'u'}, nil
+	case 'c':
+		if p.pos < len(p.src) {
+			next := p.src[p.pos]
+			if (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9') || next == '_' {
+				p.pos++
+				return classToken{ch: next % 32}, nil
 			}
 		}
-		return 'u', false, 0, nil
+		return classToken{ch: 'c'}, nil
 	}
-	return ch, false, 0, nil
+	return classToken{ch: ch}, nil
+}
+
+// braceQuantifier parses {digits}, {digits,} or {digits,digits} starting at
+// pos. It returns the position just after the closing brace, the min/max
+// bounds and whether a syntactically valid quantifier was found.
+func (p *parser) braceQuantifier(pos int) (end, min, max int, ok bool) {
+	if pos >= len(p.src) || p.src[pos] != '{' {
+		return 0, 0, 0, false
+	}
+	i := pos + 1
+	digitStart := i
+	for i < len(p.src) && p.src[i] >= '0' && p.src[i] <= '9' {
+		i++
+	}
+	if i == digitStart {
+		return 0, 0, 0, false
+	}
+	min = atoiUnits(p.src[digitStart:i])
+	max = min
+	if i < len(p.src) && p.src[i] == ',' {
+		i++
+		secondStart := i
+		for i < len(p.src) && p.src[i] >= '0' && p.src[i] <= '9' {
+			i++
+		}
+		if i == secondStart {
+			max = -1
+		} else {
+			max = atoiUnits(p.src[secondStart:i])
+		}
+	}
+	if i >= len(p.src) || p.src[i] != '}' {
+		return 0, 0, 0, false
+	}
+	return i + 1, min, max, true
+}
+
+func (p *parser) quantifierStart() bool {
+	if p.pos >= len(p.src) {
+		return false
+	}
+	switch p.src[p.pos] {
+	case '*', '+', '?':
+		return true
+	case '{':
+		_, _, _, ok := p.braceQuantifier(p.pos)
+		return ok
+	}
+	return false
 }
 
 func (p *parser) parseQuantifier(atom node) (node, error) {
-	if p.pos >= len(p.src) {
-		return atom, nil
-	}
 	var min, max int
 	switch p.src[p.pos] {
 	case '*':
@@ -626,39 +716,14 @@ func (p *parser) parseQuantifier(atom node) (node, error) {
 		min, max = 0, 1
 		p.pos++
 	case '{':
-		saved := p.pos
-		p.pos++
-		numStart := p.pos
-		for p.pos < len(p.src) && p.src[p.pos] >= '0' && p.src[p.pos] <= '9' {
-			p.pos++
-		}
-		if p.pos == numStart {
-			p.pos = saved
-			return atom, nil
-		}
-		firstNum := string(p.src[numStart:p.pos])
-		minVal := atoi(firstNum)
-		maxVal := minVal
-		if p.pos < len(p.src) && p.src[p.pos] == ',' {
-			p.pos++
-			secondStart := p.pos
-			for p.pos < len(p.src) && p.src[p.pos] >= '0' && p.src[p.pos] <= '9' {
-				p.pos++
-			}
-			if p.pos == secondStart {
-				maxVal = -1
-			} else {
-				maxVal = atoi(string(p.src[secondStart:p.pos]))
-			}
-		}
-		if p.pos >= len(p.src) || p.src[p.pos] != '}' {
-			p.pos = saved
+		end, minVal, maxVal, ok := p.braceQuantifier(p.pos)
+		if !ok {
 			return atom, nil
 		}
 		if maxVal >= 0 && maxVal < minVal {
-			return nil, fmt.Errorf("invalid regex: numbers out of order in {} quantifier at position %d", saved)
+			return nil, fmt.Errorf("invalid regex: numbers out of order in {} quantifier")
 		}
-		p.pos++
+		p.pos = end
 		min, max = minVal, maxVal
 	default:
 		return atom, nil
@@ -668,13 +733,19 @@ func (p *parser) parseQuantifier(atom node) (node, error) {
 		greedy = false
 		p.pos++
 	}
+	if p.quantifierStart() {
+		return nil, fmt.Errorf("invalid regex: Nothing to repeat")
+	}
 	return &repeatNode{child: atom, min: min, max: max, greedy: greedy}, nil
 }
 
-func atoi(text string) int {
+func atoiUnits(units []uint16) int {
 	out := 0
-	for i := 0; i < len(text); i++ {
-		out = out*10 + int(text[i]-'0')
+	for _, u := range units {
+		out = out*10 + int(u-'0')
+		if out > 1<<30 {
+			out = 1 << 30
+		}
 	}
 	return out
 }

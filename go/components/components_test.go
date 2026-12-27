@@ -252,3 +252,59 @@ func TestSemverRegistryAndDeclaredTypes(t *testing.T) {
 	}
 
 }
+
+func TestBuiltinManifestProfilesMatchReference(t *testing.T) {
+	staticProfiles := []string{"web", "web-ssr", "flutter", "react-native", "email", "print"}
+	interactiveProfiles := []string{"web", "web-ssr", "flutter", "react-native"}
+	expected := map[string][]string{
+		"ui/text":          staticProfiles,
+		"ui/heading":       staticProfiles,
+		"ui/button":        interactiveProfiles,
+		"ui/form":          interactiveProfiles,
+		"ui/input-text":    interactiveProfiles,
+		"ui/input-number":  interactiveProfiles,
+		"ui/input-boolean": interactiveProfiles,
+		"ui/textarea":      interactiveProfiles,
+		"ui/select":        interactiveProfiles,
+		"ui/alert":         staticProfiles,
+		"ui/badge":         staticProfiles,
+		"ui/card":          staticProfiles,
+		"ui/spinner":       staticProfiles,
+		"ui/dialog":        interactiveProfiles,
+		"ui/raw-html":      {"web"},
+	}
+	if len(components.BuiltinUITypes) != len(expected) {
+		t.Fatalf("builtin UI type count = %d, want %d", len(components.BuiltinUITypes), len(expected))
+	}
+	for typ, wantProfiles := range expected {
+		manifest, ok := components.BuiltinManifests[typ].(map[string]any)
+		if !ok {
+			t.Fatalf("missing builtin manifest %s", typ)
+		}
+		gotProfiles, ok := manifest["profiles"].([]any)
+		if !ok {
+			t.Fatalf("%s: profiles is %T, want []any", typ, manifest["profiles"])
+		}
+		if len(gotProfiles) != len(wantProfiles) {
+			t.Fatalf("%s: profiles = %v, want %v", typ, gotProfiles, wantProfiles)
+		}
+		for i, profile := range wantProfiles {
+			if gotProfiles[i] != profile {
+				t.Fatalf("%s: profiles[%d] = %v, want %s", typ, i, gotProfiles[i], profile)
+			}
+		}
+		implementation, ok := manifest["implementation"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: implementation is %T, want object", typ, manifest["implementation"])
+		}
+		if len(implementation) != len(wantProfiles) {
+			t.Fatalf("%s: implementation keys = %v, want only %v", typ, implementation, wantProfiles)
+		}
+		for _, profile := range wantProfiles {
+			want := "builtin://" + typ + "/" + profile
+			if implementation[profile] != want {
+				t.Fatalf("%s: implementation[%s] = %v, want %s", typ, profile, implementation[profile], want)
+			}
+		}
+	}
+}

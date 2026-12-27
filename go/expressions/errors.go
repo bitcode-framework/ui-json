@@ -1,6 +1,9 @@
 package expressions
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // ExpressionErrorCodes is the canonical v1 EXPR_* vocabulary (spec/expressions-v1.md §9).
 var ExpressionErrorCodes = []string{
@@ -47,6 +50,27 @@ type ExpressionError struct {
 func (e *ExpressionError) Error() string {
 	return e.Message
 }
+
+// MarshalJSON encodes like JSON.stringify: lone surrogates (WTF-8) are emitted
+// as \uXXXX escapes and optional fields are omitted when unset.
+func (e *ExpressionError) MarshalJSON() ([]byte, error) {
+	record := map[string]any{
+		"code":    e.Code,
+		"message": e.Message,
+	}
+	if e.NodePath != "" {
+		record["nodePath"] = e.NodePath
+	}
+	if e.Path != "" {
+		record["path"] = e.Path
+	}
+	if len(e.Suggestions) > 0 {
+		record["suggestions"] = e.Suggestions
+	}
+	return []byte(JSONStringify(record)), nil
+}
+
+var _ json.Marshaler = (*ExpressionError)(nil)
 
 // ErrorOptions mirrors ExpressionErrorOptions in src/expressions/errors.ts.
 type ErrorOptions struct {

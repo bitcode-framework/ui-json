@@ -4,7 +4,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode/utf16"
+
+	"github.com/bitcode-framework/ui-json/go/internal/wtf8"
 )
 
 func isNaNOrInf(v float64) bool {
@@ -18,15 +19,23 @@ func absFloat(v float64) float64 {
 	return v
 }
 
-// jsRound mirrors Math.round (half toward +Infinity).
+// jsRound mirrors Math.round (half toward +Infinity) on the exact fractional
+// part, avoiding the floor(v+0.5) misround at 0.49999999999999994.
 func jsRound(v float64) float64 {
 	if math.IsNaN(v) || math.IsInf(v, 0) || v == 0 {
 		return v
 	}
-	if v >= -0.5 && v < 0 {
+	if v > 0 && v < 0.5 {
+		return 0
+	}
+	if v < 0 && v >= -0.5 {
 		return math.Copysign(0, -1)
 	}
-	return math.Floor(v + 0.5)
+	floor := math.Floor(v)
+	if v-floor >= 0.5 {
+		return floor + 1
+	}
+	return floor
 }
 
 // jsSign mirrors Math.sign.
@@ -76,6 +85,11 @@ func jsTrim(s string) string {
 	return strings.TrimFunc(s, isJSWhitespace)
 }
 
+// IsJSWhitespace reports whether r is ECMAScript WhiteSpace or LineTerminator.
+func IsJSWhitespace(r rune) bool {
+	return isJSWhitespace(r)
+}
+
 func isJSWhitespace(r rune) bool {
 	switch r {
 	case '\t', '\n', '\v', '\f', '\r', ' ', '\u00a0', '\ufeff', '\u1680',
@@ -108,7 +122,7 @@ func jsPadStart(text string, target int, pad string) string {
 		}
 	}
 	filled = append(filled, units...)
-	return string(utf16.Decode(filled))
+	return wtf8.FromUnits(filled)
 }
 
 // jsPadEnd mirrors String.prototype.padEnd over UTF-16 code units.
@@ -132,7 +146,7 @@ func jsPadEnd(text string, target int, pad string) string {
 		}
 	}
 	_ = needed
-	return string(utf16.Decode(out))
+	return wtf8.FromUnits(out)
 }
 
 // jsSubstring mirrors String.prototype.substring over UTF-16 code units.
@@ -157,7 +171,7 @@ func jsSubstring(text string, start, end float64) string {
 	if a > b {
 		a, b = b, a
 	}
-	return string(utf16.Decode(units[a:b]))
+	return wtf8.FromUnits(units[a:b])
 }
 
 // jsArraySlice mirrors Array.prototype.slice for numeric start/end.
@@ -197,18 +211,25 @@ func jsSliceWithLengthEnd(arr []any, start float64) []any {
 // slugifyText mirrors the string.slugify transformation (NFKD, strip U+0300..U+036F,
 // lowercase, non [a-z0-9] runs to '-', trim '-').
 func slugifyText(text string) string {
-	decomposed := nfkdLatin(text)
-	var stripped strings.Builder
-	for _, r := range decomposed {
+	var decomposed []byte
+	for _, r := range wtf8.Runes(text) {
+		if mapped, ok := slugNFKDTable[r]; ok {
+			decomposed = append(decomposed, mapped...)
+		} else {
+			decomposed = wtf8.AppendRune(decomposed, r)
+		}
+	}
+	var stripped []byte
+	for _, r := range wtf8.Runes(string(decomposed)) {
 		if r >= 0x0300 && r <= 0x036f {
 			continue
 		}
-		stripped.WriteRune(r)
+		stripped = wtf8.AppendRune(stripped, r)
 	}
-	lower := strings.ToLower(stripped.String())
+	lower := jsToLower(string(stripped))
 	var b strings.Builder
 	inRun := false
-	for _, r := range lower {
+	for _, r := range wtf8.Runes(lower) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
 			b.WriteRune(r)
 			inRun = false
@@ -221,49 +242,6 @@ func slugifyText(text string) string {
 	out = strings.TrimLeft(out, "-")
 	out = strings.TrimRight(out, "-")
 	return out
-}
-
-var nfkdBase = map[rune]rune{
-	// Latin-1 Supplement letters that canonically decompose to base + combining mark.
-	'À': 'A', 'Á': 'A', 'Â': 'A', 'Ã': 'A', 'Ä': 'A', 'Å': 'A',
-	'Ç': 'C', 'È': 'E', 'É': 'E', 'Ê': 'E', 'Ë': 'E',
-	'Ì': 'I', 'Í': 'I', 'Î': 'I', 'Ï': 'I', 'Ñ': 'N',
-	'Ò': 'O', 'Ó': 'O', 'Ô': 'O', 'Õ': 'O', 'Ö': 'O',
-	'Ù': 'U', 'Ú': 'U', 'Û': 'U', 'Ü': 'U', 'Ý': 'Y',
-	'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a',
-	'ç': 'c', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e',
-	'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ñ': 'n',
-	'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o',
-	'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ý': 'y', 'ÿ': 'y',
-	// Latin Extended-A (canonical decompositions).
-	'Ā': 'A', 'ā': 'a', 'Ă': 'A', 'ă': 'a', 'Ą': 'A', 'ą': 'a',
-	'Ć': 'C', 'ć': 'c', 'Ĉ': 'C', 'ĉ': 'c', 'Ċ': 'C', 'ċ': 'c', 'Č': 'C', 'č': 'c',
-	'Ď': 'D', 'ď': 'd', 'Ē': 'E', 'ē': 'e', 'Ĕ': 'E', 'ĕ': 'e', 'Ė': 'E', 'ė': 'e',
-	'Ę': 'E', 'ę': 'e', 'Ě': 'E', 'ě': 'e', 'Ĝ': 'G', 'ĝ': 'g', 'Ğ': 'G', 'ğ': 'g',
-	'Ġ': 'G', 'ġ': 'g', 'Ģ': 'G', 'ģ': 'g', 'Ĥ': 'H', 'ĥ': 'h', 'Ĩ': 'I', 'ĩ': 'i',
-	'Ī': 'I', 'ī': 'i', 'Ĭ': 'I', 'ĭ': 'i', 'Į': 'I', 'į': 'i', 'İ': 'I', 'ı': 'i',
-	'Ĵ': 'J', 'ĵ': 'j', 'Ķ': 'K', 'ķ': 'k', 'Ĺ': 'L', 'ĺ': 'l', 'Ļ': 'L', 'ļ': 'l',
-	'Ľ': 'L', 'ľ': 'l', 'Ń': 'N', 'ń': 'n', 'Ņ': 'N', 'ņ': 'n', 'Ň': 'N', 'ň': 'n',
-	'Ō': 'O', 'ō': 'o', 'Ŏ': 'O', 'ŏ': 'o', 'Ő': 'O', 'ő': 'o', 'Ŕ': 'R', 'ŕ': 'r',
-	'Ŗ': 'R', 'ŗ': 'r', 'Ř': 'R', 'ř': 'r', 'Ś': 'S', 'ś': 's', 'Ŝ': 'S', 'ŝ': 's',
-	'Ş': 'S', 'ş': 's', 'Š': 'S', 'š': 's', 'Ţ': 'T', 'ţ': 't', 'Ť': 'T', 'ť': 't',
-	'Ũ': 'U', 'ũ': 'u', 'Ū': 'U', 'ū': 'u', 'Ŭ': 'U', 'ŭ': 'u', 'Ů': 'U', 'ů': 'u',
-	'Ű': 'U', 'ű': 'u', 'Ų': 'U', 'ų': 'u', 'Ŵ': 'W', 'ŵ': 'w', 'Ŷ': 'Y', 'ŷ': 'y',
-	'Ÿ': 'Y', 'Ź': 'Z', 'ź': 'z', 'Ż': 'Z', 'ż': 'z', 'Ž': 'Z', 'ž': 'z',
-	// Common compatibility ligatures.
-	'ﬀ': 'f', 'ﬁ': 'f', 'ﬂ': 'f', 'ﬃ': 'f', 'ﬄ': 'f',
-}
-
-func nfkdLatin(text string) string {
-	var b strings.Builder
-	for _, r := range text {
-		if base, ok := nfkdBase[r]; ok {
-			b.WriteRune(base)
-		} else {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
 }
 
 // formatJSInt mirrors String(n) for integers.

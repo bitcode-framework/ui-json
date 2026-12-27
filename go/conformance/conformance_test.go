@@ -244,3 +244,203 @@ func TestValidateManifestAndFixtureWrapper(t *testing.T) {
 		t.Fatal("invalid fixture wrapper must be rejected")
 	}
 }
+
+func TestLogicCallActionMissingScriptIncludesEmptyEffects(t *testing.T) {
+	manifest := map[string]any{
+		"specVersion": "v1",
+		"name":        "logicProbe",
+		"description": "Synthetic logic probe.",
+		"suites":      []any{map[string]any{"suite": "logic", "fixtures": []any{"logic/probe.json"}}},
+	}
+	fixture := map[string]any{
+		"specVersion": "v1",
+		"name":        "logicProbe",
+		"description": "Synthetic logic probe.",
+		"suite":       "logic",
+		"cases": []any{map[string]any{
+			"id":          "callaction-missing-script",
+			"description": "missing callAction script returns the default ActionResult including empty effects",
+			"target":      "logic/probe.json",
+			"modules": map[string]any{
+				"logic/probe": map[string]any{
+					"version": "1.0.0",
+					"handlers": map[string]any{
+						"h": map[string]any{
+							"steps": []any{
+								map[string]any{
+									"callAction": map[string]any{"type": "operation", "name": "nope"},
+									"result":     "r",
+								},
+								map[string]any{"return": map[string]any{"$expr": "args.r"}},
+							},
+						},
+					},
+				},
+			},
+			"export": "h",
+			"expect": map[string]any{
+				"kind": "value",
+				"value": map[string]any{
+					"ok": true,
+					"data": map[string]any{
+						"ok":        true,
+						"data":      nil,
+						"errors":    map[string]any{},
+						"errorList": []any{},
+						"effects":   []any{},
+					},
+				},
+			},
+		}},
+	}
+	report := conformance.RunConformance(conformance.Input{
+		Manifest: manifest,
+		Fixtures: map[string]any{"logic/probe.json": fixture},
+	}, conformance.Options{})
+	if !report.OK || report.TotalPassed != 1 || report.TotalFailed != 0 {
+		t.Fatalf("report = %#v, want 1 passed case", report)
+	}
+}
+
+func TestConformanceExplicitEmptyOptionsAreFatal(t *testing.T) {
+	input := loadInput(t)
+	const clockError = "options.clock must be an ISO-8601 instant string with a time and Z/offset"
+	const localeError = "options.locale must be a non-empty string"
+	cases := []struct {
+		name   string
+		opts   conformance.Options
+		fatals []string
+	}{
+		{"empty clock", conformance.Options{Clock: "", HasClock: true}, []string{clockError}},
+		{"empty locale", conformance.Options{Locale: "", HasLocale: true}, []string{localeError}},
+		{"empty clock and locale", conformance.Options{Clock: "", HasClock: true, Locale: "", HasLocale: true}, []string{clockError, localeError}},
+		{"invalid clock", conformance.Options{Clock: "not-a-clock", HasClock: true}, []string{clockError}},
+		{"defaults when absent", conformance.Options{}, nil},
+	}
+	for _, tc := range cases {
+		matches := conformance.RunConformance(input, tc.opts)
+		if tc.fatals == nil {
+			if !matches.OK || len(matches.Fatal) != 0 || matches.Clock != conformance.DefaultConformanceClock || matches.Locale != conformance.DefaultConformanceLocale {
+				t.Errorf("%s: OK=%v fatal=%v clock=%q locale=%q", tc.name, matches.OK, matches.Fatal, matches.Clock, matches.Locale)
+			}
+			continue
+		}
+		if matches.OK {
+			t.Errorf("%s: report unexpectedly OK", tc.name)
+		}
+		if len(matches.Fatal) != len(tc.fatals) {
+			t.Errorf("%s: fatal = %v, want %v", tc.name, matches.Fatal, tc.fatals)
+			continue
+		}
+		for i, want := range tc.fatals {
+			if matches.Fatal[i] != want {
+				t.Errorf("%s: fatal[%d] = %q, want %q", tc.name, i, matches.Fatal[i], want)
+			}
+		}
+	}
+}
+
+func TestConformanceReportAndActualJSONShape(t *testing.T) {
+	report := conformance.Report{OK: true, Clock: "2026-01-01T00:00:00.000Z", Locale: "en"}
+	encoded, err := json.Marshal(report)
+	if err != nil {
+		t.Fatalf("json.Marshal(report): %v", err)
+	}
+	wantReport := `{"ok":true,"clock":"2026-01-01T00:00:00.000Z","locale":"en","suites":[],"failures":[],"fatal":[],"totalCases":0,"totalPassed":0,"totalFailed":0,"totalSkipped":0}`
+	if string(encoded) != wantReport {
+		t.Fatalf("report JSON = %s, want %s", encoded, wantReport)
+	}
+
+	failureReport := conformance.Report{
+		OK:     false,
+		Clock:  "2026-01-01T00:00:00.000Z",
+		Locale: "en",
+		Failures: []conformance.Failure{{
+			Fixture:  "expressions/probe.json",
+			Suite:    "expressions",
+			CaseID:   "probe-1",
+			Message:  "expected value 1, got value true",
+			Expected: map[string]any{"kind": "value", "value": float64(1)},
+			Actual:   conformance.Actual{Kind: conformance.ActualValue, Value: true},
+		}},
+	}
+	encoded, err = json.Marshal(failureReport)
+	if err != nil {
+		t.Fatalf("json.Marshal(failureReport): %v", err)
+	}
+	wantFailureReport := `{"ok":false,"clock":"2026-01-01T00:00:00.000Z","locale":"en","suites":[],"failures":[{"fixture":"expressions/probe.json","suite":"expressions","caseId":"probe-1","message":"expected value 1, got value true","expected":{"kind":"value","value":1},"actual":{"kind":"value","value":true}}],"fatal":[],"totalCases":0,"totalPassed":0,"totalFailed":0,"totalSkipped":0}`
+	if string(encoded) != wantFailureReport {
+		t.Fatalf("failure report JSON = %s, want %s", encoded, wantFailureReport)
+	}
+
+	actualCases := []struct {
+		name   string
+		actual conformance.Actual
+		want   string
+	}{
+		{"value", conformance.Actual{Kind: conformance.ActualValue, Value: float64(7)}, `{"kind":"value","value":7}`},
+		{"canonical", conformance.Actual{Kind: conformance.ActualCanonical, AST: map[string]any{"kind": "literal", "value": true}}, `{"ast":{"kind":"literal","value":true},"kind":"canonical"}`},
+		{"denied", conformance.Actual{Kind: conformance.ActualDenied, Reason: "unauthorized-field", Code: "EXPR_PATH_UNAUTHORIZED", Path: "values.x", HasPath: true, NodePath: "path", HasNodePath: true}, `{"code":"EXPR_PATH_UNAUTHORIZED","kind":"denied","nodePath":"path","path":"values.x","reason":"unauthorized-field"}`},
+		{"error", conformance.Actual{Kind: conformance.ActualError, Code: "EXPR_OP_TYPE", Message: "bad", Path: "values.x", HasPath: true}, `{"code":"EXPR_OP_TYPE","kind":"error","message":"bad","path":"values.x"}`},
+		{"exception", conformance.Actual{Kind: conformance.ActualException, Message: "boom"}, `{"kind":"exception","message":"boom"}`},
+		{"valid empty", conformance.Actual{Kind: conformance.ActualValid}, `{"diagnostics":[],"kind":"valid"}`},
+		{"diagnostics empty", conformance.Actual{Kind: conformance.ActualDiagnostics}, `{"diagnostics":[],"kind":"diagnostics"}`},
+		{"plan", conformance.Actual{Kind: conformance.ActualPlan, Plan: nil}, `{"diagnostics":[],"kind":"plan","plan":null,"rootDiagnostics":[]}`},
+		{"style", conformance.Actual{Kind: conformance.ActualStyle, Style: map[string]any{"display": "flex"}}, `{"diagnostics":[],"kind":"style","style":{"display":"flex"}}`},
+		{"route nil", conformance.Actual{Kind: conformance.ActualRoute}, `{"diagnostics":[],"kind":"route","route":null}`},
+		{"resolved", conformance.Actual{Kind: conformance.ActualResolved, Resolved: []conformance.ResolvedEntry{{Type: "ui/card", Version: "1.4.1"}}}, `{"diagnostics":[],"kind":"resolved","resolved":[{"type":"ui/card","version":"1.4.1"}]}`},
+		{"resolved empty", conformance.Actual{Kind: conformance.ActualResolved}, `{"diagnostics":[],"kind":"resolved","resolved":[]}`},
+		{"actions", conformance.Actual{Kind: conformance.ActualActions}, `{"calls":[],"diagnostics":[],"events":[],"kind":"actions","state":null}`},
+		{"ssr", conformance.Actual{Kind: conformance.ActualSSR, Status: float64(200)}, `{"diagnostics":[],"head":null,"html":"","kind":"ssr","plan":null,"snapshot":null,"status":200}`},
+		{"trace", conformance.Actual{Kind: conformance.ActualTrace}, `{"diagnostics":[],"kind":"trace","trace":[]}`},
+	}
+	for _, tc := range actualCases {
+		encoded, err := json.Marshal(tc.actual)
+		if err != nil {
+			t.Errorf("%s: json.Marshal: %v", tc.name, err)
+			continue
+		}
+		if string(encoded) != tc.want {
+			t.Errorf("%s: JSON = %s, want %s", tc.name, encoded, tc.want)
+		}
+	}
+}
+
+func TestFailureMessageTruncatesByUTF16CodeUnits(t *testing.T) {
+	manifest := map[string]any{
+		"specVersion": "v1",
+		"name":        "exprProbe",
+		"description": "Synthetic expression probe.",
+		"suites":      []any{map[string]any{"suite": "expressions", "fixtures": []any{"expressions/probe.json"}}},
+	}
+	fixture := map[string]any{
+		"specVersion": "v1",
+		"name":        "expressions-probe",
+		"description": "Synthetic expression probe.",
+		"suite":       "expressions",
+		"cases": []any{map[string]any{
+			"id":          "long-astral-value",
+			"description": "long astral value truncates by UTF-16 code units",
+			"expr":        map[string]any{"kind": "literal", "value": strings.Repeat("😀", 100)},
+			"scope": map[string]any{
+				"values":      map[string]any{},
+				"meta":        map[string]any{},
+				"data":        map[string]any{},
+				"services":    map[string]any{},
+				"permissions": map[string]any{},
+			},
+			"expect": map[string]any{"kind": "value", "value": "x"},
+		}},
+	}
+	report := conformance.RunConformance(conformance.Input{
+		Manifest: manifest,
+		Fixtures: map[string]any{"expressions/probe.json": fixture},
+	}, conformance.Options{})
+	if report.OK || report.TotalFailed != 1 || len(report.Failures) != 1 {
+		t.Fatalf("report = %#v, want one failure", report)
+	}
+	want := `expected value "x", got value "` + strings.Repeat("😀", 78) + `...`
+	if report.Failures[0].Message != want {
+		t.Fatalf("message = %s, want %s", report.Failures[0].Message, want)
+	}
+}

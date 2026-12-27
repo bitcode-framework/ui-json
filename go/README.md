@@ -3,7 +3,10 @@
 Go module `github.com/bitcode-framework/ui-json/go`: expressions v1, text expression parser/canonicalizer,
 logic runtime (Layer P/H), document/component/style/profile/router validation, RenderPlan compiler, and
 the Go conformance runner + CLI. It mirrors the TypeScript reference implementation in `../src/**`
-(`spec/**` is normative) and produces identical results for the same fixtures.
+(`spec/**` is normative). The 807 implemented conformance cases produce the same results as the TS
+runner; direct differential probes over generated expression/text cases, 1484 regex patterns × 36 inputs,
+and 75 form safe patterns reported 0 semantic differences. Differences that are intentional or
+structural are listed under "Cross-language parity notes" below.
 
 The module has **no dependency on Node/TypeScript, the BitCode engine, `go-json`, Stencil, the network or
 the filesystem**. Core code never reads the ambient clock, locale, environment or files; host facts are
@@ -57,12 +60,13 @@ total: 807 passed, 0 failed, 57 skipped (2026-01-01T00:00:00.000Z, locale en)
 | `components` | Component manifests (builtin + custom), normalization, validation, registry/semver resolution, dependency resolution, composite contracts, raw HTML sanitizer/allowlist | `BuiltinManifests`, `BuiltinNormalized`, `ValidateManifest`, `BuildRegistry`, `RegisterBuiltins`, `ResolveManifestDependencies`, `CheckCompositeContract`, `SanitizeRawHtml`, `ValidateRawHtmlSource`, `MatchesDeclaredType` |
 | `style` | Style catalog, `className` parser, validation, profile gates, style resolution | `ResolveStyle`, `ParseClassName`, `ValidateStyleNode`, `GateFor`, `ResolveTokenSet`, `DefaultTokens`, `StyleProperties` |
 | `profile` | Baseline 6 profile manifests (`web`, `web-ssr`, `flutter`, `react-native`, `email`, `print`) and capability checks | `BaselineProfileManifests`, `BaselineProfiles`, `ValidateProfile`, `ResolveProfileManifest`, `NormalizeCapabilities`, `ProfileSupports*`, `ProfileSupportsAction`, `ProfileComponentListed` |
-| `router` | Router document validation, compilation and route resolution (nested routes, params/query, guards, redirects, head/meta/outlets/requirements, SSR status) | `ValidateRouter`, `CompileRouter`, `ResolveRoute`, `CompileRouter`, `RouteResolution`, `ResolveRouteOptions` |
+| `router` | Router document validation, compilation and route resolution (nested routes, params/query, guards, redirects, head/meta/outlets/requirements, SSR status) | `ValidateRouter`, `CompileRouter`, `ResolveRoute`, `RouteResolution`, `ResolveRouteOptions` |
 | `form` | Form path/loop helpers and validation rule compilation (safe regexp subset) | `ParseFormPathSegments`, `ResolveLoopFieldPath`, `CompileValidationRule`, `CompileValidationRuleList`, `IsSafeValidationPattern` |
 | `compiler` | `CompileDocument` + `RenderPlan` (5 node kinds: `element`, `fragment`, `slot`, `repeat`, `error`) for all 6 profiles including inert `web-ssr` descriptors | `CompileDocument`, `RenderPlan`, `CompiledDocument`, `RenderPlanOptions`, `RenderPlanResult`, `RenderNode`, `CompiledNode` |
 | `conformance` | Manifest/fixture validation against `schema/v1/conformance.schema.json` and runner over the shared manifest | `RunConformance`, `FormatReport`, `Input`, `Options`, `Report`, `SuiteReport`, `Failure`, `DefaultImplementedSuites`, `ValidateManifest`, `ValidateFixtureWrapper`, `ValidateManifestSchema`, `ValidateFixtureSchema` |
 | `value` | Value wrapper compilation (`$expr`/`$bind`/`$literal`) and expression canonicalization | `CompileValue`, `CanonicalizeExpression`, `CompiledValue`, `CanonicalizeOptions` |
-| `jsregex` | Backtracking JavaScript-compatible regex subset used by schemas and path patterns (no host regex engine, supports negative lookahead) | `Compile`, `(*Regex).MatchString`, `MatchStringCompiled`, `IsSupportedPattern`, `NormalizeForError` |
+| `jsregex` | Backtracking ECMAScript-compatible regex subset over UTF-16 code units used by schemas, form safe patterns, path patterns and JS-semantics validators (supports negative lookahead) | `Compile`, `(*Regex).MatchString`, `MatchStringCompiled`, `IsSupportedPattern`, `NormalizeForError` |
+| `internal/wtf8` | Internal UTF-16 code-unit helpers over WTF-8 strings (preserves unpaired surrogates) | `Units`, `FromUnits`, `AppendRune` |
 | `cmd/ui-json-conformance` | CLI runner | `-manifest <path>`, `-suite <name>` (repeatable) |
 
 ## Usage examples
@@ -245,13 +249,39 @@ fixtures without `specVersion` (per spec); v1 fixtures reject it.
 
 ## Cross-language parity notes
 
-- Numbers use IEEE-754 `float64` semantics like JavaScript; canonical JSON formatting matches JS
+- Numbers use IEEE-754 `float64` semantics like JavaScript; `math.round`/`format.bytes` use exact
+  fractional rounding (`expressions.jsRound`), and canonical JSON formatting matches JS
   `JSON.stringify` (via `expressions.FormatJSNumber` / `JSONStringify`).
 - String length/slice/pad/sort and canonical JSON key sorting use **UTF-16 code units**
   (`expressions.UTF16Len`, `UTF16Slice`, `CompareUTF16`, `CanonicalJSON`), not UTF-8 bytes.
+  Unpaired surrogates produced by UTF-16 slicing/padding are stored internally as WTF-8
+  (`go/internal/wtf8`) and emitted as `\uXXXX` by `expressions.JSONStringify` and the conformance
+  report marshaling. Generic Go `encoding/json` cannot emit lone surrogates (it substitutes U+FFFD),
+  so the library's JSON boundary for such strings is `JSONStringify`/`Report`/`Actual`, not raw
+  `json.Marshal` of a string.
+- String case conversion (`string.upper`/`string.lower`) uses generated full Unicode 17.0 mappings
+  matching `String.prototype.toUpperCase`/`toLowerCase`, including multi-character expansions and
+  Greek final sigma (`go/expressions/case_tables.go`, `unicode_case.go`). `string.slugify` uses a
+  generated NFKD table matching `String.prototype.normalize("NFKD")` (`nfkd_tables.go`).
+- Date/number localization (`date.format`/`format.date`, `format.number`/`format.percent`) uses
+  static tables generated offline from Node.js v24.22.2 (ICU 78.3, CLDR 47), covering the full
+  dataset/override set (`date_locale_tables.go`, `number_locale_tables.go`) with the same locale
+  fallback chain as `Intl`. Number rounding uses exact decimal `big.Rat` arithmetic with ECMA-402
+  `halfExpand`, grouping rules and locale digit mapping; Persian calendar dates use ICU arithmetic.
+  No Node.js/ICU is required at runtime.
 - `null` values and missing keys are distinct (`expressions.HasOwn`, path resolution).
-- Regular expressions are evaluated by `go/jsregex` (ECMAScript subset incl. negative lookahead),
-  never by the Go `regexp` engine.
+- Regular expressions that need JavaScript semantics are evaluated by `go/jsregex`: schema
+  `pattern`, form safe validation patterns, router `pathPattern` and canonical/absolute URL checks,
+  validator email/URL/UUID/hex patterns, and raw-HTML whitespace checks. `go/jsregex` matches over
+  UTF-16 code units, excludes all ECMAScript line terminators from `.`, implements the ECMAScript
+  `\s` set, accepts `[]`/`[^]`, and rejects stray quantifiers. Remaining Go `regexp` patterns are
+  explicit-ASCII-only patterns (identifiers, semver tokens, route/static path checks, ISO date
+  parsing, character class normalization), audited so RE2 and ECMAScript match identically.
+- JSON object key order: `expressions.JSONStringify` serializes object keys in UTF-16 code-unit
+  order (required for canonical JSON and `sha256` pins); JS `JSON.stringify` preserves insertion order.
+  Conformance comparison is semantic (key order is irrelevant). Failure message text that embeds
+  JSON therefore renders keys in UTF-16 order, which is the only structural difference from TS
+  messages in mutated-failure probes.
 - No ambient clock, locale, environment or filesystem access in core packages; host facts are
   injected, so output is deterministic.
 
@@ -265,7 +295,9 @@ go test ./conformance -run TestConformanceFullManifest -count=1
 go test ./cmd/ui-json-conformance -count=1
 ```
 
-Unit tests exist for every package: `expressions`, `logic`, `schema`, `validation`, `components`,
-`style`, `profile`, `router`, `form`, `compiler`, `value`, `jsregex`, `conformance`, and
-`cmd/ui-json-conformance`. The `conformance` test asserts the full manifest totals
-(807 passed / 0 failed / 57 skipped) and per-suite counts, plus negative manifest/wrapper cases.
+Unit tests exist for every public package: `expressions`, `logic`, `schema`, `validation`,
+`components`, `style`, `profile`, `router`, `form`, `compiler`, `value`, `jsregex`, `conformance`,
+and `cmd/ui-json-conformance` (`internal/wtf8` is covered through the `expressions` WTF-8 tests).
+The `conformance` test asserts the full manifest totals (807 passed / 0 failed / 57 skipped) and
+per-suite counts, plus negative manifest/wrapper cases, report/actual JSON shapes, explicit
+clock/locale option validation and the missing-script `callAction` default.

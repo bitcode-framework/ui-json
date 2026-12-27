@@ -2,8 +2,8 @@ package expressions
 
 import (
 	"math"
+	"math/big"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -14,94 +14,139 @@ func isValidLocale(locale string) bool {
 	return localeTagRe.MatchString(locale)
 }
 
-type numberLocaleInfo struct {
-	group        string
-	decimal      string
-	percent      string
-	percentSpace bool
-	percentLeft  bool
+var bigTen = big.NewInt(10)
+
+func pow10Big(n int) *big.Int {
+	if n <= 0 {
+		return big.NewInt(1)
+	}
+	return new(big.Int).Exp(bigTen, big.NewInt(int64(n)), nil)
 }
 
-func numberLocaleFor(locale string) numberLocaleInfo {
-	normalized := strings.ToLower(NormalizeLocale(locale))
-	base := strings.SplitN(normalized, "-", 2)[0]
-	switch base {
-	case "de", "es", "it", "nl", "da", "fi", "pt", "tr", "ca", "nb", "nn", "el", "ro", "hu", "sk", "sl", "hr", "sr", "bg", "is":
-		if base == "es" {
-			return numberLocaleInfo{group: ".", decimal: ",", percent: "%", percentSpace: true}
-		}
-		return numberLocaleInfo{group: ".", decimal: ",", percent: "%", percentSpace: true}
-	case "fr":
-		return numberLocaleInfo{group: "\u202f", decimal: ",", percent: "%", percentSpace: true}
-	case "ru", "uk", "be", "pl", "cs", "lv", "lt", "et", "kk", "sv":
-		return numberLocaleInfo{group: "\u00a0", decimal: ",", percent: "%", percentSpace: true}
-	case "id", "vi":
-		return numberLocaleInfo{group: ".", decimal: ",", percent: "%", percentSpace: false}
-	case "ar":
-		return numberLocaleInfo{group: "٬", decimal: "٫", percent: "٪", percentSpace: false}
-	case "fa":
-		return numberLocaleInfo{group: "٬", decimal: "٫", percent: "٪", percentSpace: true}
-	default:
-		return numberLocaleInfo{group: ",", decimal: ".", percent: "%", percentSpace: false}
+// roundHalfExpandDigits rounds the exact decimal value of |value| * scale to
+// maxFrac fractional digits using ECMA-402's default "halfExpand" rounding
+// (ties away from zero), returning the integer and fractional digit strings.
+func roundHalfExpandDigits(value float64, scale int64, maxFrac int) (string, string) {
+	rat := new(big.Rat)
+	if rat.SetFloat64(math.Abs(value)) == nil {
+		return "0", strings.Repeat("0", maxFrac)
 	}
+	factor := pow10Big(maxFrac)
+	if scale != 1 {
+		factor.Mul(factor, big.NewInt(scale))
+	}
+	rat.Mul(rat, new(big.Rat).SetInt(factor))
+	q, rem := new(big.Int).QuoRem(rat.Num(), rat.Denom(), new(big.Int))
+	if new(big.Int).Lsh(rem, 1).Cmp(rat.Denom()) >= 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	digits := q.String()
+	if len(digits) < maxFrac+1 {
+		digits = strings.Repeat("0", maxFrac+1-len(digits)) + digits
+	}
+	intPart := digits[:len(digits)-maxFrac]
+	fracPart := digits[len(digits)-maxFrac:]
+	return intPart, fracPart
 }
 
-// formatFixedDecimal renders the absolute value with minFrac..maxFrac fractional
-// digits using decimal (shortest round-trip) rounding, half away from zero.
-func formatFixedDecimal(value float64, minFrac, maxFrac int) string {
-	if value == 0 {
-		if minFrac == 0 {
-			return "0"
+func groupIntegerDigits(intPart string, data numberLocaleData) string {
+	if data.group == "" {
+		return intPart
+	}
+	primary := data.primaryGroup
+	if primary <= 0 {
+		primary = 3
+	}
+	secondary := data.secondaryGroup
+	if secondary <= 0 {
+		secondary = primary
+	}
+	minGroup := data.minGroupingDigits
+	if minGroup < 1 {
+		minGroup = 1
+	}
+	chunks := make([]string, 0, len(intPart)/primary+2)
+	end := len(intPart)
+	size := primary
+	for end > 0 {
+		start := end - size
+		if start < 0 {
+			start = 0
 		}
-		return "0." + strings.Repeat("0", minFrac)
+		chunks = append(chunks, intPart[start:end])
+		end = start
+		size = secondary
 	}
-	text := strconv.FormatFloat(absFloat(value), 'e', -1, 64)
-	mantissa := text
-	exp := 0
-	if idx := strings.IndexByte(text, 'e'); idx >= 0 {
-		mantissa = text[:idx]
-		exp, _ = strconv.Atoi(text[idx+1:])
+	if len(chunks) <= 1 || len(intPart) < primary+minGroup {
+		return intPart
 	}
-	digits := strings.Replace(mantissa, ".", "", 1)
-	pointPos := exp + 1
-	keep := pointPos + maxFrac
-	var roundedDigits string
-	newPoint := pointPos
-	if keep <= 0 {
-		if keep == 0 && len(digits) > 0 && digits[0] >= '5' {
-			roundedDigits = "1"
-			newPoint = pointPos + 1
+	var b strings.Builder
+	for i := len(chunks) - 1; i >= 0; i-- {
+		if i != len(chunks)-1 {
+			b.WriteString(data.group)
+		}
+		b.WriteString(chunks[i])
+	}
+	return b.String()
+}
+
+func mapDecimalDigits(text, digits string) string {
+	if digits == "" || digits == "0123456789" {
+		return text
+	}
+	mapped := []rune(digits)
+	if len(mapped) < 10 {
+		return text
+	}
+	var b strings.Builder
+	b.Grow(len(text))
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c >= '0' && c <= '9' {
+			b.WriteRune(mapped[int(c-'0')])
 		} else {
-			roundedDigits = "0"
-			newPoint = 1
+			b.WriteByte(c)
 		}
-	} else if keep >= len(digits) {
-		roundedDigits = digits
-	} else {
-		prefix := digits[:keep]
-		if digits[keep] >= '5' {
-			prefix = incrementDecimalDigits(prefix)
+	}
+	return b.String()
+}
+
+func formatIntlValue(value float64, scale int64, minFrac, maxFrac int, data numberLocaleData, percent bool) string {
+	if math.IsNaN(value) {
+		if percent {
+			return data.percentNaN
 		}
-		roundedDigits = prefix
-		newPoint = pointPos + (len(prefix) - keep)
+		return data.nan
 	}
-	var intPart, fracPart string
-	if newPoint <= 0 {
-		intPart = "0"
-		fracPart = strings.Repeat("0", -newPoint) + roundedDigits
-	} else if newPoint >= len(roundedDigits) {
-		intPart = roundedDigits + strings.Repeat("0", newPoint-len(roundedDigits))
-		fracPart = ""
-	} else {
-		intPart = roundedDigits[:newPoint]
-		fracPart = roundedDigits[newPoint:]
+	if math.IsInf(value, 1) {
+		if percent {
+			return data.percentPositiveInfinity
+		}
+		return data.positiveInfinity
 	}
-	if len(fracPart) < maxFrac {
-		fracPart += strings.Repeat("0", maxFrac-len(fracPart))
+	if math.IsInf(value, -1) {
+		if percent {
+			return data.percentNegativeInfinity
+		}
+		return data.negativeInfinity
 	}
-	if len(fracPart) > maxFrac {
-		fracPart = fracPart[:maxFrac]
+	negative := math.Signbit(value)
+	prefix := data.numPositivePrefix
+	suffix := data.numPositiveSuffix
+	if percent {
+		prefix = data.percentPositivePrefix
+		suffix = data.percentPositiveSuffix
 	}
+	if negative {
+		if percent {
+			prefix = data.percentNegativePrefix
+			suffix = data.percentNegativeSuffix
+		} else {
+			prefix = data.numNegativePrefix
+			suffix = data.numNegativeSuffix
+		}
+	}
+	intPart, fracPart := roundHalfExpandDigits(value, scale, maxFrac)
 	for len(fracPart) > minFrac && strings.HasSuffix(fracPart, "0") {
 		fracPart = fracPart[:len(fracPart)-1]
 	}
@@ -109,40 +154,13 @@ func formatFixedDecimal(value float64, minFrac, maxFrac int) string {
 	if intPart == "" {
 		intPart = "0"
 	}
-	if fracPart == "" {
-		return intPart
+	intPart = mapDecimalDigits(groupIntegerDigits(intPart, data), data.digits)
+	fracPart = mapDecimalDigits(fracPart, data.digits)
+	body := intPart
+	if fracPart != "" {
+		body += data.decimal + fracPart
 	}
-	return intPart + "." + fracPart
-}
-
-func incrementDecimalDigits(s string) string {
-	digits := []byte(s)
-	for i := len(digits) - 1; i >= 0; i-- {
-		if digits[i] < '9' {
-			digits[i]++
-			return string(digits)
-		}
-		digits[i] = '0'
-	}
-	return "1" + string(digits)
-}
-
-func groupDigits(intPart, sep string) string {
-	if sep == "" || len(intPart) <= 3 {
-		return intPart
-	}
-	n := len(intPart)
-	first := n % 3
-	if first == 0 {
-		first = 3
-	}
-	var b strings.Builder
-	b.WriteString(intPart[:first])
-	for i := first; i < n; i += 3 {
-		b.WriteString(sep)
-		b.WriteString(intPart[i : i+3])
-	}
-	return b.String()
+	return prefix + body + suffix
 }
 
 // intlNumberFormat renders a number like Intl.NumberFormat(locale, options).
@@ -150,57 +168,21 @@ func intlNumberFormat(value float64, hasDecimals bool, decimals int, locale stri
 	if !isValidLocale(locale) {
 		return "", ExprError("EXPR_CALL_ARG_TYPE", "format.number: invalid locale '"+locale+"'", nil)
 	}
-	info := numberLocaleFor(locale)
+	data := resolveNumberLocale(locale)
 	minFrac := 0
 	maxFrac := 3
 	if hasDecimals {
 		minFrac = decimals
 		maxFrac = decimals
 	}
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		return "NaN", nil
-	}
-	negative := math.Signbit(value)
-	body := formatFixedDecimal(value, minFrac, maxFrac)
-	intPart := body
-	fracPart := ""
-	if idx := strings.IndexByte(body, '.'); idx >= 0 {
-		intPart = body[:idx]
-		fracPart = body[idx+1:]
-	}
-	out := groupDigits(intPart, info.group)
-	if fracPart != "" {
-		out += info.decimal + fracPart
-	}
-	if negative {
-		out = "-" + out
-	}
-	return out, nil
+	return formatIntlValue(value, 1, minFrac, maxFrac, data, false), nil
 }
 
+// intlPercentFormat renders a number like Intl.NumberFormat(locale, {style: 'percent', minimumFractionDigits: 0, maximumFractionDigits: 2}).
 func intlPercentFormat(value float64, locale string) (string, error) {
 	if !isValidLocale(locale) {
 		return "", ExprError("EXPR_CALL_ARG_TYPE", "format.percent: invalid locale '"+locale+"'", nil)
 	}
-	info := numberLocaleFor(locale)
-	scaled := value * 100
-	negative := math.Signbit(scaled)
-	body := formatFixedDecimal(scaled, 0, 2)
-	intPart := body
-	fracPart := ""
-	if idx := strings.IndexByte(body, '.'); idx >= 0 {
-		intPart = body[:idx]
-		fracPart = body[idx+1:]
-	}
-	out := groupDigits(intPart, info.group)
-	if fracPart != "" {
-		out += info.decimal + fracPart
-	}
-	if negative {
-		out = "-" + out
-	}
-	if info.percentSpace {
-		return out + "\u00a0" + info.percent, nil
-	}
-	return out + info.percent, nil
+	data := resolveNumberLocale(locale)
+	return formatIntlValue(value, 100, 0, 2, data, true), nil
 }

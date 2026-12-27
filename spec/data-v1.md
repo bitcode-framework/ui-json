@@ -169,9 +169,11 @@ Rules:
   `setMeta`. Hosts may add their own keys; documents must not assume non-reserved keys exist.
 - `meta.errors`, `meta.touched` and `meta.dirty` keys are **values-relative paths**: dot/bracket
   paths rooted at the form/values scope (`customer`, `lines[0].qty`, `billing.address.zip`). A
-  path is a sequence of identifiers and non-negative integer bracket indices; malformed paths are
-  `FORM_PATH_INVALID`. Baseline `ui/*` field components read `meta.errors.<name>` implicitly or
-  through an `error`/`errorKey` prop; nested `$for`/composite instances use their full values path.
+  path is a sequence of identifiers and non-negative integer bracket indices; composite instance
+  segments may include `-` and a `#<itemKey>` suffix (`acme-wrapper-0#a.qty`, §7.3). Malformed
+  paths are `FORM_PATH_INVALID`. Baseline `ui/*` field components read `meta.errors.<name>`
+  implicitly or through an `error`/`errorKey` prop; nested `$for`/composite instances use their
+  full values path.
 - Auto-mapping: for `operation`, `model` and `url` actions, the runtime maps
   `ActionResult.errors` (path -> message) and `errorList[].field` into `meta.errors.<field>`
   (values-relative) before `onError` runs. Documents do not need `onError` for ordinary server
@@ -483,6 +485,25 @@ re-run steps 1–3/state initializers or seed fields; preloaded dataSources foll
   (`<nodeId>.<field>` or `<nodeId>#<itemKey>.<field>`, using stable structural id when no `id`).
   `$bind` write-through updates the outer values path and triggers the same touched/dirty/validation
   behavior as a direct field.
+  - Instance path: the node `id` when present and matching `^[A-Za-z_][A-Za-z0-9_-]*$`; otherwise
+    the stable structural id derived from the compiled node key by replacing every character outside
+    `[A-Za-z0-9_-]` with `-` and prefixing `_` when the result does not start with `[A-Za-z_]`
+    (for example `acme/wrapper:0` -> `acme-wrapper-0`). Every enclosing `$for` appends
+    `#<itemKey>` using the canonical loop key (the source index when the `$for` key defaults to
+    `$index`; characters outside `[A-Za-z0-9_-]` are replaced with `-` and an empty key becomes
+    `_`), in outer-to-inner order (`box#a`, `acme-wrapper-0#a`). A nested composite appends its
+    local instance path to the caller composite instance path with `.` (`outer.inner#a`).
+  - The composite instance's local values live in the document values tree at `<instancePath>`.
+    Expressions inside the expansion evaluate `values.*` against that local values object; unbound
+    inputs (literal/`$expr`) and static or local `$bind` field names resolve in that local scope
+    and are keyed as `<instancePath>.<localFieldPath>` (inner `$for` indices included, e.g.
+    `box.lines[0].qty`). Bindable inputs passed with caller `$bind` keep the outer values path;
+    if the caller is itself inside a composite, that path is prefixed with the caller composite
+    instance path.
+  - Form-level rules and field-level static `props.rules` inside a composite are registered at the
+    prefixed paths; RenderPlan element `bindings` for composite-local `values.*` paths are
+    rewritten to absolute `values.<instancePath>.<localPath>` paths and plan `validationRules`
+    carry the prefixed concrete paths.
 - `meta.dirty.<path>` is maintained by the form runtime: after any value change (binding event,
   `setValue`, composite write-through) it is `true` iff the current JSON value differs by deep
   equality from the frozen initial value at that path; clearing/restoring to initial makes it
@@ -495,6 +516,9 @@ re-run steps 1–3/state initializers or seed fields; preloaded dataSources foll
   branch/path restores the same entries. Only `resetForm` (or explicit `setError null`/value reset)
   clears them. A mapped server error on an unmounted field (with or without a local rule for that
   path) stays in `meta.errors` but is non-blocking: submit skips it and the form can be valid.
+  The same applies to a stored error whose path is no longer mounted because a dynamic field
+  name changed, a `$for` item was removed, or the loop array shrank: submit treats it as retained
+  and non-blocking (only errors for currently mounted fields block).
 - **Submit pipeline** (`ui/form` submit event, `submit` command or form submit action):
   1. Determine the form's mounted fields in deterministic document order (nested `$for` per item,
      composite per instance path).

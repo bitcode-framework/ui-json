@@ -46,7 +46,15 @@ test('form validation constants expose rule types, modes and path grammars', () 
   assert.deepEqual(VALIDATION_MODES, ['onSubmit', 'onBlur', 'onChange']);
   assert.equal(VALIDATION_MODE_SET.size, 3);
 
-  for (const path of ['values.a', 'items[0].name', 'a-b', 'items[*].x']) {
+  for (const path of [
+    'values.a',
+    'items[0].name',
+    'a-b',
+    'items[*].x',
+    'acme-wrapper-0.qty',
+    'box#a.qty',
+    'outerC.innerC.qty',
+  ]) {
     assert.equal(FORM_PATH_RE.test(path), true, path);
   }
   for (const path of ['__proto__.x', 'a..b']) {
@@ -54,6 +62,9 @@ test('form validation constants expose rule types, modes and path grammars', () 
   }
   assert.equal(CONCRETE_FORM_PATH_RE.test('values.a'), true);
   assert.equal(CONCRETE_FORM_PATH_RE.test('items[0].name'), true);
+  assert.equal(CONCRETE_FORM_PATH_RE.test('acme-wrapper-0.qty'), true);
+  assert.equal(CONCRETE_FORM_PATH_RE.test('box#a.qty'), true);
+  assert.equal(CONCRETE_FORM_PATH_RE.test('outerC.innerC.qty'), true);
   assert.equal(CONCRETE_FORM_PATH_RE.test('items[*].x'), false);
   assert.equal(CONCRETE_FORM_PATH_RE.test('__proto__'), false);
 

@@ -592,7 +592,10 @@ export class FormRuntime {
   validateAll(
     formId: string,
     scope: ExpressionScope = {},
-    options: { skipField?: (field: string) => boolean } = {},
+    options: {
+      skipField?: (field: string) => boolean;
+      isMountedField?: (field: string) => boolean;
+    } = {},
   ): { valid: boolean; errors: Record<string, ValidationErrorEntry> } {
     const form = this.instances.get(formId);
     if (form === undefined) {
@@ -607,9 +610,11 @@ export class FormRuntime {
     }
     const skipField = options.skipField;
     const isSkipped = (field: string): boolean => skipField !== undefined && skipField(field);
-    // §7.3 step 3: previously mapped server errors for fields that are not validated
+    const isMountedField = options.isMountedField;
+    // §7.3 step 3: previously mapped server errors for mounted fields that are not validated
     // in this pass stay present and keep the form invalid; entries for unmounted fields
-    // are retained but do not block (§7.3 step 1-3, §7.4 `$if` unmount).
+    // (including stale paths from a renamed/removed field) are retained but do not block
+    // (§7.3 step 1-3, §7.4 `$if` unmount, §7.3 composite instances).
     const preserved: Record<string, ValidationErrorEntry> = {};
     const retainedUnmounted = new Set<string>();
     for (const [field, entry] of Object.entries(form.errors)) {
@@ -618,6 +623,7 @@ export class FormRuntime {
         retainedUnmounted.add(field);
       } else if (!fields.has(field)) {
         preserved[field] = entry;
+        if (isMountedField !== undefined && !isMountedField(field)) retainedUnmounted.add(field);
       }
     }
     const localErrors: Record<string, ValidationErrorEntry> = {};

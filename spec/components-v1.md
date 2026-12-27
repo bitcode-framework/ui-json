@@ -477,7 +477,9 @@ default `a11y`; composite manifests do not (root node `a11y` is the source; comp
 - Multi-root composite: `root` may be an array; caller `props`/`events`/`a11y`/`style`/`id` stay on
   the caller node, `$bind` forwarding only through bindable `inputs`, and the root array adds no
   visual wrapper (RenderPlan `fragment`).
-- Instance identity inside `$for`: `<id>#<itemKey>` when the node has an `id`.
+- Instance identity inside `$for`: `<id>#<itemKey>` when the node has an `id`; a composite without
+  an `id` uses its stable structural id, and every enclosing `$for` appends `#<itemKey>`
+  (`spec/data-v1.md` §7.3).
 
 ## 7. Baseline `ui/*` catalog (v1 locked set)
 

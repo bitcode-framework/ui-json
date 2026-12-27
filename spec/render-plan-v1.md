@@ -128,9 +128,12 @@ Normative `CompiledDocument` rules:
 - **Validation compilation:** `ui/form` `props.validation` and field `props.rules` are validated
   and compiled to `validationRules` descriptors with canonical values-relative paths
   (`spec/data-v1.md` §7.4); unknown/invalid rules fail at compile time. Static field `name`
-  descriptors are stored on the compiled node directly; dynamic field names (`$expr`/`$bind`)
-  are stored in `fieldRules` and resolved to concrete per-element paths (using the evaluated
-  `name` and the enclosing `$for` frame) in the plan's `validationRules`.
+  descriptors are stored on the compiled node directly; inside `$for` their authored item-relative
+  `name` path is kept in `CompiledDocument`/plan and rebased per item at runtime
+  (`spec/data-v1.md` §7.3). Dynamic field names (`$expr`/`$bind`) are stored in `fieldRules` and
+  resolved to concrete per-element paths (using the evaluated `name` and the enclosing `$for`
+  frame) in the plan's `validationRules`. Inside composite expansions, form-level rules and static
+  field-name rules are prefixed with the composite instance path (`spec/data-v1.md` §7.3).
 - **Raw HTML:** `ui/raw-html` is validated and sanitized at compile time using the normative
   allowlist/sanitizer (`spec/components-v1.md` §6); the compiled descriptor carries only sanitized
   content plus the resolved `mode`. Profiles that disallow raw HTML reject at profile check
@@ -213,7 +216,7 @@ canonical string (the value of the `key` expression, or the default `$index`); k
 | `events` | object | deferred event/action/command descriptors keyed by trigger; descriptors include `onStart`/`onSuccess`/`onError`/`onSettled` hook arrays; actions are **never executed** at render; invalid in `web-ssr` execution (descriptor still present, marked inert) |
 | `inert` | boolean | `true` in `web-ssr`/`email`/`print` where deferred listener/action/command/hook descriptors are inert (no listener attached, no event attribute emitted, never executed) |
 | `rawHtml` | object | sanitized raw-html descriptor for `ui/raw-html` only (§2); absent otherwise |
-| `validationRules` | array | compiled validation rule descriptors for field/form components with concrete values-relative paths (`spec/data-v1.md` §7.4) |
+| `validationRules` | array | compiled validation rule descriptors for form components and dynamic `$expr`/`$bind` field names with concrete values-relative paths; static field `name` rules inside `$for` keep the authored item-relative path (rebased per item at runtime); inside composite expansions paths are prefixed with the instance path (`spec/data-v1.md` §7.3/§7.4) |
 | `dependencies` | array of strings | static dependency set from `CompiledDocument` |
 
 A node that is not mounted (`$if` false) is **absent** from the plan: there is no `hidden` kind and

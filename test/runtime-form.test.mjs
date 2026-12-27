@@ -303,11 +303,30 @@ test('form: submitForm ignores a second submit while the first is pending and au
   assert.equal(serverRt.state.meta.errors.name.messageKey, 'server.dup');
   await serverRt.submitForm('f');
 
-  // A mapped server error on a field not covered by rules is preserved by validateAll and
-  // blocks a later submit with an `invalid` event and no action dispatch (spec §7.3 steps 3-4).
+  // A mapped server error on a mounted field not covered by rules is preserved by validateAll
+  // and blocks a later submit with an `invalid` event and no action dispatch (spec §7.3 steps 3-4).
+  const preserveCompiled = compileDocument({
+    name: 'preserve-page',
+    state: { name: '', email: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onSubmit', rules: { name: [{ type: 'required' }] } },
+      },
+      events: {
+        submit: [{ type: 'operation', name: 'records.save', input: { name: { $expr: 'values.name' } } }],
+      },
+      children: [
+        { type: 'ui/input-text', props: { name: 'name', value: { $bind: 'values.name' }, labelKey: 'n' } },
+        { type: 'ui/input-text', props: { name: 'email', value: { $bind: 'values.email' }, labelKey: 'e' } },
+      ],
+    },
+  }, { profile: 'web' });
   const preserveCalls = [];
   const preserveEmitted = [];
-  const preserveRt = new DocumentRuntime(compiled, {
+  const preserveRt = new DocumentRuntime(preserveCompiled, {
     host: {
       ...host,
       actions: {
@@ -1418,4 +1437,319 @@ test('form: $bind field names inside $for resolve field-level rules per item (R7
   rt.state.values.lines[0].qty = 'a';
   rt.state.values.lines[1].qty = 'b';
   assert.equal((await rt.submitForm('f')).valid, true);
+});
+
+test('form: stale error for a renamed dynamic field name is retained but non-blocking (R8-F1)', async () => {
+  const compiled = compileDocument({
+    name: 'stale-rename',
+    state: { field: 'qty', qty: '', price: 'ok' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $expr: 'values.field' },
+            value: { $bind: 'values.qty' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const first = await rt.submitForm('f');
+  assert.equal(first.valid, false);
+  assert.deepEqual(Object.keys(first.errors), ['qty']);
+  assert.equal(rt.state.meta.errors.qty.code, 'VALIDATION_REQUIRED');
+
+  rt.state.values.field = 'price';
+  const second = await rt.submitForm('f');
+  assert.equal(second.valid, true, 'the renamed field (price) is valid; stale qty error does not block');
+  assert.deepEqual(second.errors, {});
+  assert.equal(rt.state.meta.errors.qty.code, 'VALIDATION_REQUIRED');
+  assert.equal(rt.forms.validateField('f', 'qty'), null);
+});
+
+test('form: stale error for a removed $for item is retained but non-blocking (R8-F1)', async () => {
+  const compiled = compileDocument({
+    name: 'stale-remove',
+    state: { lines: [{ qty: '' }, { qty: '' }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'ui/input-text',
+            props: {
+              name: 'qty',
+              value: { $bind: 'values.lines[0].qty' },
+              labelKey: 'q',
+              rules: [{ type: 'required' }],
+            },
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const first = await rt.submitForm('f');
+  assert.equal(first.valid, false);
+  assert.deepEqual(Object.keys(first.errors).sort(), ['lines[0].qty', 'lines[1].qty']);
+
+  rt.state.values.lines = [{ qty: 'ok' }];
+  rt.onFieldChange('f', 'lines[0].qty', 'ok');
+  const second = await rt.submitForm('f');
+  assert.equal(second.valid, true, 'the removed item error does not block');
+  assert.deepEqual(second.errors, {});
+  assert.equal(rt.state.meta.errors['lines[1].qty'].code, 'VALIDATION_REQUIRED');
+});
+
+test('form: stale wildcard error after array shrink is retained but non-blocking (R8-F1)', async () => {
+  const compiled = compileDocument({
+    name: 'stale-wildcard-shrink',
+    state: { lines: [{ qty: '' }, { qty: '' }] },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: {
+        titleKey: 'f.t',
+        validation: { mode: 'onSubmit', rules: { 'lines[*].qty': [{ type: 'required' }] } },
+      },
+      children: [
+        {
+          $for: { items: 'values.lines', as: 'line', index: 'i', key: { kind: 'path', path: 'args.i' } },
+          children: {
+            type: 'ui/input-text',
+            props: { name: 'qty', value: { $bind: 'values.lines[0].qty' }, labelKey: 'q' },
+          },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const first = await rt.submitForm('f');
+  assert.equal(first.valid, false);
+  assert.deepEqual(Object.keys(first.errors).sort(), ['lines[0].qty', 'lines[1].qty']);
+
+  rt.state.values.lines = [{ qty: 'ok' }];
+  const second = await rt.submitForm('f');
+  assert.equal(second.valid, true, 'the stale wildcard error for the removed item does not block');
+  assert.deepEqual(second.errors, {});
+  assert.equal(rt.state.meta.errors['lines[1].qty'].code, 'VALIDATION_REQUIRED');
+});
+
+const compositeWrapperManifest = {
+  type: 'acme/wrapper',
+  version: '1.0.0',
+  tier: 'composite',
+  profiles: ['web'],
+  source: './wrapper.json',
+};
+
+const compositeWrapperDoc = {
+  name: 'wrapper',
+  inputs: { fieldName: { type: 'string', bindable: true } },
+  root: {
+    type: 'ui/form',
+    id: 'inner',
+    props: { titleKey: 'inner.t' },
+    children: [
+      {
+        type: 'acme/field',
+        props: {
+          name: { $bind: 'args.fieldName' },
+          value: { $bind: 'values.qty' },
+          labelKey: 'q',
+          rules: [{ type: 'required' }],
+        },
+      },
+    ],
+  },
+};
+
+test('form: unbound composite inputs key fields by the composite instance path (R8-F2)', async () => {
+  for (const fieldName of ['qty', { $expr: "'qty'" }]) {
+    const compiled = compileDocument({
+      name: 'composite-instance',
+      state: { qty: '' },
+      root: { type: 'acme/wrapper', props: { fieldName } },
+    }, {
+      manifests: [compositeWrapperManifest, bindableFieldManifest],
+      documents: { wrapper: compositeWrapperDoc },
+      profile: 'web',
+    });
+    assert.deepEqual(compiled.diagnostics, []);
+    const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+    const invalid = await rt.submitForm('inner');
+    assert.equal(invalid.valid, false);
+    assert.deepEqual(Object.keys(invalid.errors), ['acme-wrapper-0.qty']);
+    assert.deepEqual(Object.keys(rt.state.meta.touched), ['acme-wrapper-0.qty']);
+    assert.equal(rt.forms.validateField('inner', 'acme-wrapper-0.qty').code, 'VALIDATION_REQUIRED');
+    assert.equal(rt.forms.validateField('inner', 'args.fieldName'), null);
+
+    rt.onFieldChange('inner', 'acme-wrapper-0.qty', 'filled');
+    assert.deepEqual(rt.state.values['acme-wrapper-0'], { qty: 'filled' });
+    const valid = await rt.submitForm('inner');
+    assert.equal(valid.valid, true);
+    assert.deepEqual(valid.errors, {});
+  }
+});
+
+test('form: bound composite input keeps the outer caller values path (R8-F2)', async () => {
+  const compiled = compileDocument({
+    name: 'composite-bound',
+    state: { qty: '' },
+    root: { type: 'acme/wrapper', props: { fieldName: { $bind: 'values.qty' } } },
+  }, {
+    manifests: [compositeWrapperManifest, bindableFieldManifest],
+    documents: { wrapper: compositeWrapperDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const invalid = await rt.submitForm('inner');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors), ['qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.touched), ['qty']);
+
+  rt.onFieldChange('inner', 'qty', 'filled');
+  assert.equal(rt.state.values.qty, 'filled');
+  assert.equal((await rt.submitForm('inner')).valid, true);
+});
+
+test('form: multiple composite instances key local fields by distinct instance paths (R8-F2)', async () => {
+  const compiled = compileDocument({
+    name: 'two-composites',
+    state: {},
+    root: [
+      { type: 'acme/wrapper', id: 'billing', props: { fieldName: 'qty' } },
+      { type: 'acme/wrapper', id: 'shipping', props: { fieldName: 'qty' } },
+    ],
+  }, {
+    manifests: [compositeWrapperManifest, bindableFieldManifest],
+    documents: { wrapper: compositeWrapperDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const invalid = await rt.submitForm('inner');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors).sort(), ['billing.qty', 'shipping.qty']);
+
+  rt.onFieldChange('inner', 'billing.qty', '1');
+  rt.onFieldChange('inner', 'shipping.qty', '2');
+  assert.deepEqual(rt.state.values, { billing: { qty: '1' }, shipping: { qty: '2' } });
+  assert.equal((await rt.submitForm('inner')).valid, true);
+});
+
+test('form: composite inside $for keys local fields with the loop item key (R8-F2)', async () => {
+  const compiled = compileDocument({
+    name: 'composite-loop',
+    state: { rows: [{ k: 'a' }, { k: 'b' }] },
+    root: {
+      $for: { items: 'values.rows', as: 'row', index: 'i', key: 'args.row.k' },
+      children: { type: 'acme/wrapper', id: 'box', props: { fieldName: 'qty' } },
+    },
+  }, {
+    manifests: [compositeWrapperManifest, bindableFieldManifest],
+    documents: { wrapper: compositeWrapperDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const invalid = await rt.submitForm('inner');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors).sort(), ['box#a.qty', 'box#b.qty']);
+  assert.deepEqual(Object.keys(rt.state.meta.touched).sort(), ['box#a.qty', 'box#b.qty']);
+
+  rt.onFieldChange('inner', 'box#a.qty', 'A');
+  assert.deepEqual(rt.state.values['box#a'], { qty: 'A' });
+  const second = await rt.submitForm('inner');
+  assert.equal(second.valid, false);
+  assert.deepEqual(Object.keys(second.errors), ['box#b.qty']);
+  rt.onFieldChange('inner', 'box#b.qty', 'B');
+  assert.equal((await rt.submitForm('inner')).valid, true);
+});
+
+test('form: nested composite instances prefix local fields with the outer instance path (R8-F2)', async () => {
+  const outerManifest = {
+    type: 'acme/outer',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './outer.json',
+  };
+  const outerDoc = {
+    name: 'outer',
+    inputs: {},
+    root: {
+      type: 'acme/wrapper',
+      id: 'innerC',
+      props: { fieldName: 'qty' },
+    },
+  };
+  const compiled = compileDocument({
+    name: 'nested-composite',
+    state: {},
+    root: { type: 'acme/outer', id: 'outerC', props: {} },
+  }, {
+    manifests: [outerManifest, compositeWrapperManifest, bindableFieldManifest],
+    documents: { outer: outerDoc, wrapper: compositeWrapperDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  const invalid = await rt.submitForm('inner');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors), ['outerC.innerC.qty']);
+
+  rt.onFieldChange('inner', 'outerC.innerC.qty', 'ok');
+  assert.deepEqual(rt.state.values, { outerC: { innerC: { qty: 'ok' } } });
+  assert.equal((await rt.submitForm('inner')).valid, true);
+});
+
+test('form: composite with a static inner field and form-level validation prefixes rules (R8-F2)', async () => {
+  const staticWrapperDoc = {
+    name: 'wrapper',
+    inputs: {},
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: {
+        validation: { mode: 'onBlur', rules: { qty: [{ type: 'required' }] } },
+      },
+      children: [
+        {
+          type: 'acme/field',
+          props: { name: 'qty', value: { $bind: 'values.qty' }, labelKey: 'q' },
+        },
+      ],
+    },
+  };
+  const compiled = compileDocument({
+    name: 'composite-static',
+    state: {},
+    root: { type: 'acme/wrapper', props: {} },
+  }, {
+    manifests: [compositeWrapperManifest, bindableFieldManifest],
+    documents: { wrapper: staticWrapperDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  assert.equal(rt.forms.getForm('inner').mode, 'onBlur');
+  const invalid = await rt.submitForm('inner');
+  assert.equal(invalid.valid, false);
+  assert.deepEqual(Object.keys(invalid.errors), ['acme-wrapper-0.qty']);
+
+  rt.onFieldChange('inner', 'acme-wrapper-0.qty', 'ok');
+  assert.deepEqual(rt.state.values['acme-wrapper-0'], { qty: 'ok' });
+  assert.equal((await rt.submitForm('inner')).valid, true);
 });

@@ -60,7 +60,8 @@ for `meta.dirty` → mount → enabled `dataSources` start. Missing non-required
 default resolve to `null`; explicit caller `null` is a supplied value and fails `required` or
 non-null `type` checks (`UI_INPUT_REQUIRED_MISSING` / `UI_PROP_TYPE_INVALID` /
 `UI_INPUT_TYPE_MISMATCH`). `bindable` forwarding reads/writes the caller path; inner field
-errors/touched/dirty map to the outer bound values path (`spec/data-v1.md` §7.1/§7.3). All six
+errors/touched/dirty map to the outer bound values path (`spec/data-v1.md` §7.1/§7.3). Unbound
+composite-local fields use the composite instance path prefix (`<instancePath>.<field>`). All six
 profiles follow the same input resolution.
 
 ### 1.2 `slots`

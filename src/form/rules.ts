@@ -33,9 +33,9 @@ export type ValidationMode = (typeof VALIDATION_MODES)[number];
 export const VALIDATION_MODE_SET: ReadonlySet<string> = new Set(VALIDATION_MODES);
 
 export const FORM_PATH_RE =
-  /^(?!(?:__proto__|constructor|prototype)(?:[.[]|$))[A-Za-z_$][A-Za-z0-9_$-]*(?:(?:\[(?:\d+|\*)\]|\.(?!(?:__proto__|constructor|prototype)(?:[.[]|$))[A-Za-z_$][A-Za-z0-9_$]*))*$/;
+  /^(?!(?:__proto__|constructor|prototype)(?:[.[]|$))[A-Za-z_$][A-Za-z0-9_$#-]*(?:(?:\[(?:\d+|\*)\]|\.(?!(?:__proto__|constructor|prototype)(?:[.[]|$))[A-Za-z_$][A-Za-z0-9_$#-]*))*$/;
 export const CONCRETE_FORM_PATH_RE =
-  /^(?!(?:__proto__|constructor|prototype)(?:[.[]|$))[A-Za-z_$][A-Za-z0-9_$-]*(?:(?:\[\d+\]|\.(?!(?:__proto__|constructor|prototype)(?:[.[]|$))[A-Za-z_$][A-Za-z0-9_$]*))*$/;
+  /^(?!(?:__proto__|constructor|prototype)(?:[.[]|$))[A-Za-z_$][A-Za-z0-9_$#-]*(?:(?:\[\d+\]|\.(?!(?:__proto__|constructor|prototype)(?:[.[]|$))[A-Za-z_$][A-Za-z0-9_$#-]*))*$/;
 export const I18N_KEY_RE = /^[a-z][a-zA-Z0-9_]*(?:\.[a-z][a-zA-Z0-9_]*)*$/;
 export const VALIDATOR_NAME_RE = /^[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)?$/;
 

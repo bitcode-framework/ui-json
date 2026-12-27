@@ -8,6 +8,9 @@
   "engines": {
     "node": ">=22.18"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
@@ -31,11 +34,14 @@
   ],
   "scripts": {
     "test": "node --test --test-reporter=spec test/*.test.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.packages.json --noEmit && tsc -p tsconfig.playground.json --noEmit",
     "validate:schema": "node scripts/validate-schema.mjs",
-    "conformance": "node scripts/run-conformance.mjs"
+    "conformance": "node scripts/run-conformance.mjs",
+    "playground:build": "node scripts/build-playground.mjs",
+    "playground:test": "node --test --test-reporter=spec test/playground.test.mjs"
   },
   "devDependencies": {
+    "@types/node": "24.19.5",
     "ajv": "8.20.0",
     "typescript": "7.1.2"
   }

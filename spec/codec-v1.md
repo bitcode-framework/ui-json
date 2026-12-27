@@ -8,9 +8,14 @@ codec executes content or adds a second semantic language. Aligned with
 `ADR-026` (monorepo `docs/adr/026-ui-json-v1-locked-contract.md`) §12.
 
 > Implementation status: codecs live in optional packages outside the zero-dependency core
-> (§4). The v1 codec contract is complete in this document; the tooling implementation is
-> delivered by WP-UJ-06 and the conformance suite `codec` reports explicit `SKIP` in the reference
-> runner until then. Go/Flutter runtimes consume canonical JSON/RenderPlan only.
+> (§4). The v1 codec contract is complete in this document; the tooling implementation
+> (packages, CLI, playground) is delivered by WP-UJ-06.
+> The core reference runner (`src/conformance/runner.ts`) contains no codec imports: codecs
+> are injected through `runConformance` options, and `scripts/run-conformance.mjs` injects the
+> three codec packages, so the conformance suite `codec` runs (7/7 cases) and is no longer
+> skipped.
+> Go/Flutter runtimes consume canonical JSON/RenderPlan only. See "Implementation status
+> (tooling)" at the end of this document for the delivered packages and commands.
 
 ## 1. JSON (canonical) and JSONC authoring
 
@@ -377,3 +382,53 @@ JSONC trailing commas, comments in canonical wire JSON, DTD/entity expansion in 
 namespaces, and runtime document/YAML/XML parsing inside the zero-dependency core. AOT/full
 document codegen to React/Vue/Flutter as the primary model is a permanent non-goal (thin-wrapper
 codegen importing the runtime + precompiled `CompiledDocument` is the v1 model).
+
+## Implementation status (tooling)
+
+Non-normative notes on the WP-UJ-06 implementation; this section does not change any rule
+above.
+
+- **Codec packages** (ESM, `engines.node >= 22.18`, `private: true`):
+  - `packages/codec-jsonc` — `@bitcode/ui-json-codec-jsonc`: `decodeJsonc`, `decodeJson`,
+    `encodeJson` (canonical JSON §1.1), `stripJsoncComments`, `CodecError`. Zero runtime
+    dependencies.
+  - `packages/codec-yaml` — `@bitcode/ui-json-codec-yaml`: `decodeYaml`, `encodeYaml`,
+    `CodecError`. Only package with a runtime dependency: `yaml@2.9.1` (pinned exact,
+    committed in `package-lock.json`). The core never imports it.
+  - `packages/codec-xml` — `@bitcode/ui-json-codec-xml`: `decodeUiXml`, `encodeUiXml`,
+    `CodecError`. Zero runtime dependencies.
+  - All three export `decode`/`encode` aliases and a `CodecError` with `code`, `message`,
+    optional `line`, `column`, `path`.
+- **UI-XML forms:** the typed uniform grammar of §3.2 is the canonical form and the default
+  of `encodeUiXml` (`form: 'typed'`, with the XML declaration). The frozen fixture
+  `conformance/codec/sample.json` uses the compact element shorthand; `decodeUiXml`
+  auto-detects the form (`form: 'auto'`) and `encodeUiXml(value, { form: 'compact' })`
+  reproduces the frozen expected text. The TS conformance adapter injects the compact form for
+  the frozen fixture. This is an implementation compatibility note only; the typed grammar
+  remains the normative UI-XML grammar.
+- **Conformance injection:** `ConformanceOptions.codecs` accepts
+  `{ decode(syntax, text), encode(syntax, value) }`. Without injected codecs, `codec` stays
+  `SKIP`; injecting codecs marks the suite implemented. `scripts/run-conformance.mjs` injects
+  all three packages and prints `PASS  codec: 7/7 cases, 0 failed` (total 864 passed, 0 failed,
+  0 skipped).
+- **CLI** (`packages/cli`, `@bitcode/ui-json-cli`, bin `ui-json`): `validate`, `format`
+  (`--check`/`--write`), `manifest generate`, `manifest check` (`--base` drift + semver guard),
+  `migrate`, `codec decode|encode`, `conformance`; optional `ui-json.workspace.json` envelope
+  (`uiJson.edition` must be `"v1"`, else `UI_EDITION_UNSUPPORTED`; malformed envelope is
+  `UI_TOOLING_ENVELOPE_INVALID`). See `packages/cli/README.md`.
+- **Web/Nuxt packages:** `packages/web` (`@bitcode/ui-json-web`: Q66 thin-wrapper codegen,
+  Vite plugin, minimal preview renderer) and `packages/nuxt` (`@bitcode/ui-json-nuxt`: Nuxt
+  module, Nitro SSR handler, hydration island, `useUiJsonDocument`). The preview renderer is
+  not a production framework renderer (production web bindings are WP-UI-18).
+- **Static playground:** `docs/playground/` (client-only, no backend, no external network
+  requests). Built by `npm run playground:build`; tested by `npm run playground:test`. Web
+  preview uses the `@bitcode/ui-json-web` preview renderer; SSR preview uses the core
+  `renderSsrDocument`. The `@bitcode/ui-json-baseline` package mentioned elsewhere does not
+  exist in the final Q75 package list; the baseline `ui/*` catalog remains in core
+  (`BUILTIN_MANIFESTS`).
+- **TypeScript toolchain in this WP:** `tsconfig.json` stays `strict`, `noEmit`,
+  `allowImportingTsExtensions` and `verbatimModuleSyntax`; `tsconfig.packages.json` and
+  `tsconfig.playground.json` extend it; packages are consumed as ESM TypeScript sources by
+  Node >= 22.18 (type stripping) and are type-checked with `npm run typecheck`. The `dist/`
+  build strategy of §7.4 is not implemented in this WP; the static playground has its own
+  deterministic build into `docs/playground/dist/`.

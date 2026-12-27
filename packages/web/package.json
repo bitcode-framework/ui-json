@@ -1,0 +1,42 @@
+{
+  "name": "@bitcode/ui-json-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web tooling for ui-json: Q66 thin-wrapper codegen, Vite codegen plugin and a minimal RenderPlan preview/DOM renderer.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
+    },
+    "./vite": {
+      "types": "./src/vite.ts",
+      "import": "./src/vite.ts"
+    },
+    "./renderer": {
+      "types": "./src/renderer.ts",
+      "import": "./src/renderer.ts"
+    },
+    "./codegen": {
+      "types": "./src/codegen.ts",
+      "import": "./src/codegen.ts"
+    }
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "dependencies": {
+    "@bitcode/ui-json": "file:../..",
+    "@bitcode/ui-json-codec-jsonc": "0.1.0",
+    "@bitcode/ui-json-codec-yaml": "0.1.0",
+    "@bitcode/ui-json-codec-xml": "0.1.0"
+  }
+}

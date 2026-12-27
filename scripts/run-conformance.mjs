@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { runConformance } from '../src/conformance/index.ts';
+import { createConformanceCodecs } from '../packages/cli/src/codecs.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -75,6 +76,7 @@ async function main() {
     { manifest, fixtures },
     {
       suites: args.suites,
+      codecs: createConformanceCodecs(),
       validateManifest: (value) => {
         if (validateManifestSchema(value)) return null;
         return (validateManifestSchema.errors ?? []).map(

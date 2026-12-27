@@ -567,7 +567,11 @@ below are closed, and server errors are auto-mapped (§2).
   declared order, then enclosing form-level `rules` for wildcard matches; duplicates are allowed
   and all run; first failing rule in order produces the field's validation error(s) — all failing
   rules produce errors in order, and `meta.errors[path]` stores the first error (deterministic);
-  `invalid` event `errors[path]` stores the first error per path.
+  `invalid` event `errors[path]` stores the first error per path. When the field `name` is a
+  dynamic `$expr` (or `$bind` where the manifest declares `name` bindable), field-level rules
+  follow the evaluated values path per concrete field instance (`lines[0].qty`, `lines[1].qty`);
+  they never compile to a literal placeholder path, and `meta.errors`/`touched`/`dirty`,
+  `validateField`, `onFieldChange` and `resetForm` use those concrete paths.
 
 Rule shape (closed discriminated set; unknown type or field is `VALIDATION_RULE_UNKNOWN` /
 `VALIDATION_RULE_INVALID`):

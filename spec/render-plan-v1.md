@@ -65,8 +65,9 @@ Q66 "precompiled plan" refers to **`CompiledDocument`**, not to a final RenderPl
 
 `CompiledNode` is one of:
 
-- **component**: `{ kind: "component", key, type, version?, id?, props: { <name>: <CompiledValue> }, events: { <trigger>: <DeferredActionItem> }, children: CompiledNode[], slots: { <name>: CompiledSlot }, a11y?, style: CanonicalStyleLayers, bindings: [{ prop, path, kind: "bind" | "forward", owner }], flags: { disabled, readOnly, required }, validationRules?: CompiledRule[], rawHtml?: SanitizedRawHtml, dependencies: string[] }`
+- **component**: `{ kind: "component", key, type, version?, id?, props: { <name>: <CompiledValue> }, events: { <trigger>: <DeferredActionItem> }, children: CompiledNode[], slots: { <name>: CompiledSlot }, a11y?, style: CanonicalStyleLayers, bindings: [{ prop, path, kind: "bind" | "forward", owner }], flags: { disabled, readOnly, required }, validationRules?: CompiledRule[], fieldRules?: CompiledRule[], rawHtml?: SanitizedRawHtml, dependencies: string[] }`
   - `version` is the resolved component version satisfying the node pin and manifest dependency constraints (`spec/components-v1.md` §4).
+  - `fieldRules` holds field-level `props.rules` whose `name` is dynamic (`$expr`/`$bind`); the path is resolved per rendered element at render time and emitted in `validationRules` with concrete values-relative paths (see Validation compilation below).
   - `slots.<name>` is `{ children: CompiledNode[], args?: <CompiledValue map>, accept?: { <arg>: { type, required? } } }` — scoped slot contracts and call-site args are resolved at compile time (`spec/components-v1.md` §5).
   - `rawHtml` carries the sanitized descriptor `{ mode: "html" | "asset" | "src", html?, asset?, src?, allowedTags?, allowedAttributes? }`; unsafe input never reaches compilation (`UI_RAWHTML_INVALID` / `UI_RAWHTML_SOURCE_INVALID` / `UI_RAWHTML_ALLOWLIST_DENIED`).
   - `className` is never present as a prop: it is fully resolved into `style`.
@@ -126,7 +127,10 @@ Normative `CompiledDocument` rules:
   before render (`spec/router-v1.md`).
 - **Validation compilation:** `ui/form` `props.validation` and field `props.rules` are validated
   and compiled to `validationRules` descriptors with canonical values-relative paths
-  (`spec/data-v1.md` §7.4); unknown/invalid rules fail at compile time.
+  (`spec/data-v1.md` §7.4); unknown/invalid rules fail at compile time. Static field `name`
+  descriptors are stored on the compiled node directly; dynamic field names (`$expr`/`$bind`)
+  are stored in `fieldRules` and resolved to concrete per-element paths (using the evaluated
+  `name` and the enclosing `$for` frame) in the plan's `validationRules`.
 - **Raw HTML:** `ui/raw-html` is validated and sanitized at compile time using the normative
   allowlist/sanitizer (`spec/components-v1.md` §6); the compiled descriptor carries only sanitized
   content plus the resolved `mode`. Profiles that disallow raw HTML reject at profile check
@@ -209,7 +213,7 @@ canonical string (the value of the `key` expression, or the default `$index`); k
 | `events` | object | deferred event/action/command descriptors keyed by trigger; descriptors include `onStart`/`onSuccess`/`onError`/`onSettled` hook arrays; actions are **never executed** at render; invalid in `web-ssr` execution (descriptor still present, marked inert) |
 | `inert` | boolean | `true` in `web-ssr`/`email`/`print` where deferred listener/action/command/hook descriptors are inert (no listener attached, no event attribute emitted, never executed) |
 | `rawHtml` | object | sanitized raw-html descriptor for `ui/raw-html` only (§2); absent otherwise |
-| `validationRules` | array | compiled validation rule descriptors for field/form components (`spec/data-v1.md` §7.4) |
+| `validationRules` | array | compiled validation rule descriptors for field/form components with concrete values-relative paths (`spec/data-v1.md` §7.4) |
 | `dependencies` | array of strings | static dependency set from `CompiledDocument` |
 
 A node that is not mounted (`$if` false) is **absent** from the plan: there is no `hidden` kind and

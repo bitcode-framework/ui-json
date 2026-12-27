@@ -19,6 +19,7 @@ import {
 } from '../profile/capabilities.ts';
 import { sanitizeRawHtml, type RawHtmlAllowlist } from '../components/raw-html.ts';
 import { LogicRuntime, logicSourceFromCompiled } from '../runtime/logic.ts';
+import { parseFormPathSegments, resolveLoopFieldPath, type LoopFieldPathContext } from '../runtime/form.ts';
 import { resolveStyle } from '../style/resolve.ts';
 import { descriptorToPlan } from './actions.ts';
 import { cloneJson, isJsonValue, type CompiledValue } from './value.ts';
@@ -78,11 +79,61 @@ interface RenderContext {
   abortDiagnostic: Diagnostic | null;
 }
 
+interface RenderLoopFrame {
+  asName: string;
+  arraySegments: string[] | null;
+  itemSegments: string[] | null;
+  index: number;
+}
+
 interface RenderPosition {
   scope: ExpressionScope;
   inherited: RenderFlagSet;
   rebase: readonly RebaseRule[];
   planPath: string;
+  loops: readonly RenderLoopFrame[];
+}
+
+function renderLoopArraySegments(
+  expression: Expression,
+  loops: readonly RenderLoopFrame[],
+): string[] | null {
+  if (expression.kind !== 'path') return null;
+  const segments = parseFormPathSegments(expression.path);
+  if (segments.length === 0) return null;
+  const root = segments[0] as string;
+  const innermost = loops[loops.length - 1];
+  let valuesSegments: string[];
+  if (root === 'values') {
+    valuesSegments = segments.slice(1);
+  } else if (root === 'args' && segments.length >= 2) {
+    const asName = segments[1] as string;
+    let owner: RenderLoopFrame | undefined;
+    for (let i = loops.length - 1; i >= 0; i -= 1) {
+      if (loops[i]?.asName === asName) {
+        owner = loops[i];
+        break;
+      }
+    }
+    if (owner === undefined || owner.itemSegments === null) return null;
+    valuesSegments = [...owner.itemSegments, ...segments.slice(2)];
+  } else if (root === '$self') {
+    if (innermost === undefined || innermost.itemSegments === null) return null;
+    valuesSegments = [...innermost.itemSegments, ...segments.slice(1)];
+  } else {
+    return null;
+  }
+  const resolved: string[] = [];
+  for (const segment of valuesSegments) {
+    if (segment === '$index') {
+      if (innermost === undefined) return null;
+      resolved.push(String(innermost.index));
+      continue;
+    }
+    if (segment === '$self' || segment === '$parent' || segment === '$root' || segment === '*') return null;
+    resolved.push(segment);
+  }
+  return resolved.length > 0 ? resolved : null;
 }
 
 type EvalOutcome = { ok: true; value: unknown } | { ok: false; diagnostics: Diagnostic[] };
@@ -603,6 +654,7 @@ function renderFor(ctx: RenderContext, node: CompiledForNode, pos: RenderPositio
   }
   const renderedItems: RenderRepeatItem[] = [];
   const seenKeys = new Set<string>();
+  const arraySegments = renderLoopArraySegments(node.items, pos.loops);
   for (const entry of retained) {
     if (ctx.aborted) break;
     const keyOutcome = evaluateAst(ctx, node.itemKey, entry.loopScope, `${baseSource}.$for.key`);
@@ -629,10 +681,16 @@ function renderFor(ctx: RenderContext, node: CompiledForNode, pos: RenderPositio
       ...pos.rebase,
       { marker: node.frame, replacement: `${repeatPath}.${entry.index}` },
     ];
+    const loopFrame: RenderLoopFrame = {
+      asName: node.as,
+      arraySegments,
+      itemSegments: arraySegments !== null ? [...arraySegments, String(entry.index)] : null,
+      index: entry.index,
+    };
     const body = renderNodeList(
       ctx,
       node.children,
-      { ...pos, scope: entry.loopScope, rebase: itemRules },
+      { ...pos, scope: entry.loopScope, rebase: itemRules, loops: [...pos.loops, loopFrame] },
       (index) => (node.children.length === 1 ? itemNodePath : `${itemNodePath}.children[${index}]`),
     );
     if (body.length === 0) continue;
@@ -876,6 +934,30 @@ function evaluateA11y(
   return { ok: true, value: Object.keys(out).length > 0 ? out : undefined };
 }
 
+function resolvePlanFieldPath(
+  node: CompiledComponentNode,
+  evaluatedProps: JsonRecord,
+  loops: readonly RenderLoopFrame[],
+): string | null {
+  let raw: string | null = null;
+  if (typeof evaluatedProps.name === 'string' && evaluatedProps.name !== '') raw = evaluatedProps.name;
+  else if (evaluatedProps.name === undefined) {
+    for (const binding of node.bindings) {
+      if (binding.prop !== 'name') continue;
+      const path = binding.path.startsWith('values.') ? binding.path.slice('values.'.length) : binding.path;
+      if (path !== '') raw = path;
+      break;
+    }
+  }
+  if (raw === null) return null;
+  const frame = loops[loops.length - 1];
+  const loopContext: LoopFieldPathContext | null =
+    frame !== undefined && frame.arraySegments !== null && frame.itemSegments !== null
+      ? { arraySegments: frame.arraySegments, itemSegments: frame.itemSegments, index: frame.index }
+      : null;
+  return resolveLoopFieldPath(raw, loopContext);
+}
+
 function renderComponent(
   ctx: RenderContext,
   node: CompiledComponentNode,
@@ -1039,10 +1121,20 @@ function renderComponent(
     if (eventErrors.length > 0) return errorNodeFrom(key, eventErrors);
   }
 
-  const validationRules =
-    node.validationRules !== undefined && node.validationRules.length > 0
-      ? cloneJson(node.validationRules)
-      : undefined;
+  let resolvedValidationRules: Array<Record<string, unknown>> | undefined;
+  if (node.validationRules !== undefined && node.validationRules.length > 0) {
+    resolvedValidationRules = cloneJson(node.validationRules) as Array<Record<string, unknown>>;
+  }
+  if (node.fieldRules !== undefined && node.fieldRules.length > 0) {
+    const fieldPath = resolvePlanFieldPath(node, evaluatedProps, pos.loops);
+    if (fieldPath !== null) {
+      const resolved = node.fieldRules.map((rule) => ({
+        path: fieldPath,
+        ...(cloneJson(rule) as Record<string, unknown>),
+      }));
+      resolvedValidationRules = [...(resolvedValidationRules ?? []), ...resolved];
+    }
+  }
 
   collectI18nWarnings(ctx, node, evaluatedProps, bindProps, planA11y, pos.scope, pos.planPath);
 
@@ -1127,7 +1219,7 @@ function renderComponent(
     planNode.inert = false;
   }
   if (rawHtml !== undefined) planNode.rawHtml = rawHtml;
-  if (validationRules !== undefined) planNode.validationRules = validationRules;
+  if (resolvedValidationRules !== undefined) planNode.validationRules = resolvedValidationRules;
   if (node.dependencies !== undefined && node.dependencies.length > 0) {
     planNode.dependencies = [...node.dependencies];
   }
@@ -1299,6 +1391,7 @@ export function renderPlan(
       inherited: { disabled: false, readOnly: false, required: false },
       rebase: [],
       planPath: 'root',
+      loops: [],
     });
   } else {
     const stateValues: JsonRecord = {};
@@ -1321,6 +1414,7 @@ export function renderPlan(
       inherited: { disabled: false, readOnly: false, required: false },
       rebase: [],
       planPath: 'root',
+      loops: [],
     });
   }
 

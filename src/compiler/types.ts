@@ -63,6 +63,8 @@ export interface CompiledComponentNode {
   bindings: CompiledBinding[];
   flags: CompiledFlags;
   validationRules?: Array<Record<string, unknown>>;
+  /** Field-level rules for a dynamic `name` (`$expr`/`$bind`); the field path is resolved per render/scope. */
+  fieldRules?: Array<Record<string, unknown>>;
   rawHtml?: SanitizedRawHtml;
   dependencies?: string[];
   profiles: ProfileId[];

@@ -426,6 +426,12 @@ export interface FormRuntimeOptions {
    * and field edits stay in sync (spec/data-v1.md §7.3).
    */
   sharedValues?: Record<string, unknown>;
+  /**
+   * Field rules whose values path is only known at runtime (field `props.rules` with a
+   * `$expr`/`$bind` `name`). Returns concrete path -> rules for the current scope; rules are
+   * appended after the form's static rules in declared order (spec/data-v1.md §7.4).
+   */
+  dynamicRules?: (formId: string, scope: ExpressionScope) => Record<string, FieldValidationRule[]> | undefined;
 }
 
 export class FormRuntime {
@@ -434,12 +440,14 @@ export class FormRuntime {
   private readonly resolveValidator: ValidatorResolver | undefined;
   private readonly sink: RuntimeDiagnosticSink | undefined;
   private readonly sharedValues: Record<string, unknown> | undefined;
+  private readonly dynamicRules: FormRuntimeOptions['dynamicRules'];
 
   constructor(options: FormRuntimeOptions = {}) {
     this.host = options.host ?? {};
     this.resolveValidator = options.resolveValidator;
     this.sink = options.diagnosticSink;
     this.sharedValues = options.sharedValues;
+    this.dynamicRules = options.dynamicRules;
   }
 
   registerForm(input: {
@@ -491,24 +499,34 @@ export class FormRuntime {
     this.sink?.(diagnostic);
   }
 
-  /**
-   * Effective rules for a concrete path: form-level exact/wildcard first, then field rules
-   * supplied via `extraRules` (field `props.rules`), in declared order. First failing rule
-   * wins; `meta.errors[path]` stores that first error. Returns null when valid.
-   */
-  validateField(
+  /** Static rules merged with runtime-resolved dynamic field rules (in declared order). */
+  private rulesFor(
     formId: string,
+    form: FormInstanceState,
+    scope: ExpressionScope,
+  ): Record<string, FieldValidationRule[]> {
+    if (this.dynamicRules === undefined) return form.rules;
+    const extra = this.dynamicRules(formId, scope);
+    if (extra === undefined) return form.rules;
+    const merged: Record<string, FieldValidationRule[]> = {};
+    for (const [pattern, rules] of Object.entries(form.rules)) merged[pattern] = [...rules];
+    for (const [pattern, rules] of Object.entries(extra)) {
+      const existing = merged[pattern];
+      if (existing === undefined) merged[pattern] = [...rules];
+      else existing.push(...rules);
+    }
+    return merged;
+  }
+
+  private validateFieldWithRules(
+    form: FormInstanceState,
     field: string,
-    scope: ExpressionScope = {},
+    scope: ExpressionScope,
+    rulesMap: Record<string, FieldValidationRule[]>,
     extraRules?: readonly FieldValidationRule[],
   ): ValidationErrorEntry | null {
-    const form = this.instances.get(formId);
-    if (form === undefined) {
-      this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId, `Unknown form '${formId}'.`));
-      return null;
-    }
     const rules: FieldValidationRule[] = [];
-    for (const [pattern, patternRules] of Object.entries(form.rules)) {
+    for (const [pattern, patternRules] of Object.entries(rulesMap)) {
       if (pattern === field || expandWildcard(pattern, form.values).includes(field)) rules.push(...patternRules);
     }
     if (extraRules !== undefined) rules.push(...extraRules);
@@ -529,6 +547,26 @@ export class FormRuntime {
     }
     delete form.errors[field];
     return null;
+  }
+
+  /**
+   * Effective rules for a concrete path: form-level exact/wildcard first, then field rules
+   * supplied via `extraRules` (field `props.rules`), in declared order. First failing rule
+   * wins; `meta.errors[path]` stores that first error. Returns null when valid.
+   */
+  validateField(
+    formId: string,
+    field: string,
+    scope: ExpressionScope = {},
+    extraRules?: readonly FieldValidationRule[],
+  ): ValidationErrorEntry | null {
+    const form = this.instances.get(formId);
+    if (form === undefined) {
+      this.emit(makeDiagnostic('UI_FORM_TARGET_UNKNOWN', formId, `Unknown form '${formId}'.`));
+      return null;
+    }
+    const rulesMap = this.rulesFor(formId, form, scope);
+    return this.validateFieldWithRules(form, field, scope, rulesMap, extraRules);
   }
 
   private ruleApplies(
@@ -562,8 +600,9 @@ export class FormRuntime {
       return { valid: true, errors: {} };
     }
     form.submitted = true;
+    const rulesMap = this.rulesFor(formId, form, scope);
     const fields = new Set<string>();
-    for (const pattern of Object.keys(form.rules)) {
+    for (const pattern of Object.keys(rulesMap)) {
       for (const field of expandWildcard(pattern, form.values)) fields.add(field);
     }
     const skipField = options.skipField;
@@ -585,7 +624,7 @@ export class FormRuntime {
     for (const field of [...fields].sort()) {
       if (isSkipped(field)) continue;
       form.touched[field] = true;
-      const first = this.validateField(formId, field, scope);
+      const first = this.validateFieldWithRules(form, field, scope, rulesMap);
       if (first !== null) localErrors[field] = first;
     }
     const combined: Record<string, ValidationErrorEntry> = { ...preserved, ...localErrors };
@@ -617,15 +656,16 @@ export class FormRuntime {
     }
     if (form.mode !== 'onChange') return {};
     if (!hasNonEmptyValue(form.initialValues)) return {};
+    const rulesMap = this.rulesFor(formId, form, scope);
     const fields = new Set<string>();
-    for (const pattern of Object.keys(form.rules)) {
+    for (const pattern of Object.keys(rulesMap)) {
       for (const field of expandWildcard(pattern, form.values)) fields.add(field);
     }
     const skipField = options.skipField;
     const errors: Record<string, ValidationErrorEntry> = {};
     for (const field of [...fields].sort()) {
       if (skipField !== undefined && skipField(field)) continue;
-      const first = this.validateField(formId, field, scope);
+      const first = this.validateFieldWithRules(form, field, scope, rulesMap);
       if (first !== null) errors[field] = first;
     }
     return cloneJsonValue(errors) as Record<string, ValidationErrorEntry>;
@@ -663,7 +703,8 @@ export class FormRuntime {
       ...Object.keys(form.touched),
       ...Object.keys(form.dirty),
     ]);
-    for (const pattern of Object.keys(form.rules)) {
+    const rulesMap = this.rulesFor(form.id, form, {});
+    for (const pattern of Object.keys(rulesMap)) {
       if (!pattern.includes('[*]')) { cleared.add(pattern); continue; }
       for (const field of expandWildcard(pattern, form.values)) cleared.add(field);
     }

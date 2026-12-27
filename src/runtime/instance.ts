@@ -290,11 +290,18 @@ function formDeclarations(compiled: CompiledDocument): FormDeclaration[] {
         if (form !== undefined) addRules(form, descriptors, childLoops[childLoops.length - 1] ?? null);
       }
     }
+    if (
+      currentForm === undefined &&
+      Array.isArray((node as JsonRecord).fieldRules) &&
+      ((node as JsonRecord).fieldRules as unknown[]).length > 0
+    ) {
+      ensureDocumentForm();
+    }
     for (const field of ['children', 'else', 'fallback', 'callChildren']) {
       const child = (node as JsonRecord)[field];
       if (child !== undefined) walk(child, currentForm, childLoops);
     }
-    // `$for` `empty` is evaluated in the parent scope (spec/language-v1.md 2.3), not per item.
+    // `$for` `empty` is evaluated in the parent scope (spec/language-v1.md §2.2 ControlNode), not per item.
     const empty = (node as JsonRecord).empty;
     if (empty !== undefined) walk(empty, currentForm, node.kind === 'for' ? loops : childLoops);
     if (Array.isArray(node.branches)) {
@@ -510,12 +517,18 @@ function loopArraySegments(expression: Expression, loops: readonly LoopFrame[]):
  * Fields inside `$for` resolve per item against the loop array path and source index
  * (spec/data-v1.md §7.3), so `$for where` and untaken `$if` branches mark the correct item paths.
  */
+interface FormTreeInfo {
+  mount: Map<string, FormMountInfo>;
+  fieldRules: Map<string, Map<string, FieldValidationRule[]>>;
+}
+
 function collectFormMountInfo(
   compiled: CompiledDocument,
   scope: ExpressionScope,
   host: EvaluateHost,
-): Map<string, FormMountInfo> {
+): FormTreeInfo {
   const byForm = new Map<string, FormMountInfo>();
+  const fieldRules = new Map<string, Map<string, FieldValidationRule[]>>();
   const ensure = (formId: string): FormMountInfo => {
     let info = byForm.get(formId);
     if (info === undefined) {
@@ -523,6 +536,25 @@ function collectFormMountInfo(
       byForm.set(formId, info);
     }
     return info;
+  };
+  const addFieldRules = (
+    formId: string,
+    field: string,
+    rules: readonly unknown[],
+  ): void => {
+    let byField = fieldRules.get(formId);
+    if (byField === undefined) {
+      byField = new Map();
+      fieldRules.set(formId, byField);
+    }
+    let list = byField.get(field);
+    if (list === undefined) {
+      list = [];
+      byField.set(field, list);
+    }
+    for (const rule of rules) {
+      if (isPlainObject(rule)) list.push(cloneJsonValue(rule) as unknown as FieldValidationRule);
+    }
   };
   const evalBoolean = (expr: Expression, evalScope: ExpressionScope): boolean | null => {
     try {
@@ -642,8 +674,12 @@ function collectFormMountInfo(
           : null;
       const field = fieldPathOfNode(component, evalScope, host, loopContext);
       if (field !== null) {
-        const info = ensure(formId ?? DOCUMENT_FORM_ID);
+        const formKey = formId ?? DOCUMENT_FORM_ID;
+        const info = ensure(formKey);
         (mounted ? info.mounted : info.unmounted).add(field);
+        if (component.fieldRules !== undefined && component.fieldRules.length > 0) {
+          addFieldRules(formKey, field, component.fieldRules);
+        }
       }
       const childEvaluateControlFlow = evaluateControlFlow && component.boundary !== true;
       walk(component.children, formId, mounted, evalScope, childEvaluateControlFlow, loops);
@@ -660,7 +696,7 @@ function collectFormMountInfo(
     }
   };
   walk(compiled.root, undefined, true, scope, true, []);
-  return byForm;
+  return { mount: byForm, fieldRules };
 }
 
 /** Builds a `skipField` predicate: truly unmounted fields only (mounted anywhere wins). */
@@ -775,6 +811,14 @@ export class DocumentRuntime {
         };
       },
       diagnosticSink: (d) => this.emit(d),
+      dynamicRules: (formId) => {
+        const treeInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost);
+        const byField = treeInfo.fieldRules.get(formId);
+        if (byField === undefined) return undefined;
+        const rules: Record<string, FieldValidationRule[]> = {};
+        for (const [field, list] of byField) rules[field] = list;
+        return rules;
+      },
     });
     this.forms = forms;
     const declarations = formDeclarations(compiled);
@@ -930,7 +974,8 @@ export class DocumentRuntime {
     }
     // §7.3 step 4: a second submit while one is pending is ignored with no state change.
     if (form.submitInFlight) return { valid: false, errors: { ...form.errors } };
-    const mountInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost).get(formId);
+    const treeInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost);
+    const mountInfo = treeInfo.mount.get(formId);
     const validation = this.forms.validateAll(formId, this.currentScope(), { skipField: skipFieldFor(mountInfo) });
     if (!validation.valid) {
       // §7.3 step 3: invalid -> emit invalid, no submit emit, no submit action, no pending.
@@ -1066,12 +1111,12 @@ export class DocumentRuntime {
     await this.dataSources.sync();
     if (this.initialValidationDone) return;
     this.initialValidationDone = true;
-    const mountInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost);
+    const treeInfo = collectFormMountInfo(this.compiled, this.currentScope(), this.evaluateHost);
     for (const formId of this.forms.formIds()) {
       const form = this.forms.getForm(formId);
       if (form === undefined || form.mode !== 'onChange') continue;
       this.forms.validateInitialValues(formId, this.currentScope(), {
-        skipField: skipFieldFor(mountInfo.get(formId)),
+        skipField: skipFieldFor(treeInfo.mount.get(formId)),
       });
       this.syncFormMeta(formId);
     }

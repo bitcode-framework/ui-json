@@ -1472,7 +1472,7 @@ export function validateDocument(
       }
     }
     if (Object.hasOwn(props, 'rules')) {
-      const fieldPath = typeof props.name === 'string' && props.name.length > 0 ? props.name : 'field';
+      const fieldPath = typeof props.name === 'string' ? props.name : '';
       const compiled = compileFieldRules(props.rules, fieldPath, `${p}.props.rules`, {
         resolveValidator: resolveValidatorStatus,
       });

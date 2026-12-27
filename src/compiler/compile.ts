@@ -771,13 +771,24 @@ function compileComponent(
     }
     delete props.validation;
   }
+  let fieldRules: Array<Record<string, unknown>> | undefined;
   if (rawProps.rules !== undefined) {
-    const fieldPath = typeof rawProps.name === 'string' && rawProps.name.length > 0 ? rawProps.name : 'field';
-    const compiled = compileFieldRules(rawProps.rules, fieldPath, `${sourcePath}.props.rules`, {
+    const staticFieldName = typeof rawProps.name === 'string' && rawProps.name.length > 0 ? rawProps.name : null;
+    const compiled = compileFieldRules(rawProps.rules, staticFieldName ?? '', `${sourcePath}.props.rules`, {
       resolveValidator,
     });
     pushDiagnostics(shared, compiled.diagnostics);
-    for (const rule of compiled.rules) validationRules.push(toValidationRuleDescriptor(rule));
+    if (staticFieldName !== null) {
+      for (const rule of compiled.rules) validationRules.push(toValidationRuleDescriptor(rule));
+    } else if (compiled.rules.length > 0) {
+      const dynamicRules: Array<Record<string, unknown>> = [];
+      for (const rule of compiled.rules) {
+        const descriptor = toValidationRuleDescriptor(rule);
+        delete descriptor.path;
+        dynamicRules.push(descriptor);
+      }
+      fieldRules = dynamicRules;
+    }
     delete props.rules;
   }
   if (validationRules.length > 0) shared.validationMap[key] = [...validationRules];
@@ -937,6 +948,7 @@ function compileComponent(
     if (a11y !== undefined) node.a11y = a11y;
     if (style !== undefined) node.style = style;
     if (validationRules.length > 0) node.validationRules = validationRules;
+    if (fieldRules !== undefined) node.fieldRules = fieldRules;
     if (callerChildren.length > 0) node.callChildren = callerChildren;
     if (expansionState !== undefined && Object.keys(expansionState).length > 0) node.expansionState = expansionState;
     const dependencies = collectNodeDependencies(node, scope.computedLookup);
@@ -986,6 +998,7 @@ function compileComponent(
   if (a11y !== undefined) node.a11y = a11y;
   if (style !== undefined) node.style = style;
   if (validationRules.length > 0) node.validationRules = validationRules;
+  if (fieldRules !== undefined) node.fieldRules = fieldRules;
   if (rawHtml !== undefined) node.rawHtml = rawHtml;
   const dependencies = collectNodeDependencies(node, scope.computedLookup);
   if (dependencies.length > 0) node.dependencies = dependencies;

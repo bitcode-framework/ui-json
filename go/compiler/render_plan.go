@@ -2020,18 +2020,6 @@ func RenderPlan(compiled *CompiledDocument, options *RenderPlanOptions) RenderPl
 	if options == nil {
 		options = &RenderPlanOptions{Profile: "web"}
 	}
-	if compiled == nil {
-		return RenderPlanResult{
-			Profile: "web",
-			Root: &RenderErrorNode{
-				Kind: "error",
-				Key:  "root",
-				Diagnostics: []expressions.Diagnostic{
-					expressions.MakeDiagnostic("UI_SCHEMA_INVALID", "root", "Compiled document must not be nil."),
-				},
-			},
-		}
-	}
 	var profileInput any = "web"
 	if options.ProfileManifest != nil {
 		profileInput = options.ProfileManifest
@@ -2061,6 +2049,19 @@ func RenderPlan(compiled *CompiledDocument, options *RenderPlanOptions) RenderPl
 	}
 	profileID := *resolvedProfile.Profile
 	capabilities := resolvedProfile.Capabilities
+
+	if compiled == nil {
+		return RenderPlanResult{
+			Profile: profileID,
+			Root: &RenderErrorNode{
+				Kind: "error",
+				Key:  "root",
+				Diagnostics: []expressions.Diagnostic{
+					expressions.MakeDiagnostic("UI_SCHEMA_INVALID", "root", "Compiled document must not be nil."),
+				},
+			},
+		}
+	}
 
 	compiledAllowlist := compiled.RawHtmlAllowlist
 	rawHtmlAllowlist := options.RawHtmlAllowlist

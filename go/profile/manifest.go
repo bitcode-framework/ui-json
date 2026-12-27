@@ -219,7 +219,7 @@ func checkStylesInvariants(profile string, styles map[string]any, path string, o
 
 // ValidateProfile mirrors validateProfile in src/profile/manifest.ts.
 func ValidateProfile(manifest any) []expressions.Diagnostic {
-	out := &ProfileCollector{}
+	out := &ProfileCollector{Items: []expressions.Diagnostic{}}
 	record, ok := manifest.(map[string]any)
 	if !ok {
 		out.Add("UI_SCHEMA_INVALID", "", "Profile manifest must be an object.")

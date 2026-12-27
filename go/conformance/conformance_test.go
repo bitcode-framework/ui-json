@@ -444,3 +444,35 @@ func TestFailureMessageTruncatesByUTF16CodeUnits(t *testing.T) {
 		t.Fatalf("message = %s, want %s", report.Failures[0].Message, want)
 	}
 }
+
+func TestConformanceOptionsHonorFieldsWithoutHasFlags(t *testing.T) {
+	input := loadInput(t)
+	clock := "2027-02-03T04:05:06.000Z"
+	report := conformance.RunConformance(input, conformance.Options{
+		Clock:  clock,
+		Locale: "en-US",
+	})
+	if !report.OK || report.Clock != clock || report.Locale != "en-US" || report.TotalPassed != 807 {
+		t.Fatalf("explicit fields without flags: OK=%v clock=%q locale=%q passed=%d fatal=%v", report.OK, report.Clock, report.Locale, report.TotalPassed, report.Fatal)
+	}
+	filtered := conformance.RunConformance(input, conformance.Options{Suites: []string{"logic"}})
+	if !filtered.OK || filtered.TotalPassed != 37 || filtered.TotalSkipped != 0 {
+		t.Fatalf("Suites without flag: OK=%v passed=%d skipped=%d fatal=%v", filtered.OK, filtered.TotalPassed, filtered.TotalSkipped, filtered.Fatal)
+	}
+	emptySuites := conformance.RunConformance(input, conformance.Options{Suites: []string{}})
+	if emptySuites.OK || len(emptySuites.Fatal) != 1 || emptySuites.Fatal[0] != "options.suites must not be empty when provided" {
+		t.Fatalf("empty Suites without flag: OK=%v fatal=%v", emptySuites.OK, emptySuites.Fatal)
+	}
+	invalidClock := conformance.RunConformance(input, conformance.Options{Clock: "not-a-clock"})
+	if invalidClock.OK || len(invalidClock.Fatal) != 1 || invalidClock.Fatal[0] != "options.clock must be an ISO-8601 instant string with a time and Z/offset" {
+		t.Fatalf("invalid Clock without flag: OK=%v fatal=%v", invalidClock.OK, invalidClock.Fatal)
+	}
+	invalidLocale := conformance.RunConformance(input, conformance.Options{Locale: ""})
+	if !invalidLocale.OK || invalidLocale.Locale != conformance.DefaultConformanceLocale {
+		t.Fatalf("empty Locale without flag must use default: OK=%v locale=%q fatal=%v", invalidLocale.OK, invalidLocale.Locale, invalidLocale.Fatal)
+	}
+	explicitEmptyLocale := conformance.RunConformance(input, conformance.Options{Locale: "", HasLocale: true})
+	if explicitEmptyLocale.OK || len(explicitEmptyLocale.Fatal) != 1 || explicitEmptyLocale.Fatal[0] != "options.locale must be a non-empty string" {
+		t.Fatalf("explicit empty Locale: OK=%v fatal=%v", explicitEmptyLocale.OK, explicitEmptyLocale.Fatal)
+	}
+}

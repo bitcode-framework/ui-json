@@ -703,11 +703,11 @@ func parseClock(clock string) time.Time {
 // RunConformance mirrors runConformance in src/conformance/runner.ts.
 func RunConformance(input Input, options Options) Report {
 	clock := DefaultConformanceClock
-	if options.HasClock {
+	if options.HasClock || options.Clock != "" {
 		clock = options.Clock
 	}
 	locale := DefaultConformanceLocale
-	if options.HasLocale {
+	if options.HasLocale || options.Locale != "" {
 		locale = options.Locale
 	}
 	fatal := []string{}
@@ -760,7 +760,7 @@ func RunConformance(input Input, options Options) Report {
 	}
 
 	var selectedSuites []string
-	if !options.HasSuites {
+	if !options.HasSuites && options.Suites == nil {
 		for _, entry := range manifestSuites {
 			selectedSuites = append(selectedSuites, entry.Suite)
 		}

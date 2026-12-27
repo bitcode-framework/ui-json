@@ -308,3 +308,20 @@ func TestBuiltinManifestProfilesMatchReference(t *testing.T) {
 		}
 	}
 }
+
+func TestValidatorsReturnNonNilEmptySlices(t *testing.T) {
+	validateJSONEmpty := func(name string, diagnostics []expressions.Diagnostic) {
+		t.Helper()
+		if diagnostics == nil || len(diagnostics) != 0 {
+			t.Fatalf("%s = %#v, want non-nil empty slice", name, diagnostics)
+		}
+		encoded, err := json.Marshal(diagnostics)
+		if err != nil {
+			t.Fatalf("%s json.Marshal: %v", name, err)
+		}
+		if string(encoded) != "[]" {
+			t.Fatalf("%s JSON = %s, want []", name, encoded)
+		}
+	}
+	validateJSONEmpty("ValidateManifest", components.ValidateManifest(readExample(t, "positive/component-manifest/native-input.json"), nil))
+}

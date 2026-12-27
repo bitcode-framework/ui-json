@@ -1,6 +1,7 @@
 package profile_test
 
 import (
+	"encoding/json"
 	"sort"
 	"testing"
 
@@ -141,5 +142,19 @@ func TestResolveProfileManifestAndCapabilities(t *testing.T) {
 	}
 	if !profile.ActionTypeSet["local"] || !profile.EffectTypeSet["toast"] {
 		t.Fatal("action/effect type sets must include local and toast")
+	}
+}
+
+func TestValidateProfileReturnsNonNilEmptySlice(t *testing.T) {
+	diagnostics := profile.ValidateProfile(profile.BaselineProfileManifests()["web"])
+	if diagnostics == nil || len(diagnostics) != 0 {
+		t.Fatalf("ValidateProfile = %#v, want non-nil empty slice", diagnostics)
+	}
+	encoded, err := json.Marshal(diagnostics)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if string(encoded) != "[]" {
+		t.Fatalf("ValidateProfile JSON = %s, want []", encoded)
 	}
 }

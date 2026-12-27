@@ -43,7 +43,7 @@ type collector struct {
 }
 
 func newCollector() *collector {
-	return &collector{seen: map[string]bool{}}
+	return &collector{items: []expressions.Diagnostic{}, seen: map[string]bool{}}
 }
 
 func (c *collector) push(diagnostic expressions.Diagnostic) {

@@ -254,6 +254,12 @@ type Input struct {
 }
 
 // Options customizes RunConformance.
+//
+// Suites, Clock and Locale are always honored when set: a non-nil Suites slice
+// filters the run (an explicitly empty slice is fatal), and a non-empty Clock or
+// Locale overrides the default. The Has* flags exist only to represent an
+// explicitly provided empty value (for example Clock: "", HasClock: true), which
+// is validated and reported as fatal like the TS reference.
 type Options struct {
 	Suites            []string
 	HasSuites         bool

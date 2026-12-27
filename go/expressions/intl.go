@@ -3,15 +3,132 @@ package expressions
 import (
 	"math"
 	"math/big"
-	"regexp"
 	"strings"
 )
 
-var localeTagRe = regexp.MustCompile(`^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$`)
+func isLocaleAlpha(text string) bool {
+	if text == "" {
+		return false
+	}
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+			return false
+		}
+	}
+	return true
+}
 
-// isValidLocaleTags mirrors the structural rejection of Intl constructors.
+func isLocaleDigits(text string) bool {
+	if text == "" {
+		return false
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] < '0' || text[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func isLocaleAlphaNum(text string) bool {
+	if text == "" {
+		return false
+	}
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+			return false
+		}
+	}
+	return true
+}
+
+// isValidLocale mirrors the structural validation performed by Intl constructors
+// (ECMA-402 IsStructurallyValidLanguageTag): a unicode language id, optional
+// extensions, and an optional private-use sequence. It accepts the same
+// language/script/region/variant shapes as Intl.NumberFormat, including
+// 2-3 and 5-8 letter language subtags, and rejects incomplete singletons,
+// duplicate variants/singletons and malformed extension subtags.
 func isValidLocale(locale string) bool {
-	return localeTagRe.MatchString(locale)
+	if locale == "" || len(locale) > 255 {
+		return false
+	}
+	segments := strings.Split(locale, "-")
+	for _, segment := range segments {
+		if !isLocaleAlphaNum(segment) {
+			return false
+		}
+	}
+	index := 0
+	language := segments[index]
+	if !isLocaleAlpha(language) || !((len(language) >= 2 && len(language) <= 3) || (len(language) >= 5 && len(language) <= 8)) {
+		return false
+	}
+	index++
+	if index < len(segments) && len(segments[index]) == 4 && isLocaleAlpha(segments[index]) {
+		index++
+	}
+	if index < len(segments) && ((len(segments[index]) == 2 && isLocaleAlpha(segments[index])) || (len(segments[index]) == 3 && isLocaleDigits(segments[index]))) {
+		index++
+	}
+	seenVariants := map[string]bool{}
+	for index < len(segments) {
+		segment := segments[index]
+		validVariant := (len(segment) >= 5 && len(segment) <= 8) || (len(segment) == 4 && segment[0] >= '0' && segment[0] <= '9')
+		if !validVariant {
+			break
+		}
+		lower := strings.ToLower(segment)
+		if seenVariants[lower] {
+			return false
+		}
+		seenVariants[lower] = true
+		index++
+	}
+	seenSingletons := map[byte]bool{}
+	for index < len(segments) {
+		segment := segments[index]
+		if len(segment) != 1 {
+			return false
+		}
+		singleton := segment[0]
+		if singleton >= 'A' && singleton <= 'Z' {
+			singleton += 'a' - 'A'
+		}
+		if singleton == 'x' {
+			index++
+			if index >= len(segments) {
+				return false
+			}
+			for ; index < len(segments); index++ {
+				if len(segments[index]) < 1 || len(segments[index]) > 8 {
+					return false
+				}
+			}
+			return true
+		}
+		if !((singleton >= 'a' && singleton <= 'z') || (singleton >= '0' && singleton <= '9')) {
+			return false
+		}
+		if seenSingletons[singleton] {
+			return false
+		}
+		seenSingletons[singleton] = true
+		index++
+		if index >= len(segments) {
+			return false
+		}
+		consumed := false
+		for index < len(segments) && len(segments[index]) >= 2 && len(segments[index]) <= 8 {
+			consumed = true
+			index++
+		}
+		if !consumed {
+			return false
+		}
+	}
+	return true
 }
 
 var bigTen = big.NewInt(10)
@@ -49,19 +166,24 @@ func roundHalfExpandDigits(value float64, scale int64, maxFrac int) (string, str
 	return intPart, fracPart
 }
 
-func groupIntegerDigits(intPart string, data numberLocaleData) string {
+func groupIntegerDigits(intPart string, data numberLocaleData, percent bool) string {
 	if data.group == "" {
 		return intPart
 	}
 	primary := data.primaryGroup
+	secondary := data.secondaryGroup
+	minGroup := data.minGroupingDigits
+	if percent {
+		primary = data.percentPrimaryGroup
+		secondary = data.percentSecondaryGroup
+		minGroup = data.percentMinGroupingDigits
+	}
 	if primary <= 0 {
 		primary = 3
 	}
-	secondary := data.secondaryGroup
 	if secondary <= 0 {
 		secondary = primary
 	}
-	minGroup := data.minGroupingDigits
 	if minGroup < 1 {
 		minGroup = 1
 	}
@@ -154,7 +276,7 @@ func formatIntlValue(value float64, scale int64, minFrac, maxFrac int, data numb
 	if intPart == "" {
 		intPart = "0"
 	}
-	intPart = mapDecimalDigits(groupIntegerDigits(intPart, data), data.digits)
+	intPart = mapDecimalDigits(groupIntegerDigits(intPart, data, percent), data.digits)
 	fracPart = mapDecimalDigits(fracPart, data.digits)
 	body := intPart
 	if fracPart != "" {

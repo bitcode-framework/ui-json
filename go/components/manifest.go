@@ -721,7 +721,7 @@ type ValidateManifestOptions struct {
 
 // ValidateManifest mirrors validateManifest in src/components/manifest.ts.
 func ValidateManifest(manifest any, options *ValidateManifestOptions) []expressions.Diagnostic {
-	out := &DiagnosticsCollector{}
+	out := &DiagnosticsCollector{Items: []expressions.Diagnostic{}}
 	record, ok := manifest.(map[string]any)
 	if !ok {
 		out.Add("UI_MANIFEST_INVALID", "manifest", "")
@@ -1207,7 +1207,7 @@ type CompositeContractOptions struct {
 
 // CheckCompositeContract mirrors checkCompositeContract.
 func CheckCompositeContract(manifest *NormalizedManifest, doc any, options *CompositeContractOptions) []expressions.Diagnostic {
-	out := &DiagnosticsCollector{}
+	out := &DiagnosticsCollector{Items: []expressions.Diagnostic{}}
 	var manifests map[string]any
 	if options != nil {
 		manifests = options.Manifests

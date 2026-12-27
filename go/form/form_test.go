@@ -140,3 +140,18 @@ func TestValidationRuleCompilation(t *testing.T) {
 		t.Fatalf("expected VALIDATION_RULE_INVALID and FORM_PATH_INVALID, got %#v", badConfig.Diagnostics)
 	}
 }
+
+func TestSafeValidationPatternAssertionsAndBackrefs(t *testing.T) {
+	rejected := []string{`\b+`, `\b*`, `\b?`, `\b{1,2}`, `\B+`, `^\b+$`, `^\B+$`, `\1`, `(a)\1`, `\k<x>`, `(?<x>a)\k<x>`, `(?=a)`, `(?:\b)+`}
+	for _, pattern := range rejected {
+		if form.IsSafeValidationPattern(pattern) {
+			t.Errorf("IsSafeValidationPattern(%q) = true, want false", pattern)
+		}
+	}
+	accepted := []string{`(\b)*`, `^\bfoo$`, `^[a-z]+$`, `^(a|b)+$`}
+	for _, pattern := range accepted {
+		if !form.IsSafeValidationPattern(pattern) {
+			t.Errorf("IsSafeValidationPattern(%q) = false, want true", pattern)
+		}
+	}
+}

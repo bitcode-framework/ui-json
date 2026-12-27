@@ -285,3 +285,25 @@ func TestResolveRouteMalformedInputsDoNotPanic(t *testing.T) {
 		_ = router.ResolveRoute(map[string]any{"name": "x", "routes": []any{map[string]any{"path": "/", "to": "app/home"}}}, location, nil)
 	}
 }
+
+func TestValidatorsReturnNonNilEmptySlices(t *testing.T) {
+	cases := []struct {
+		name        string
+		diagnostics []expressions.Diagnostic
+	}{
+		{"ValidateHead", router.ValidateHead(readJSON(t, "examples/positive/router/document-head.json"), nil)},
+		{"ValidateRouter", router.ValidateRouter(readJSON(t, "examples/positive/router/minimal-router.json"), nil)},
+	}
+	for _, tc := range cases {
+		if tc.diagnostics == nil || len(tc.diagnostics) != 0 {
+			t.Fatalf("%s = %#v, want non-nil empty slice", tc.name, tc.diagnostics)
+		}
+		encoded, err := json.Marshal(tc.diagnostics)
+		if err != nil {
+			t.Fatalf("%s json.Marshal: %v", tc.name, err)
+		}
+		if string(encoded) != "[]" {
+			t.Fatalf("%s JSON = %s, want []", tc.name, encoded)
+		}
+	}
+}

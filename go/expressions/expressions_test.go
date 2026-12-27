@@ -612,3 +612,100 @@ func TestCanonicalJSONUsesUTF16KeyOrder(t *testing.T) {
 		t.Fatal("HashContent must be independent of map insertion order")
 	}
 }
+
+func TestPercentLocaleGroupingMatchesIntl(t *testing.T) {
+	cases := []struct {
+		locale string
+		value  float64
+		want   string
+	}{
+		{"bn", 1234.5, "১২৩,৪৫০%"},
+		{"bn", 1000, "১০০,০০০%"},
+		{"ccp", 1234.5, "𑄷𑄸𑄹,𑄺𑄻𑄶%"},
+		{"gom", 1234.5, "123,450%"},
+		{"kok", 1234.5, "123,450%"},
+		{"kxv", 1234.5, "123,450%"},
+		{"ml", 1234.5, "123,450%"},
+		{"mr", 1234.5, "१२३,४५०%"},
+		{"mr", 0, "०%"},
+		{"or", 1234.5, "123,450%"},
+		{"ory", 1234.5, "123,450%"},
+		{"te", 1234.5, "123,450%"},
+		{"tok", 1234.5, "123\u00a0450%"},
+		{"tok", 1000, "100\u00a0000%"},
+		{"blo", 1, "%\u00a01\u00a000"},
+		{"blo", 1234.5, "%\u00a012\u00a034\u00a050"},
+		{"blo", 1000, "%\u00a010\u00a000\u00a000"},
+	}
+	for _, tc := range cases {
+		value, err := evalBuiltin(t, "format.percent", literal(tc.value), literal(tc.locale))
+		if err != nil {
+			t.Errorf("format.percent(%v, %q): %v", tc.value, tc.locale, err)
+			continue
+		}
+		if value != tc.want {
+			t.Errorf("format.percent(%v, %q) = %q, want %q", tc.value, tc.locale, value, tc.want)
+		}
+	}
+}
+
+func TestLocaleTagValidationMatchesIntl(t *testing.T) {
+	cases := []struct {
+		locale string
+		valid  bool
+	}{
+		{"", false},
+		{" ", false},
+		{"en", true},
+		{"en-US", true},
+		{"en_US", false},
+		{"en-", false},
+		{"-en", false},
+		{"en--US", false},
+		{"123", false},
+		{"abcd", false},
+		{"abcdef", true},
+		{"i-default", false},
+		{"x-private", false},
+		{"en-u", false},
+		{"en-u-ca", true},
+		{"en-a", false},
+		{"en-12345678", true},
+		{"en-123456789", false},
+		{"not-a-locale", true},
+		{"root", false},
+		{"und", true},
+		{"zh-Hant-TW", true},
+		{"de-CH-1901", true},
+		{"sl-rozaj-biske", true},
+		{"en-US-u-ca-gregory", true},
+		{"EN-us", true},
+		{"en-US-POSIX", true},
+		{"art-lojban", true},
+		{"no-bok", false},
+		{"zh-min-nan", false},
+		{"en-001", true},
+		{"en-x", false},
+		{"en-x-a", true},
+		{"en-ZZ", true},
+		{"zz-ZZ", true},
+		{"en-0-ab", true},
+		{"en-000", true},
+		{"en-a-b", false},
+		{"en-u-ca-u-nu", false},
+		{"de-1901-1901", false},
+	}
+	for _, tc := range cases {
+		_, err := evalBuiltin(t, "format.number", literal(float64(1)), literal(tc.locale))
+		if tc.valid && err != nil {
+			t.Errorf("format.number(1, %q) error = %v, want success", tc.locale, err)
+		}
+		if !tc.valid {
+			if err == nil {
+				t.Errorf("format.number(1, %q) succeeded, want invalid locale error", tc.locale)
+			} else {
+				requireErrorCode(t, err, "EXPR_CALL_ARG_TYPE")
+			}
+		}
+	}
+}

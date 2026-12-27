@@ -289,3 +289,22 @@ func TestCompileAndRenderMalformedInputsDoNotPanic(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderPlanNilCompiledHonorsRequestedProfile(t *testing.T) {
+	result := compiler.RenderPlan(nil, &compiler.RenderPlanOptions{Profile: "flutter"})
+	if result.Profile != "flutter" {
+		t.Fatalf("profile = %q, want flutter", result.Profile)
+	}
+	errorNode, ok := result.Root.(*compiler.RenderErrorNode)
+	if !ok || !hasDiagnosticCode(errorNode.Diagnostics, "UI_SCHEMA_INVALID") {
+		t.Fatalf("root = %#v, want UI_SCHEMA_INVALID error node", result.Root)
+	}
+	unknown := compiler.RenderPlan(nil, &compiler.RenderPlanOptions{Profile: "no-such-profile"})
+	if unknown.Profile != "web" {
+		t.Fatalf("unknown profile = %q, want web", unknown.Profile)
+	}
+	unknownNode, ok := unknown.Root.(*compiler.RenderErrorNode)
+	if !ok || !hasDiagnosticCode(unknownNode.Diagnostics, "PROFILE_UNKNOWN") {
+		t.Fatalf("unknown profile root = %#v, want PROFILE_UNKNOWN error node", unknown.Root)
+	}
+}

@@ -257,7 +257,7 @@ func validateLayerProperty(
 
 // ValidateStylePropertyValue mirrors validateStylePropertyValue in src/style/validate.ts.
 func ValidateStylePropertyValue(prop string, value any, path string, gate StyleGate, tokens map[string]bool) []expressions.Diagnostic {
-	collector := &StyleCollector{}
+	collector := &StyleCollector{Diagnostics: []expressions.Diagnostic{}}
 	if !IsStylePropertyName(prop) {
 		collector.Add("STYLE_UNKNOWN_PROPERTY", path, "Unknown style property '"+prop+"'.")
 		return collector.Diagnostics
@@ -352,7 +352,7 @@ func validateStateOrBreakpointMap(
 
 // ValidateContainer mirrors validateContainer in src/style/validate.ts.
 func ValidateContainer(value any, path string, gate StyleGate) []expressions.Diagnostic {
-	collector := &StyleCollector{}
+	collector := &StyleCollector{Diagnostics: []expressions.Diagnostic{}}
 	record, ok := asRecord(value)
 	if !ok {
 		collector.Add("STYLE_CONTAINER_INVALID", path, "Style container must be an object.")
@@ -382,7 +382,7 @@ func ValidateContainer(value any, path string, gate StyleGate) []expressions.Dia
 
 // ValidateTransition mirrors validateTransition in src/style/validate.ts.
 func ValidateTransition(value any, path string, gate StyleGate) []expressions.Diagnostic {
-	collector := &StyleCollector{}
+	collector := &StyleCollector{Diagnostics: []expressions.Diagnostic{}}
 	record, ok := asRecord(value)
 	if !ok {
 		collector.Add("STYLE_TRANSITION_INVALID", path, "Style transition must be an object.")
@@ -443,7 +443,7 @@ func ValidateTransition(value any, path string, gate StyleGate) []expressions.Di
 
 // ValidateAnimation mirrors validateAnimation in src/style/validate.ts.
 func ValidateAnimation(value any, path string, gate StyleGate) []expressions.Diagnostic {
-	collector := &StyleCollector{}
+	collector := &StyleCollector{Diagnostics: []expressions.Diagnostic{}}
 	record, ok := asRecord(value)
 	if !ok {
 		collector.Add("STYLE_ANIMATION_INVALID", path, "Style animation must be an object.")
@@ -508,7 +508,7 @@ func ValidateAnimation(value any, path string, gate StyleGate) []expressions.Dia
 
 // ValidateStyleNode mirrors validateStyleNode in src/style/validate.ts.
 func ValidateStyleNode(style any, path string, context StyleValidationContext) []expressions.Diagnostic {
-	collector := &StyleCollector{}
+	collector := &StyleCollector{Diagnostics: []expressions.Diagnostic{}}
 	record, ok := asRecord(style)
 	if !ok {
 		collector.Add("STYLE_VALUE_INVALID", path, "Style must be an object.")

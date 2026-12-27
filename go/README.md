@@ -4,9 +4,10 @@ Go module `github.com/bitcode-framework/ui-json/go`: expressions v1, text expres
 logic runtime (Layer P/H), document/component/style/profile/router validation, RenderPlan compiler, and
 the Go conformance runner + CLI. It mirrors the TypeScript reference implementation in `../src/**`
 (`spec/**` is normative). The 807 implemented conformance cases produce the same results as the TS
-runner; direct differential probes over generated expression/text cases, 1484 regex patterns × 36 inputs,
-and 75 form safe patterns reported 0 semantic differences. Differences that are intentional or
-structural are listed under "Cross-language parity notes" below.
+runner; direct differential probes reported 0 differences: 807 mutated conformance cases, 78 logic
+cases, 1484 regex patterns × 36 inputs, 2473 regex patterns × 52 inputs, 75 form safe patterns, 2473
+form safe patterns, 75,203 locale/date/number cases, 48 percent-locale cases and 35 locale-tag cases.
+Differences that are intentional or structural are listed under "Cross-language parity notes" below.
 
 The module has **no dependency on Node/TypeScript, the BitCode engine, `go-json`, Stencil, the network or
 the filesystem**. Core code never reads the ambient clock, locale, environment or files; host facts are
@@ -65,8 +66,8 @@ total: 807 passed, 0 failed, 57 skipped (2026-01-01T00:00:00.000Z, locale en)
 | `compiler` | `CompileDocument` + `RenderPlan` (5 node kinds: `element`, `fragment`, `slot`, `repeat`, `error`) for all 6 profiles including inert `web-ssr` descriptors | `CompileDocument`, `RenderPlan`, `CompiledDocument`, `RenderPlanOptions`, `RenderPlanResult`, `RenderNode`, `CompiledNode` |
 | `conformance` | Manifest/fixture validation against `schema/v1/conformance.schema.json` and runner over the shared manifest | `RunConformance`, `FormatReport`, `Input`, `Options`, `Report`, `SuiteReport`, `Failure`, `DefaultImplementedSuites`, `ValidateManifest`, `ValidateFixtureWrapper`, `ValidateManifestSchema`, `ValidateFixtureSchema` |
 | `value` | Value wrapper compilation (`$expr`/`$bind`/`$literal`) and expression canonicalization | `CompileValue`, `CanonicalizeExpression`, `CompiledValue`, `CanonicalizeOptions` |
-| `jsregex` | Backtracking ECMAScript-compatible regex subset over UTF-16 code units used by schemas, form safe patterns, path patterns and JS-semantics validators (supports negative lookahead) | `Compile`, `(*Regex).MatchString`, `MatchStringCompiled`, `IsSupportedPattern`, `NormalizeForError` |
-| `internal/wtf8` | Internal UTF-16 code-unit helpers over WTF-8 strings (preserves unpaired surrogates) | `Units`, `FromUnits`, `AppendRune` |
+| `jsregex` | Backtracking ECMAScript-compatible regex subset over UTF-16 code units used by schemas, form safe patterns, path patterns and JS-semantics validators (supports negative lookahead, capturing/named groups, backreferences and rejects quantified assertions) | `Compile`, `(*Regex).MatchString`, `MatchStringCompiled`, `IsSupportedPattern`, `NormalizeForError` |
+| `internal/wtf8` | Internal UTF-16 code-unit helpers over WTF-8 strings (preserves unpaired surrogates) | `Units`, `FromUnits`, `Runes`, `FromRunes`, `AppendRune`, `IsSurrogate` |
 | `cmd/ui-json-conformance` | CLI runner | `-manifest <path>`, `-suite <name>` (repeatable) |
 
 ## Usage examples
@@ -267,14 +268,18 @@ fixtures without `specVersion` (per spec); v1 fixtures reject it.
   static tables generated offline from Node.js v24.22.2 (ICU 78.3, CLDR 47), covering the full
   dataset/override set (`date_locale_tables.go`, `number_locale_tables.go`) with the same locale
   fallback chain as `Intl`. Number rounding uses exact decimal `big.Rat` arithmetic with ECMA-402
-  `halfExpand`, grouping rules and locale digit mapping; Persian calendar dates use ICU arithmetic.
-  No Node.js/ICU is required at runtime.
+  `halfExpand`, primary/secondary grouping (including percent-specific grouping and
+  `minGroupingDigits`) and locale digit mapping; locale tags are validated with the ECMA-402
+  structural grammar (language/script/region/variants/extensions, rejecting duplicate variants and
+  singletons); Persian calendar dates use ICU arithmetic. No Node.js/ICU is required at runtime.
 - `null` values and missing keys are distinct (`expressions.HasOwn`, path resolution).
 - Regular expressions that need JavaScript semantics are evaluated by `go/jsregex`: schema
   `pattern`, form safe validation patterns, router `pathPattern` and canonical/absolute URL checks,
   validator email/URL/UUID/hex patterns, and raw-HTML whitespace checks. `go/jsregex` matches over
   UTF-16 code units, excludes all ECMAScript line terminators from `.`, implements the ECMAScript
-  `\s` set, accepts `[]`/`[^]`, and rejects stray quantifiers. Remaining Go `regexp` patterns are
+  `\s` set, accepts `[]`/`[^]`, implements capturing/named groups and decimal/octal backreference
+  rules (including unmatched-group empty matches), rejects stray quantifiers and quantified
+  assertions, and rejects invalid named captures/backreferences. Remaining Go `regexp` patterns are
   explicit-ASCII-only patterns (identifiers, semver tokens, route/static path checks, ISO date
   parsing, character class normalization), audited so RE2 and ECMAScript match identically.
 - JSON object key order: `expressions.JSONStringify` serializes object keys in UTF-16 code-unit
@@ -297,7 +302,8 @@ go test ./cmd/ui-json-conformance -count=1
 
 Unit tests exist for every public package: `expressions`, `logic`, `schema`, `validation`,
 `components`, `style`, `profile`, `router`, `form`, `compiler`, `value`, `jsregex`, `conformance`,
-and `cmd/ui-json-conformance` (`internal/wtf8` is covered through the `expressions` WTF-8 tests).
-The `conformance` test asserts the full manifest totals (807 passed / 0 failed / 57 skipped) and
-per-suite counts, plus negative manifest/wrapper cases, report/actual JSON shapes, explicit
-clock/locale option validation and the missing-script `callAction` default.
+`internal/wtf8`, and `cmd/ui-json-conformance`. The `conformance` test asserts the full manifest
+totals (807 passed / 0 failed / 57 skipped) and per-suite counts, plus negative manifest/wrapper
+cases, report/actual JSON shapes, option handling (`Options.Suites`/`Clock`/`Locale` are honored
+when set; explicit empty values are fatal), and the missing-script `callAction` default. Validators
+return non-nil empty `[]Diagnostic` slices so JSON output is `[]` rather than `null`.

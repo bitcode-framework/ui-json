@@ -1,6 +1,7 @@
 package style_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/bitcode-framework/ui-json/go/expressions"
@@ -201,3 +202,30 @@ func TestStyleGateCapabilities(t *testing.T) {
 }
 
 func boolPtr(v bool) *bool { return &v }
+
+func TestValidatorsReturnNonNilEmptySlices(t *testing.T) {
+	web := "web"
+	webGate := style.GateFor(&web, nil)
+	cases := []struct {
+		name        string
+		diagnostics []expressions.Diagnostic
+	}{
+		{"ValidateStylePropertyValue", style.ValidateStylePropertyValue("opacity", float64(0.5), "root.opacity", webGate, nil)},
+		{"ValidateContainer", style.ValidateContainer(map[string]any{"name": "card", "type": "inline-size"}, "root.container", webGate)},
+		{"ValidateTransition", style.ValidateTransition(map[string]any{"properties": "all", "duration": float64(100)}, "root.transition", webGate)},
+		{"ValidateAnimation", style.ValidateAnimation(map[string]any{"name": "fadeIn", "duration": float64(100)}, "root.animation", webGate)},
+		{"ValidateStyleNode", style.ValidateStyleNode(map[string]any{"opacity": float64(0.5)}, "root", style.StyleValidationContext{Gate: webGate})},
+	}
+	for _, tc := range cases {
+		if tc.diagnostics == nil || len(tc.diagnostics) != 0 {
+			t.Fatalf("%s = %#v, want non-nil empty slice", tc.name, tc.diagnostics)
+		}
+		encoded, err := json.Marshal(tc.diagnostics)
+		if err != nil {
+			t.Fatalf("%s json.Marshal: %v", tc.name, err)
+		}
+		if string(encoded) != "[]" {
+			t.Fatalf("%s JSON = %s, want []", tc.name, encoded)
+		}
+	}
+}

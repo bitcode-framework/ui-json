@@ -2,7 +2,13 @@ import { evaluateExpression } from '../expressions/evaluate.ts';
 import { parseExpressionText } from '../expressions/text.ts';
 import type { EvaluateHost, ExpressionScope } from '../expressions/types.ts';
 import { CONCRETE_FORM_PATH_RE } from '../form/rules.ts';
-import { hasForbiddenSegment, isPlainObject, makeDiagnostic, type JsonRecord } from '../validation/common.ts';
+import {
+  hasForbiddenSegment,
+  isForbiddenSegmentName,
+  isPlainObject,
+  makeDiagnostic,
+  type JsonRecord,
+} from '../validation/common.ts';
 import { cloneJsonValue } from './json.ts';
 import { RuntimeError, diagnosticOf } from './errors.ts';
 import type { Diagnostic } from '../expressions/errors.ts';
@@ -125,8 +131,10 @@ export function formatFormPath(segments: readonly string[]): string {
 
 export function getPathValue(root: Record<string, unknown>, path: string): unknown {
   if (hasForbiddenSegment(path)) return undefined;
+  const segments = parseFormPathSegments(path);
+  if (segments.some((segment) => isForbiddenSegmentName(segment))) return undefined;
   let current: unknown = root;
-  for (const seg of parseFormPathSegments(path)) {
+  for (const seg of segments) {
     if (current === null || current === undefined) return undefined;
     if (Array.isArray(current)) current = current[Number(seg)];
     else if (isPlainObject(current)) current = Object.hasOwn(current, seg) ? current[seg] : undefined;
@@ -138,7 +146,7 @@ export function getPathValue(root: Record<string, unknown>, path: string): unkno
 export function setPathValue(root: Record<string, unknown>, path: string, value: unknown): void {
   const segments = parseFormPathSegments(path);
   if (segments.length === 0) throw new RuntimeError('FORM_PATH_INVALID', 'Path must not be empty.');
-  if (hasForbiddenSegment(path)) {
+  if (hasForbiddenSegment(path) || segments.some((segment) => isForbiddenSegmentName(segment))) {
     throw new RuntimeError('FORM_PATH_INVALID', `Path '${path}' contains a forbidden segment.`);
   }
   let current: Record<string, unknown> | unknown[] = root;
@@ -155,7 +163,7 @@ export function setPathValue(root: Record<string, unknown>, path: string, value:
         current[idx] = child;
       }
     } else {
-      child = current[seg];
+      child = Object.hasOwn(current, seg) ? current[seg] : undefined;
       if (child === undefined || child === null || typeof child !== 'object') {
         child = wantArray ? [] : {};
         current[seg] = child;
@@ -170,7 +178,7 @@ export function setPathValue(root: Record<string, unknown>, path: string, value:
 
 function readPathSegment(parent: unknown, segment: string): unknown {
   if (Array.isArray(parent)) return /^\d+$/.test(segment) ? parent[Number(segment)] : undefined;
-  if (isPlainObject(parent)) return parent[segment];
+  if (isPlainObject(parent)) return Object.hasOwn(parent, segment) ? parent[segment] : undefined;
   return undefined;
 }
 

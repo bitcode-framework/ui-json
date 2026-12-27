@@ -1,4 +1,4 @@
-import type { CompiledComponentNode, CompiledDocument, CompiledNode } from '../compiler/types.ts';
+import type { CompiledComponentNode, CompiledDocument, CompiledNode, CompiledSlotNode } from '../compiler/types.ts';
 import type { CompiledValue } from '../compiler/value.ts';
 import { evaluateExpression } from '../expressions/evaluate.ts';
 import { authorizePathAccess } from '../expressions/permission.ts';
@@ -818,22 +818,41 @@ function collectFormMountInfo(
       return;
     }
     if (kind === 'slot') {
-      const callChildren = Array.isArray(record.callChildren) ? record.callChildren : [];
+      const slot = record as unknown as CompiledSlotNode;
+      const slotArgs: Record<string, unknown> = {};
+      if (slot.accept !== undefined) {
+        for (const [argName, decl] of Object.entries(slot.accept)) {
+          if (decl.default !== undefined) slotArgs[argName] = cloneJsonValue(decl.default);
+        }
+      }
+      if (slot.args !== undefined) {
+        for (const [argName, compiledValue] of Object.entries(slot.args)) {
+          try {
+            slotArgs[argName] = evaluateStateValue(compiledValue, evalScope, host);
+          } catch {
+            // conservative: a failing slot arg does not hide the field
+          }
+        }
+      }
+      const shadowArgs = (base: ExpressionScope): ExpressionScope => ({ ...base, args: { ...slotArgs } });
+      const callChildren = Array.isArray(slot.callChildren) ? slot.callChildren : [];
       if (callChildren.length > 0) {
-        const ownerKey = typeof record.callOwner === 'string' ? record.callOwner : '';
+        const ownerKey = typeof slot.callOwner === 'string' ? slot.callOwner : '';
         const caller = callerFrames.get(ownerKey);
         walk(
           callChildren,
           caller !== undefined ? caller.formId : formId,
           mounted,
-          caller !== undefined ? caller.evalScope : evalScope,
+          shadowArgs(caller !== undefined ? caller.evalScope : evalScope),
           evaluateControlFlow,
           caller !== undefined ? caller.loops : loops,
           caller !== undefined ? caller.composite : composite,
         );
-        if (record.fallback !== undefined) walk(record.fallback, formId, false, evalScope, evaluateControlFlow, loops, composite);
-      } else if (record.fallback !== undefined) {
-        walk(record.fallback, formId, mounted, evalScope, evaluateControlFlow, loops, composite);
+        if (slot.fallback !== undefined) {
+          walk(slot.fallback, formId, false, shadowArgs(evalScope), evaluateControlFlow, loops, composite);
+        }
+      } else if (slot.fallback !== undefined) {
+        walk(slot.fallback, formId, mounted, shadowArgs(evalScope), evaluateControlFlow, loops, composite);
       }
       return;
     }

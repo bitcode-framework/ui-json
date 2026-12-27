@@ -70,8 +70,14 @@ export function secondSegment(path: unknown): string | null {
   return match ? match[1] : null;
 }
 
+const FORBIDDEN_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function isForbiddenSegmentName(name: string): boolean {
+  return FORBIDDEN_SEGMENTS.has(name);
+}
+
 export function hasForbiddenSegment(path: string): boolean {
-  return /(?:^|[.[])(?:__proto__|constructor|prototype)(?:[.[]|$)/.test(path);
+  return path.split(/[.[\]]+/).some((segment) => FORBIDDEN_SEGMENTS.has(segment));
 }
 
 export function isWrapper(value: unknown): boolean {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { compileDocument } from '../src/compiler/index.ts';
 import { CONCRETE_FORM_PATH_RE } from '../src/form/rules.ts';
 import { compositeInstancePath, encodeItemKey } from '../src/form/composite.ts';
+import { hasForbiddenSegment } from '../src/validation/common.ts';
 import {
   DOCUMENT_FORM_ID,
   DocumentRuntime,
@@ -2114,4 +2115,249 @@ test('form: $for item key encoding is collision-free (R9-F6)', async () => {
     'box#a_005f002fb.qty',
   ]);
   assert.deepEqual(rt.state.values['box#a-b'], { qty: 'one' });
+});
+
+test('form: bracket-notation forbidden paths are rejected everywhere (R10-F1)', async () => {
+  assert.equal(hasForbiddenSegment('box.__proto__.qty'), true);
+  assert.equal(hasForbiddenSegment('box[__proto__].qty'), true);
+  assert.equal(hasForbiddenSegment('a[constructor].b'), true);
+  assert.equal(hasForbiddenSegment('a[prototype][b]'), true);
+  assert.equal(hasForbiddenSegment('a[0].b'), false);
+  assert.throws(
+    () => setPathValue({}, 'box[__proto__].polluted', 'yes'),
+    (error) => error.code === 'FORM_PATH_INVALID',
+  );
+  assert.throws(
+    () => setPathValue({}, 'a[constructor].prototype.polluted', 'yes'),
+    (error) => error.code === 'FORM_PATH_INVALID',
+  );
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+  assert.equal(getPathValue({}, 'box[__proto__].polluted'), undefined);
+
+  const diagnostics = [];
+  const form = new FormRuntime({
+    host,
+    diagnosticSink: (diagnostic) => diagnostics.push(diagnostic),
+  });
+  form.registerForm({ id: 'f', currentValues: { box: {} } });
+  form.onFieldChange('f', 'box[__proto__].polluted', 'yes');
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+  assert.deepEqual(form.getForm('f').values, { box: {} });
+  assert.ok(diagnostics.some((diagnostic) => diagnostic.code === 'FORM_PATH_INVALID'));
+
+  for (const name of ['box[__proto__].polluted', 'box[constructor].x', 'box[prototype][x]']) {
+    const compiled = compileDocument({
+      name: 'bracket-forbidden-static',
+      state: { x: '' },
+      root: {
+        type: 'ui/form',
+        id: 'f',
+        props: { titleKey: 'f.t' },
+        children: [
+          {
+            type: 'ui/input-text',
+            props: { name, value: { $bind: 'values.x' }, labelKey: 'q', rules: [{ type: 'required' }] },
+          },
+          {
+            type: 'ui/input-text',
+            props: { name: 'x', value: { $bind: 'values.x' }, labelKey: 'x', rules: [{ type: 'required' }] },
+          },
+        ],
+      },
+    }, { profile: 'web' });
+    assert.deepEqual(compiled.diagnostics, []);
+    const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+    const result = await rt.submitForm('f');
+    assert.equal(result.valid, false);
+    assert.deepEqual(Object.keys(result.errors), ['x']);
+    assert.deepEqual(Object.keys(rt.state.meta.errors), ['x']);
+    assert.deepEqual(Object.keys(rt.state.meta.touched), ['x']);
+    rt.onFieldChange('f', name, 'yes');
+    assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+    assert.equal(rt.state.values.box, undefined);
+    assert.deepEqual(Object.keys(rt.state.meta.errors), ['x']);
+  }
+
+  const exprCompiled = compileDocument({
+    name: 'bracket-forbidden-expr',
+    state: { x: '' },
+    root: {
+      type: 'ui/form',
+      id: 'f',
+      props: { titleKey: 'f.t' },
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $expr: "'box[__proto__].polluted'" },
+            value: { $bind: 'values.x' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+        {
+          type: 'ui/input-text',
+          props: { name: 'x', value: { $bind: 'values.x' }, labelKey: 'x', rules: [{ type: 'required' }] },
+        },
+      ],
+    },
+  }, { profile: 'web' });
+  assert.deepEqual(exprCompiled.diagnostics, []);
+  const exprRt = new DocumentRuntime(exprCompiled, { host, evaluateHost: host });
+  const exprResult = await exprRt.submitForm('f');
+  assert.equal(exprResult.valid, false);
+  assert.deepEqual(Object.keys(exprResult.errors), ['x']);
+  exprRt.onFieldChange('f', 'box[__proto__].polluted', 'yes');
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+  assert.deepEqual(exprRt.state.values, { x: '' });
+});
+
+test('form: slot args shadow caller and fallback scope in form mounting (R10-F2)', async () => {
+  const chartManifest = {
+    type: 'acme/chart',
+    version: '1.0.0',
+    tier: 'composite',
+    profiles: ['web'],
+    source: './chart.json',
+  };
+  const defaultSlotDoc = {
+    name: 'chart',
+    inputs: {},
+    slots: { default: { accept: { fieldName: { type: 'string' } } } },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [{ $slot: 'default', args: { fieldName: 'qty' } }],
+    },
+  };
+  const compiled = compileDocument({
+    name: 'slot-args-caller',
+    state: { qty: '', extra: '' },
+    root: {
+      type: 'acme/chart',
+      id: 'card1',
+      children: [
+        {
+          type: 'ui/input-text',
+          props: {
+            name: { $expr: 'args.fieldName' },
+            value: { $bind: 'values.qty' },
+            labelKey: 'q',
+            rules: [{ type: 'required' }],
+          },
+        },
+        {
+          $if: "args.fieldName == 'qty'",
+          then: {
+            type: 'ui/input-text',
+            props: {
+              name: 'extra',
+              value: { $bind: 'values.extra' },
+              labelKey: 'e',
+              rules: [{ type: 'required' }],
+            },
+          },
+        },
+      ],
+    },
+  }, {
+    manifests: [chartManifest],
+    documents: { chart: defaultSlotDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(compiled.diagnostics, []);
+  const rt = new DocumentRuntime(compiled, { host, evaluateHost: host });
+  assert.equal((await rt.submitForm('inner')).valid, true);
+  const docResult = await rt.submitForm(DOCUMENT_FORM_ID);
+  assert.equal(docResult.valid, false);
+  assert.deepEqual(Object.keys(docResult.errors).sort(), ['extra', 'qty']);
+  rt.onFieldChange(DOCUMENT_FORM_ID, 'qty', 'a');
+  rt.onFieldChange(DOCUMENT_FORM_ID, 'extra', 'b');
+  assert.equal((await rt.submitForm(DOCUMENT_FORM_ID)).valid, true);
+
+  const fallbackDoc = {
+    name: 'chart',
+    inputs: {},
+    slots: {
+      default: {
+        accept: { fieldName: { type: 'string', default: 'fb' } },
+        fallback: [
+          {
+            type: 'ui/input-text',
+            props: {
+              name: { $expr: 'args.fieldName' },
+              value: { $bind: 'values.fb' },
+              labelKey: 'f',
+              rules: [{ type: 'required' }],
+            },
+          },
+        ],
+      },
+    },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [{ $slot: 'default', args: {} }],
+    },
+  };
+  const fallbackCompiled = compileDocument({
+    name: 'slot-args-fallback',
+    state: {},
+    root: { type: 'acme/chart', id: 'card1' },
+  }, {
+    manifests: [chartManifest],
+    documents: { chart: fallbackDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(fallbackCompiled.diagnostics, []);
+  const fallbackRt = new DocumentRuntime(fallbackCompiled, { host, evaluateHost: host });
+  const fallbackInvalid = await fallbackRt.submitForm('inner');
+  assert.equal(fallbackInvalid.valid, false);
+  assert.deepEqual(Object.keys(fallbackInvalid.errors), ['card1.fb']);
+  fallbackRt.onFieldChange('inner', 'card1.fb', 'ok');
+  assert.equal((await fallbackRt.submitForm('inner')).valid, true);
+
+  const namedDoc = {
+    name: 'chart',
+    inputs: {},
+    slots: { header: { accept: { fieldName: { type: 'string' } } } },
+    root: {
+      type: 'ui/form',
+      id: 'inner',
+      props: { titleKey: 'inner.t' },
+      children: [{ $slot: 'header', args: { fieldName: 'title' } }],
+    },
+  };
+  const namedCompiled = compileDocument({
+    name: 'slot-args-named',
+    state: { title: '' },
+    root: {
+      type: 'acme/chart',
+      id: 'card1',
+      slots: {
+        header: [
+          {
+            type: 'ui/input-text',
+            props: {
+              name: { $expr: 'args.fieldName' },
+              value: { $bind: 'values.title' },
+              labelKey: 't',
+              rules: [{ type: 'required' }],
+            },
+          },
+        ],
+      },
+    },
+  }, {
+    manifests: [chartManifest],
+    documents: { chart: namedDoc },
+    profile: 'web',
+  });
+  assert.deepEqual(namedCompiled.diagnostics, []);
+  const namedRt = new DocumentRuntime(namedCompiled, { host, evaluateHost: host });
+  const namedResult = await namedRt.submitForm(DOCUMENT_FORM_ID);
+  assert.equal(namedResult.valid, false);
+  assert.deepEqual(Object.keys(namedResult.errors), ['title']);
 });

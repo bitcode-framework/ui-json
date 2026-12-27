@@ -101,8 +101,14 @@ test('LICENSE is MIT with the pinned copyright line', () => {
   assert.match(text, /Copyright \(c\) 2026 BitCode Framework/);
 });
 
-test('repository layout: src and go exist, TypeScript only under src/, Go only under go/, no empty directories', () => {
-  assert.equal(existsSync(path.join(root, 'src')), true, 'src/ must exist');
+test('repository layout: src/packages/playground/go exist, TypeScript only in allowed directories, Go only under go/, no empty directories', () => {
+  assert.equal(existsSync(path.join(root, 'src')), true, 'src/ must exist in WP-UJ-02');
+  assert.equal(existsSync(path.join(root, 'packages')), true, 'packages/ must exist (WP-UJ-06 tooling packages)');
+  assert.equal(
+    existsSync(path.join(root, 'docs', 'playground', 'src')),
+    true,
+    'docs/playground/src must exist (WP-UJ-06 playground)',
+  );
   const goModPath = path.join(root, 'go', 'go.mod');
   assert.equal(existsSync(goModPath), true, 'go/go.mod must exist (WP-UJ-05 Go conforming core)');
   const goMod = readFileSync(goModPath, 'utf8');
@@ -116,9 +122,15 @@ test('repository layout: src and go exist, TypeScript only under src/, Go only u
     assert.ok(entries.length > 0, `empty directory: ${path.relative(root, dir)}`);
   }
   const files = walkFiles(root);
-  const srcPrefix = `src${path.sep}`;
   const goPrefix = `go${path.sep}`;
+  const allowedTsPrefixes = [
+    `src${path.sep}`,
+    `packages${path.sep}`,
+    `docs${path.sep}playground${path.sep}src${path.sep}`,
+    `test${path.sep}fixtures${path.sep}`,
+  ];
   let tsCount = 0;
+  let coreTsCount = 0;
   for (const file of files) {
     const rel = path.relative(root, file);
     assert.ok(!/\.(tsx|dart)$/.test(file), `unexpected implementation file: ${rel}`);
@@ -127,10 +139,15 @@ test('repository layout: src and go exist, TypeScript only under src/, Go only u
     }
     if (file.endsWith('.ts')) {
       tsCount += 1;
-      assert.ok(rel.startsWith(srcPrefix), `TypeScript file outside src/: ${rel}`);
+      if (rel.startsWith(`src${path.sep}`)) coreTsCount += 1;
+      assert.ok(
+        allowedTsPrefixes.some((prefix) => rel.startsWith(prefix)),
+        `TypeScript file outside allowed directories: ${rel}`,
+      );
     }
   }
-  assert.ok(tsCount >= 10, `src/ must contain the TypeScript reference core (found ${tsCount})`);
+  assert.ok(coreTsCount >= 10, `src/ must contain the TypeScript reference core (found ${coreTsCount})`);
+  assert.ok(tsCount > coreTsCount, 'tooling packages and playground must add TypeScript files');
 });
 
 test('positive examples and conformance carry no in-document $schema/schema_version markers', () => {
@@ -309,7 +326,10 @@ test('README and CHANGELOG describe the reference core and its run commands', ()
 test('TypeScript toolchain is pinned exact, strict, noEmit and wired into CI', () => {
   const pkg = readJson(path.join(root, 'package.json'));
   assert.match(pkg.devDependencies.typescript, /^\d+\.\d+\.\d+$/);
-  assert.equal(pkg.scripts.typecheck, 'tsc --noEmit');
+  assert.equal(
+    pkg.scripts.typecheck,
+    'tsc --noEmit && tsc -p tsconfig.packages.json --noEmit && tsc -p tsconfig.playground.json --noEmit',
+  );
   const tsconfigFile = path.join(root, 'tsconfig.json');
   assert.ok(existsSync(tsconfigFile), 'tsconfig.json must exist');
   const tsconfig = readJson(tsconfigFile);
@@ -317,10 +337,79 @@ test('TypeScript toolchain is pinned exact, strict, noEmit and wired into CI', (
   assert.equal(tsconfig.compilerOptions.noEmit, true);
   assert.equal(tsconfig.compilerOptions.allowImportingTsExtensions, true);
   assert.ok(tsconfig.include.includes('src/**/*.ts'));
+
+  const packagesTsconfig = readJson(path.join(root, 'tsconfig.packages.json'));
+  assert.equal(packagesTsconfig.extends, './tsconfig.json');
+  assert.ok(packagesTsconfig.include.includes('packages/**/*.ts'));
+  const playgroundTsconfig = readJson(path.join(root, 'tsconfig.playground.json'));
+  assert.equal(playgroundTsconfig.extends, './tsconfig.json');
+  assert.ok(playgroundTsconfig.include.includes('docs/playground/src/**/*.ts'));
+  const playgroundBuildTsconfig = readJson(path.join(root, 'docs', 'playground', 'tsconfig.build.json'));
+  assert.equal(playgroundBuildTsconfig.extends, '../../tsconfig.json');
+  assert.equal(playgroundBuildTsconfig.compilerOptions.noEmit, false);
+  assert.equal(playgroundBuildTsconfig.compilerOptions.rewriteRelativeImportExtensions, true);
+
   const ci = readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
   const validateIndex = ci.indexOf('npm run validate:schema');
   const typecheckIndex = ci.indexOf('npm run typecheck');
   assert.ok(typecheckIndex > validateIndex, 'CI runs typecheck after validate:schema');
+});
+
+test('workspace tooling packages declare Q75 names, isolated dependencies and ready artifacts', () => {
+  const pkg = readJson(path.join(root, 'package.json'));
+  assert.deepEqual(pkg.workspaces, ['packages/*']);
+  assert.equal(pkg.scripts['playground:build'], 'node scripts/build-playground.mjs');
+  assert.equal(pkg.scripts['playground:test'], 'node --test --test-reporter=spec test/playground.test.mjs');
+  assert.ok(!('dependencies' in pkg) || Object.keys(pkg.dependencies).length === 0);
+
+  const expected = {
+    'codec-jsonc': '@bitcode/ui-json-codec-jsonc',
+    'codec-yaml': '@bitcode/ui-json-codec-yaml',
+    'codec-xml': '@bitcode/ui-json-codec-xml',
+    cli: '@bitcode/ui-json-cli',
+    web: '@bitcode/ui-json-web',
+    nuxt: '@bitcode/ui-json-nuxt',
+  };
+  for (const [dir, name] of Object.entries(expected)) {
+    const packageFile = path.join(root, 'packages', dir, 'package.json');
+    assert.ok(existsSync(packageFile), `missing packages/${dir}/package.json`);
+    const p = readJson(packageFile);
+    assert.equal(p.name, name);
+    assert.equal(p.version, '0.1.0');
+    assert.equal(p.private, true);
+    assert.equal(p.type, 'module');
+    assert.equal(p.engines.node, '>=22.18');
+    assert.ok(existsSync(path.join(root, 'packages', dir, 'README.md')), `missing README for ${name}`);
+    const deps = { ...(p.dependencies ?? {}), ...(p.devDependencies ?? {}) };
+    if (dir === 'codec-yaml') {
+      assert.equal(deps.yaml, '2.9.1', 'yaml must be pinned exact in the YAML codec');
+    } else {
+      assert.ok(!('yaml' in deps), `${name} must not depend on yaml`);
+    }
+  }
+
+  const coreFiles = walkFiles(path.join(root, 'src')).filter((file) => file.endsWith('.ts'));
+  for (const file of coreFiles) {
+    const text = readFileSync(file, 'utf8');
+    assert.equal(
+      /@bitcode\/ui-json-codec|codec-jsonc|codec-yaml|codec-xml/.test(text),
+      false,
+      `${path.relative(root, file)} must not reference codec packages`,
+    );
+  }
+
+  const lock = readJson(path.join(root, 'package-lock.json'));
+  assert.equal(lock.packages['packages/codec-yaml'].dependencies.yaml, '2.9.1');
+  assert.equal(
+    existsSync(path.join(root, 'docs', 'playground', 'index.html')),
+    true,
+    'docs/playground/index.html must be committed',
+  );
+  assert.equal(
+    existsSync(path.join(root, 'docs', 'playground', 'dist', 'docs', 'playground', 'src', 'main.js')),
+    true,
+    'docs/playground/dist must be committed and ready to serve',
+  );
 });
 
 test('CI workflow runs on Node 24 with npm ci, validate:schema, typecheck, npm test and npm run conformance', () => {

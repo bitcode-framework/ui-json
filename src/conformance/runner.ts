@@ -77,12 +77,20 @@ const RUNNER_SUPPORTED_SUITES: ReadonlySet<string> = new Set([
   'router',
   'data-sources',
   'components',
+  'codec',
 ]);
+
+export interface ConformanceCodecs {
+  decode(syntax: string, text: string): unknown;
+  encode(syntax: string, value: unknown): string;
+}
 
 export type ConformanceDeniedReason = 'unauthorized-field' | 'unauthorized-service';
 
 export type ConformanceActual =
   | { kind: 'value'; value: unknown }
+  | { kind: 'decoded'; value: unknown }
+  | { kind: 'encoded'; text: string }
   | { kind: 'canonical'; ast: Expression }
   | {
       kind: 'denied';
@@ -166,6 +174,12 @@ export interface ConformanceOptions {
   implementedSuites?: readonly string[];
   clock?: string;
   locale?: string;
+  /**
+   * Codec implementations injected by tooling. The core never imports codec packages;
+   * the `codec` suite is only implemented when this is supplied (and then included in
+   * the default implemented suite list).
+   */
+  codecs?: ConformanceCodecs;
   validateManifest?: (manifest: unknown) => readonly string[] | null | undefined;
   validateFixture?: (relPath: string, fixture: unknown) => readonly string[] | null | undefined;
 }
@@ -1676,14 +1690,58 @@ async function executeDataSourceCase(
   }
 }
 
+function executeCodecCase(
+  caseRecord: Record<string, unknown>,
+  codecs: ConformanceCodecs,
+): ConformanceActual {
+  const syntax = typeof caseRecord.syntax === 'string' ? caseRecord.syntax : '';
+  try {
+    if (Object.hasOwn(caseRecord, 'input')) {
+      if (typeof caseRecord.input !== 'string') {
+        return {
+          kind: 'exception',
+          message: 'codec case input must be a string',
+        };
+      }
+      const value = codecs.decode(syntax, caseRecord.input);
+      return { kind: 'decoded', value };
+    }
+    const text = codecs.encode(syntax, caseRecord.value);
+    return { kind: 'encoded', text };
+  } catch (error) {
+    if (error instanceof Error) {
+      const code = (error as { code?: unknown }).code;
+      if (typeof code === 'string') {
+        const path = (error as { path?: unknown }).path;
+        return {
+          kind: 'error',
+          code,
+          message: error.message,
+          ...(typeof path === 'string' ? { path } : {}),
+        };
+      }
+    }
+    return exceptionActual(error);
+  }
+}
+
 async function executeCase(
   suiteName: string,
   caseRecord: Record<string, unknown>,
   host: EvaluateHost,
+  codecs: ConformanceCodecs | undefined,
 ): Promise<ConformanceActual> {
   switch (suiteName) {
     case 'expressions':
       return executeExpressionCase(caseRecord, host);
+    case 'codec':
+      if (codecs === undefined) {
+        return {
+          kind: 'exception',
+          message: "suite 'codec' requires injected codecs (options.codecs)",
+        };
+      }
+      return executeCodecCase(caseRecord, codecs);
     case 'text-expressions':
       return executeTextExpressionCase(caseRecord);
     case 'document':
@@ -1732,6 +1790,10 @@ function describeActual(actual: ConformanceActual): string {
   switch (actual.kind) {
     case 'value':
       return `value ${describeValue(actual.value)}`;
+    case 'decoded':
+      return `decoded ${describeValue(actual.value)}`;
+    case 'encoded':
+      return `encoded ${describeValue(actual.text)}`;
     case 'canonical':
       return `canonical ${describeValue(actual.ast)}`;
     case 'denied':
@@ -2012,6 +2074,49 @@ function compareResolvedExpect(
   return null;
 }
 
+function compareCodecExpect(
+  expectRecord: Record<string, unknown>,
+  actual: ConformanceActual,
+): string | null {
+  const kind = expectRecord.kind;
+  const actualText = describeActual(actual);
+  if (kind === 'decoded') {
+    if (actual.kind !== 'decoded') {
+      return `expected decoded value ${describeValue(expectRecord.value)}, got ${actualText}`;
+    }
+    if (!deepEqual(actual.value, expectRecord.value)) {
+      return `expected decoded value ${describeValue(expectRecord.value)}, got ${actualText}`;
+    }
+    return null;
+  }
+  if (kind === 'encoded') {
+    if (actual.kind !== 'encoded') {
+      return `expected encoded text ${describeValue(expectRecord.text)}, got ${actualText}`;
+    }
+    if (actual.text !== expectRecord.text) {
+      return `expected encoded text ${describeValue(expectRecord.text)}, got ${actualText}`;
+    }
+    return null;
+  }
+  if (kind === 'diagnostic') {
+    if (actual.kind !== 'error') {
+      return `expected diagnostic ${String(expectRecord.code)}, got ${actualText}`;
+    }
+    if (actual.code !== expectRecord.code) {
+      return `expected diagnostic ${String(expectRecord.code)}, got ${actualText}`;
+    }
+    const pattern = expectRecord.pathPattern;
+    if (typeof pattern === 'string') {
+      const regex = new RegExp(pattern);
+      if (actual.path === undefined || !regex.test(actual.path)) {
+        return `expected diagnostic ${actual.code} path matching /${pattern}/, got ${actualText}`;
+      }
+    }
+    return null;
+  }
+  return `expect kind '${String(kind)}' is not supported for codec cases`;
+}
+
 function compareSuiteCase(
   suiteName: string,
   expectRecord: Record<string, unknown>,
@@ -2021,6 +2126,7 @@ function compareSuiteCase(
   if (suiteName === 'expressions') return compareCase(expectRecord, actual, legacy);
   if (suiteName === 'logic') return compareLogicExpect(expectRecord, actual);
   if (suiteName === 'text-expressions') return compareTextCase(expectRecord, actual);
+  if (suiteName === 'codec') return compareCodecExpect(expectRecord, actual);
   const kind = expectRecord.kind;
   if (kind === 'diagnostic') return compareDiagnosticExpect(expectRecord, actual);
   if (kind === 'valid') return compareValidExpect(actual);
@@ -2064,8 +2170,25 @@ export async function runConformance(
     fatal.push('options.locale must be a non-empty string');
   }
 
+  const codecs = options.codecs;
+  let codecsValid = false;
+  if (codecs !== undefined) {
+    if (
+      typeof codecs !== 'object' ||
+      codecs === null ||
+      typeof codecs.decode !== 'function' ||
+      typeof codecs.encode !== 'function'
+    ) {
+      fatal.push('options.codecs must provide decode(syntax, text) and encode(syntax, value)');
+    } else {
+      codecsValid = true;
+    }
+  }
+
   const implemented = new Set<string>();
-  const implementedList = options.implementedSuites ?? DEFAULT_IMPLEMENTED_SUITES;
+  const implementedList =
+    options.implementedSuites ??
+    (codecsValid ? [...DEFAULT_IMPLEMENTED_SUITES, 'codec'] : DEFAULT_IMPLEMENTED_SUITES);
   if (!Array.isArray(implementedList)) {
     fatal.push('options.implementedSuites must be an array of suite names');
   } else {
@@ -2074,6 +2197,10 @@ export async function runConformance(
         fatal.push(`implementedSuites: unknown suite '${suite}'`);
       } else if (!RUNNER_SUPPORTED_SUITES.has(suite)) {
         fatal.push(`implementedSuites: runner has no executor for suite '${suite}'`);
+      } else if (suite === 'codec' && !codecsValid) {
+        fatal.push(
+          "implementedSuites: runner has no executor for suite 'codec' without injected codecs (options.codecs)",
+        );
       } else {
         implemented.add(suite);
       }
@@ -2181,7 +2308,7 @@ export async function runConformance(
           totalSkipped += 1;
           continue;
         }
-        const actual = await executeCase(suiteName, caseValue, host);
+        const actual = await executeCase(suiteName, caseValue, host, codecs);
         const expectRecord = isPlainRecord(caseValue.expect) ? caseValue.expect : {};
         const problem = compareSuiteCase(suiteName, expectRecord, actual, legacy);
         if (problem === null) {

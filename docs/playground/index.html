@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ui-json playground</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "yaml": "./dist/vendor/yaml/index.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <h1>ui-json playground</h1>
+      <p class="tagline">
+        Static, client-side playground for the ui-json v1 language. No backend, no network calls,
+        deterministic mock scope.
+      </p>
+    </header>
+    <main>
+      <section class="panel" aria-labelledby="controls-heading">
+        <h2 id="controls-heading">Input</h2>
+        <div class="field-grid">
+          <label class="field">
+            <span>Example library</span>
+            <select id="example"></select>
+          </label>
+          <label class="field">
+            <span>Input syntax</span>
+            <select id="syntax"></select>
+          </label>
+          <label class="field">
+            <span>Validation kind</span>
+            <select id="kind"></select>
+          </label>
+          <label class="field">
+            <span>Render profile</span>
+            <select id="profile"></select>
+          </label>
+        </div>
+        <p id="example-description" class="hint"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="editor-heading">
+        <h2 id="editor-heading">Document</h2>
+        <label class="field" for="document-text">
+          <span>Document source</span>
+        </label>
+        <textarea
+          id="document-text"
+          class="code-editor"
+          spellcheck="false"
+          autocomplete="off"
+          rows="18"
+        ></textarea>
+        <label class="field" for="manifest-text">
+          <span>Composite manifest (optional JSON)</span>
+        </label>
+        <textarea
+          id="manifest-text"
+          class="code-editor"
+          spellcheck="false"
+          autocomplete="off"
+          rows="8"
+        ></textarea>
+        <div class="button-row">
+          <button id="btn-validate" type="button">Validate</button>
+          <button id="btn-format" type="button">Format / canonicalize</button>
+          <button id="btn-render" type="button">Render profiles</button>
+          <button id="btn-share" type="button">Create permalink</button>
+        </div>
+        <p id="status" class="status" role="status"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="diagnostics-heading">
+        <h2 id="diagnostics-heading">Diagnostics</h2>
+        <ul id="diagnostics" class="diagnostics"></ul>
+        <h3>Canonical JSON</h3>
+        <pre id="canonical-output" class="code-output"></pre>
+      </section>
+
+      <section class="panel" aria-labelledby="render-heading">
+        <h2 id="render-heading">RenderPlan viewer</h2>
+        <p class="hint">
+          Preview only: <code>web</code> uses the <code>@bitcode/ui-json-web</code> RenderPlan preview
+          renderer, <code>web-ssr</code> uses the core <code>renderSsrDocument</code>. These are not
+          production renderers.
+        </p>
+        <ul id="render-overview" class="diagnostics"></ul>
+        <h3 id="render-profile-heading">Selected profile</h3>
+        <ul id="render-diagnostics" class="diagnostics"></ul>
+        <h3>RenderPlan JSON</h3>
+        <pre id="render-output" class="code-output"></pre>
+        <h3>Preview</h3>
+        <p id="preview-note" class="hint"></p>
+        <iframe
+          id="preview-frame"
+          class="preview-frame"
+          sandbox=""
+          title="ui-json preview"
+        ></iframe>
+        <details>
+          <summary>Preview HTML</summary>
+          <pre id="preview-html" class="code-output"></pre>
+        </details>
+      </section>
+
+      <section class="panel" aria-labelledby="expression-heading">
+        <h2 id="expression-heading">Expression panel</h2>
+        <label class="field" for="expression-text">
+          <span>Expression text</span>
+        </label>
+        <input id="expression-text" class="code-input" type="text" spellcheck="false" autocomplete="off" />
+        <div class="button-row">
+          <button id="btn-eval-expression" type="button">Preview AST + evaluate</button>
+        </div>
+        <h3>Expression diagnostics</h3>
+        <ul id="expression-diagnostics" class="diagnostics"></ul>
+        <h3>Canonical AST + value</h3>
+        <pre id="expression-output" class="code-output"></pre>
+      </section>
+
+      <section class="panel" aria-labelledby="logic-heading">
+        <h2 id="logic-heading">Logic panel</h2>
+        <p class="hint">
+          Runs computed values / handlers in memory with a mock <code>callAction</code> adapter (no
+          network). The source is the current document's <code>logic</code> section or a logic module
+          document.
+        </p>
+        <div class="field-grid">
+          <label class="field">
+            <span>Export</span>
+            <select id="logic-export"></select>
+          </label>
+          <label class="field">
+            <span>Args (JSON array)</span>
+            <input id="logic-args" class="code-input" type="text" value="[]" spellcheck="false" autocomplete="off" />
+          </label>
+        </div>
+        <div class="button-row">
+          <button id="btn-run-logic" type="button">Run logic</button>
+        </div>
+        <h3>Logic diagnostics</h3>
+        <ul id="logic-diagnostics" class="diagnostics"></ul>
+        <h3>Result</h3>
+        <pre id="logic-output" class="code-output"></pre>
+      </section>
+
+      <section class="panel" aria-labelledby="share-heading">
+        <h2 id="share-heading">Permalink</h2>
+        <p class="hint">
+          State is encoded deterministically in the URL hash (<code>#playground=...</code>) using
+          base64url over UTF-8 JSON. Nothing leaves this page.
+        </p>
+        <div class="button-row">
+          <button id="btn-load-permalink" type="button">Load permalink from hash</button>
+        </div>
+        <input id="permalink" class="code-input" type="text" readonly />
+      </section>
+    </main>
+    <script type="module" src="./dist/docs/playground/src/main.js"></script>
+  </body>
+</html>

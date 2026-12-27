@@ -8,11 +8,13 @@ on:
       - 'conformance/**'
       - 'examples/**'
       - 'src/**'
+      - 'packages/**'
+      - 'docs/playground/**'
       - 'test/**'
       - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
-      - 'tsconfig.json'
+      - 'tsconfig*.json'
       - '.github/workflows/ci.yml'
   pull_request:
     paths:
@@ -21,11 +23,13 @@ on:
       - 'conformance/**'
       - 'examples/**'
       - 'src/**'
+      - 'packages/**'
+      - 'docs/playground/**'
       - 'test/**'
       - 'scripts/**'
       - 'package.json'
       - 'package-lock.json'
-      - 'tsconfig.json'
+      - 'tsconfig*.json'
       - '.github/workflows/ci.yml'
 
 jobs:
@@ -45,3 +49,5 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run conformance
+      - run: npm run playground:build
+      - run: npm run playground:test

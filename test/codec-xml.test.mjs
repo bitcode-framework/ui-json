@@ -344,6 +344,7 @@ test('xml line endings are normalized before text capture and entity CR is prese
     { t: 'a\rb\nc' },
   );
   assert.equal(escapeXmlAttribute('a&<>"\'\r'), 'a&amp;&lt;&gt;&quot;\'&#13;');
+  assert.equal(escapeXmlAttribute('a\nb\tc\rd'), 'a&#10;b&#9;c&#13;d');
 });
 
 test('xml field attribute validation and duplicate fields', () => {
@@ -584,6 +585,46 @@ test('compact xml encodes all-string root objects as attributes so default decod
   const nested = encodeUiXml({ name: 'doc', meta: { label: 'x' } }, { form: 'compact' });
   assert.match(nested, /<meta><label>x<\/label><\/meta>/);
   assert.deepEqual(decodeUiXml(nested), { name: 'doc', meta: { label: 'x' } });
+});
+
+test('xml attribute encoding escapes newline, tab and CR so typed and compact forms round-trip', () => {
+  const typed = {
+    'a\nb': 'x',
+    'c\td': 'y',
+    'e\rf': 'z',
+    ok: 'a\nb\tc\rd',
+  };
+  const encodedTyped = encodeUiXml(typed);
+  assert.match(encodedTyped, /<field name="a&#10;b"><string>x<\/string><\/field>/);
+  assert.match(encodedTyped, /<field name="c&#9;d"><string>y<\/string><\/field>/);
+  assert.match(encodedTyped, /<field name="e&#13;f"><string>z<\/string><\/field>/);
+  assert.match(encodedTyped, /<field name="ok"><string>a\nb\tc&#13;d<\/string><\/field>/);
+  assert.deepEqual(decodeUiXml(encodedTyped), typed);
+  assert.equal(encodeUiXml(decodeUiXml(encodedTyped)), encodedTyped);
+
+  const compactRoot = { name: 'a\nb\tc\r\nd' };
+  const encodedRoot = encodeUiXml(compactRoot, { form: 'compact' });
+  assert.equal(encodedRoot, '<ui-document name="a&#10;b&#9;c&#13;&#10;d"/>');
+  assert.deepEqual(decodeUiXml(encodedRoot), compactRoot);
+  assert.deepEqual(decodeUiXml(encodedRoot, { form: 'compact' }), compactRoot);
+
+  const compactMixed = { name: 'a\nb', meta: { label: 'c\td' } };
+  const encodedMixed = encodeUiXml(compactMixed, { form: 'compact' });
+  assert.equal(
+    encodedMixed,
+    '<ui-document name="a&#10;b"><meta><label>c\td</label></meta></ui-document>',
+  );
+  assert.deepEqual(decodeUiXml(encodedMixed), compactMixed);
+
+  const compactNestedAttribute = { name: 'doc', meta: { label: 'a\nb', sub: { x: 'y' } } };
+  const encodedNested = encodeUiXml(compactNestedAttribute, { form: 'compact' });
+  assert.match(encodedNested, /<meta label="a&#10;b"><sub><x>y<\/x><\/sub><\/meta>/);
+  assert.deepEqual(decodeUiXml(encodedNested), compactNestedAttribute);
+
+  assert.deepEqual(
+    decodeUiXml('<ui-document name="a&#10;b&#9;c&#13;d"/>'),
+    { name: 'a\nb\tc\rd' },
+  );
 });
 
 test('xml typed encoder preserves negative zero', () => {

@@ -406,6 +406,9 @@ above.
   reproduces the frozen expected text. The TS conformance adapter injects the compact form for
   the frozen fixture. This is an implementation compatibility note only; the typed grammar
   remains the normative UI-XML grammar.
+- **UI-XML attribute escaping:** `encodeUiXml` emits numeric character references for `\r`
+  (`&#13;`), `\n` (`&#10;`) and `\t` (`&#9;`) in attribute values, so XML 1.0 attribute-value
+  normalization cannot alter typed field `name` keys or compact root/mixed string attributes.
 - **Conformance injection:** `ConformanceOptions.codecs` accepts
   `{ decode(syntax, text), encode(syntax, value) }`. Without injected codecs, `codec` stays
   `SKIP`; injecting codecs marks the suite implemented. `scripts/run-conformance.mjs` injects

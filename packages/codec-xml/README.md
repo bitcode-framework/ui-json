@@ -53,8 +53,11 @@ const compact = encodeUiXml(value, { form: 'compact' });
 - Duplicate fields fail with `CODEC_XML_DUPLICATE_FIELD`; malformed attributes fail with
   `CODEC_XML_ATTRIBUTE_INVALID`.
 - Numbers must be finite JSON numbers (`CODEC_XML_NUMBER_INVALID`).
-- `encodeUiXml` escapes `&`, `<`, `>`, quotes and `\r` (`&#13;`), rejects characters that cannot
-  be represented in XML 1.0, and the output re-decodes to the same JSON value.
+- `encodeUiXml` escapes `&`, `<`, `>` in text content and `&`, `<`, `>`, `"` in attribute
+  values, emits `\r` (`&#13;`) in text and `\r` (`&#13;`), `\n` (`&#10;`), `\t` (`&#9;`) in
+  attribute values so XML attribute-value normalization cannot change decoded values or field
+  keys, rejects characters that cannot be represented in XML 1.0, and the output re-decodes to
+  the same JSON value.
 
 ## Error codes
 

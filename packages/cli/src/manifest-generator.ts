@@ -347,8 +347,9 @@ function computeMappedType(typeText: string, resolver: TypeResolver): ManifestVa
   const stripped = stripOuterParens(typeText);
   if (stripped.length === 0) return 'any';
 
-  const unionParts = topLevelSplit(stripped, '|').map((part) => part.trim()).filter((part) => part.length > 0);
-  if (unionParts.length > 1) {
+  const unionRawParts = topLevelSplit(stripped, '|');
+  const unionParts = unionRawParts.map((part) => part.trim()).filter((part) => part.length > 0);
+  if (unionRawParts.length > 1) {
     const mapped = new Set<ManifestValueType>();
     for (const part of unionParts) {
       if (part === 'undefined') continue;

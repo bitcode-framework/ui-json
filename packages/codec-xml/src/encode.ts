@@ -99,7 +99,9 @@ export function escapeXmlAttribute(text: string, path: string | undefined = unde
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
-    .replace(/\r/g, '&#13;');
+    .replace(/\r/g, '&#13;')
+    .replace(/\n/g, '&#10;')
+    .replace(/\t/g, '&#9;');
 }
 
 function joinPath(parent: string, key: string): string {

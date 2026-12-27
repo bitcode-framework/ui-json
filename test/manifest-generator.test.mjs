@@ -575,6 +575,68 @@ test('generateManifest resolves leading-pipe, leading-newline and generic multil
   assert.deepEqual(terminated.manifest.props.value, { type: 'string', required: true });
 });
 
+test('generateManifest maps single-member leading-pipe aliases on the same line and across newlines', () => {
+  const config = { ...nativeConfig, profiles: ['web'], implementation: { web: './web.ts' } };
+  const sameLine = [
+    'export interface SampleContract {',
+    '  count: Count;',
+    '  size: Size;',
+    '  data: Data;',
+    '  items: Items;',
+    '}',
+    'export type Count = | number;',
+    "export type Size = | 'sm';",
+    'export type Data = | { a: string };',
+    'export type Items = | Array<string>;',
+    '',
+  ].join('\n');
+  const multiline = [
+    'export interface SampleContract {',
+    '  count: Count;',
+    '  size: Size;',
+    '  data: Data;',
+    '  items: Items;',
+    '}',
+    'export type Count =',
+    '  | number;',
+    'export type Size =',
+    "  | 'sm';",
+    'export type Data =',
+    '  | { a: string };',
+    'export type Items =',
+    '  | Array<string>;',
+    '',
+  ].join('\n');
+  const expected = {
+    count: { type: 'number', required: true },
+    size: { type: 'string', required: true },
+    data: { type: 'object', required: true },
+    items: { type: 'array', required: true },
+  };
+
+  for (const [label, contractText] of [['same-line', sameLine], ['multiline', multiline]]) {
+    const result = generateManifest({ contractText, config });
+    assert.deepEqual(result.diagnostics, [], label);
+    assert.deepEqual(result.manifest.props, expected, label);
+
+    const trailing = generateManifest({
+      contractText: contractText.replace('| number;', '| number |;'),
+      config,
+    });
+    assert.deepEqual(trailing.diagnostics, [], `${label} trailing pipe`);
+    assert.deepEqual(trailing.manifest.props, expected, `${label} trailing pipe`);
+  }
+
+  const workDir = mkdtempSync(path.join(tmpdir(), 'ui-json-leading-pipe-'));
+  const source = path.join(workDir, 'sample.contract.ts');
+  writeFileSync(source, multiline, 'utf8');
+  const configFile = writeJson(path.join(workDir, 'sample.config.json'), config);
+  const out = path.join(workDir, 'sample.manifest.json');
+  const generated = runManifestGenerate({ source, config: configFile, out, stdout: true });
+  assert.equal(generated.exitCode, 0, JSON.stringify(generated.diagnostics));
+  assert.deepEqual(JSON.parse(generated.text).props, expected);
+});
+
 test('generateManifest and orderManifest preserve __proto__ keys without prototype pollution', () => {
   const protoDefault = JSON.parse('{"__proto__":{"polluted":true},"safe":1}');
   const result = generateManifest({

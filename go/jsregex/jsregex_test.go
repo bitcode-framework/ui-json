@@ -526,3 +526,96 @@ func TestGroupNamesUseUnicode17Identifiers(t *testing.T) {
 		t.Errorf("Compile(Other_ID_Start U+2118) failed: %v", err)
 	}
 }
+
+func TestNullableMandatoryRepeatIterations(t *testing.T) {
+	cases := []struct {
+		pattern string
+		input   string
+		want    bool
+	}{
+		// Reproductions from Round 5: mandatory iterations after a zero-width match
+		// must still be attempted and may consume input / update captures.
+		{`^(a?){2}\1$`, "", true},
+		{`^(a?){2}\1$`, "a", true},
+		{`^(a?){2}\1$`, "aa", true},
+		{`^(a?){2}\1$`, "aaa", true},
+		{`^(a?){2}\1$`, "aaaa", false},
+		{`^((a)?){2}\2$`, "", true},
+		{`^((a)?){2}\2$`, "a", true},
+		{`^((a)?){2}\2$`, "aa", true},
+		{`^((a)?){2}\2$`, "aaa", true},
+		{`^((a)?){2}\2$`, "aaaa", false},
+		{`^(?:(a)?){2}\1$`, "", true},
+		{`^(?:(a)?){2}\1$`, "a", true},
+		{`^(?:(a)?){2}\1$`, "aa", true},
+		{`^(?:(a)?){2}\1$`, "aaa", true},
+		{`^(?:(a)?){2}\1$`, "aaaa", false},
+		{`^(a|){2}\1$`, "", true},
+		{`^(a|){2}\1$`, "a", true},
+		{`^(a|){2}\1$`, "aa", true},
+		{`^(a|){2}\1$`, "aaa", true},
+		{`^(a|){2}\1$`, "aaaa", false},
+		{`^(a?){2}a\1$`, "", false},
+		{`^(a?){2}a\1$`, "a", true},
+		{`^(a?){2}a\1$`, "aa", true},
+		{`^(a?){2}a\1$`, "aaa", true},
+		{`^(a?){2}a\1$`, "aaaa", true},
+		{`^(a?){2}\1\1$`, "", true},
+		{`^(a?){2}\1\1$`, "a", true},
+		{`^(a?){2}\1\1$`, "aa", false},
+		{`^(a?){2}\1\1$`, "aaa", true},
+		{`^(a?){2}\1\1$`, "aaaa", true},
+		{`^(?:(a)?){3}\1$`, "", true},
+		{`^(?:(a)?){3}\1$`, "a", true},
+		{`^(?:(a)?){3}\1$`, "aa", true},
+		{`^(?:(a)?){3}\1$`, "aaa", true},
+		{`^(?:(a)?){3}\1$`, "aaaa", true},
+		{`^(?:(?<x>a)?){2}\k<x>$`, "", true},
+		{`^(?:(?<x>a)?){2}\k<x>$`, "a", true},
+		{`^(?:(?<x>a)?){2}\k<x>$`, "aa", true},
+		{`^(?:(?<x>a)?){2}\k<x>$`, "aaa", true},
+		{`^(?:(a)?){2,3}\1$`, "", true},
+		{`^(?:(a)?){2,3}\1$`, "a", true},
+		{`^(?:(a)?){2,3}\1$`, "aa", true},
+		{`^(?:(a)?){2,3}\1$`, "aaa", true},
+		{`^(?:(a)?){2,3}\1$`, "aaaa", true},
+		{`^(?:(a)?){2}?\1$`, "", true},
+		{`^(?:(a)?){2}?\1$`, "a", true},
+		{`^(?:(a)?){2}?\1$`, "aa", true},
+		{`^(?:(a)?){2}?\1$`, "aaa", true},
+		{`^(?:(a)??){2}\1$`, "", true},
+		{`^(?:(a)??){2}\1$`, "a", true},
+		{`^(?:(a)??){2}\1$`, "aa", true},
+		{`^(?:(a)??){2}\1$`, "aaa", true},
+		{`^(?:(a)?b?){2}\1$`, "", true},
+		{`^(?:(a)?b?){2}\1$`, "a", true},
+		{`^(?:(a)?b?){2}\1$`, "aa", true},
+		{`^(?:(a)?b?){2}\1$`, "aba", true},
+		{`^(?:(a)?b?){2}\1$`, "abab", false},
+		{`^(?:(a)?|b){2}\1$`, "", true},
+		{`^(?:(a)?|b){2}\1$`, "a", true},
+		{`^(?:(a)?|b){2}\1$`, "aa", true},
+		{`^(?:(a)?|b){2}\1$`, "ab", true},
+		{`^(?:(a)?|b){2}\1$`, "bb", true},
+		{`^(?:(?=(a))?){2}\1$`, "", true},
+		{`^(?:(?=(a))?){2}\1$`, "a", false},
+		{`^(?:(?=(a))?){2}\1$`, "aa", false},
+		{`^(?:(a)|(b)|){2}\1\2$`, "", true},
+		{`^(?:(a)|(b)|){2}\1\2$`, "a", true},
+		{`^(?:(a)|(b)|){2}\1\2$`, "b", true},
+		{`^(?:(a)|(b)|){2}\1\2$`, "aa", true},
+		{`^(?:(a)|(b)|){2}\1\2$`, "bb", true},
+		{`^(?:(a)|(b)|){2}\1\2$`, "ab", false},
+		{`^(?:(a)|(b)|){2}\1\2$`, "ba", false},
+	}
+	for _, tc := range cases {
+		got, err := jsregex.MatchStringCompiled(tc.pattern, tc.input)
+		if err != nil {
+			t.Errorf("Compile(%q): %v", tc.pattern, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("Regex(%q).MatchString(%q) = %v, want %v", tc.pattern, tc.input, got, tc.want)
+		}
+	}
+}

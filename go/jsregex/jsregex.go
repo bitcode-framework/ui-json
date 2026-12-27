@@ -591,10 +591,11 @@ func (n *repeatNode) matchIteration(ctx *matchCtx, pos int, cont func(int) bool)
 
 func (n *repeatNode) matchCount(ctx *matchCtx, pos, count int, cont func(int) bool) bool {
 	if count < n.min {
+		// ECMAScript RepeatMatcher always performs every mandatory iteration; a
+		// zero-width match while min > 0 is allowed and the remaining mandatory
+		// iterations must still be attempted (they may consume input or change
+		// captures on a later iteration).
 		return n.matchIteration(ctx, pos, func(next int) bool {
-			if next == pos && count+1 < n.min {
-				return n.matchCount(ctx, next, n.min, cont)
-			}
 			return n.matchCount(ctx, next, count+1, cont)
 		})
 	}

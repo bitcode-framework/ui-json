@@ -7,7 +7,8 @@ the Go conformance runner + CLI. It mirrors the TypeScript reference implementat
 runner; direct differential probes reported 0 differences: 807 mutated conformance cases, 78 logic
 cases, 1484 regex patterns × 36 inputs, 2473 regex patterns × 52 inputs, 380×508 escape-matrix,
 5159×22 regex fuzz, 67×24 extended regex, 85×23 and 110×35 adversarial regex probes, 28×17 group-name
-escape probes, repeat clear-captures probes (4×10 and test262 duplicate-names cases), duplicate-name
+escape probes, repeat clear-captures probes (4×10 and test262 duplicate-names cases), nullable
+mandatory-repeat probes (44×23, 57×39, 3000×21, 3000×27, 2494×27, 28×22), duplicate-name
 backreference probes (2×6), 10 Unicode 17 group-name code points, 75/2473/85 form safe patterns,
 75,203 locale/date/number cases, 106,272 locale grammar fuzz tags, 48 percent-locale cases, 80 percent
 negative/decimal cases, 35 locale-tag cases, and the long-tag boundary probes (joined variant section
@@ -293,8 +294,9 @@ fixtures without `specVersion` (per spec); v1 fixtures reject it.
   fixed `\uXXXX\uXXXX` surrogate pairs (a `\u{...}` escape or mixed raw/escaped surrogate halves are
   rejected). It duplicates named groups only across mutually exclusive disjunction alternatives,
   implements ECMAScript `RepeatMatcher` clear-captures semantics (captures inside a repeated atom
-  are cleared before each iteration; exiting a repetition keeps the last completed iteration's
-  captures), decimal/octal backreference rules (including unmatched-group empty matches and named
+  are cleared before each iteration; every mandatory iteration is performed even after a zero-width
+  match; exiting a repetition keeps the last completed iteration's captures), decimal/octal
+  backreference rules (including unmatched-group empty matches and named
   backreferences across allowed duplicate alternatives), Annex B `\c` behavior (`\c` not followed by
   a control letter becomes literal `\` + `c`), rejects stray quantifiers and quantified assertions,
   and rejects invalid named captures/backreferences. Explicitly unsupported (compile-time rejection
@@ -307,7 +309,9 @@ fixtures without `specVersion` (per spec); v1 fixtures reject it.
   Node v24/V8 13.6 is more permissive for some patterns the spec requires to reject, e.g.
   `(?<x>a)(?:a|(?<x>b))` compiles in Node but is rejected by Go with
   `invalid regex: Duplicate capture group name`; Go never accepts a pattern ECMAScript requires to
-  reject in this area.
+  reject in this area. Node/V8 13.6 also accepts an escaped `>` as the group-name delimiter, e.g.
+  `(?<a\u003e>a)` and `(?<a\u{3e}>a)`; Go rejects both because the decoded name `a>` is not a valid
+  `ID_Start`/`ID_Continue` identifier, matching the normative ECMAScript grammar.
 - JSON object key order: `expressions.JSONStringify` serializes object keys in UTF-16 code-unit
   order (required for canonical JSON and `sha256` pins); JS `JSON.stringify` preserves insertion order.
   Conformance comparison is semantic (key order is irrelevant). Failure message text that embeds
@@ -336,6 +340,7 @@ return non-nil empty `[]Diagnostic` slices so JSON output is `[]` rather than `n
 tests cover Annex B `\c` escapes, ECMAScript group-name identifiers/escapes (including Unicode 17
 code points and surrogate-pair escape rules), duplicate named groups across disjunction
 alternatives, and `RepeatMatcher` clear-captures behavior across repeated atoms (numeric and named
-backreferences, test262 duplicate-names pattern); `expressions` tests cover percent grouping,
+backreferences, test262 duplicate-names pattern, nullable mandatory iterations with `min >= 2`);
+`expressions` tests cover percent grouping,
 locale-tag grammar and long-tag boundaries (179/180 variant section and 364-character private-use
 tag).

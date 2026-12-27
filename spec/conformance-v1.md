@@ -68,7 +68,7 @@ rejected. `expect` is a strict closed object per `kind` (§4).
 | `styles` | **implemented** (65 cases, WP-UJ-03) | `styleCase` |
 | `data-sources` | **implemented** (11 cases, WP-UJ-04) | `dataSourceCase` |
 | `components` | **implemented** (143 cases, WP-UJ-03) | `componentCase` |
-| `codec` | reserved/skipped (codecs WP-UJ-06) | `codecCase` |
+| `codec` | **implemented via injected codecs** (7 cases, WP-UJ-06) | `codecCase` |
 
 ### 3.1 `expressionCase`
 
@@ -247,8 +247,21 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
   suite through the same case semantics. The TypeScript reference runner (`src/conformance/`)
   implements `expressions`, `text-expressions`, `document`, `render-plan`, `profiles`, `router`,
   `styles` and `components` (WP-UJ-03) plus `logic`, `actions`, `ssr` and `data-sources`
-  (WP-UJ-04); the remaining suite (`codec`) is reported with status `skipped` and per-case skipped
-  entries (never passed, never silently ignored, never fake-passed).
+  (WP-UJ-04); the core runner has no codec imports and reports `codec` with status `skipped` and
+  per-case skipped entries when no codecs are injected (never passed, never silently ignored, never
+  fake-passed). Codecs are injected through `runConformance` options as `{ decode(syntax, text),
+  encode(syntax, value) }`; when injected, `codec` is included as an implemented suite.
+  `implementedSuites` containing `codec` without injected codecs is fatal.
+- The Go conforming core runner (`go/cmd/ui-json-conformance`, module
+  `github.com/bitcode-framework/ui-json/go`) loads the same manifest and fixture bytes, validates
+  the manifest and every fixture wrapper against `schema/v1/conformance.schema.json`, injects the
+  same fixed clock `2026-01-01T00:00:00.000Z` and locale `en`, and implements 9 suites:
+  `expressions` (214), `text-expressions` (133), `logic` (37), `document` (46), `render-plan` (43),
+  `profiles` (36), `router` (90), `styles` (65) and `components` (143). It reports `actions` (18),
+  `data-sources` (11), `ssr` (21) and `codec` (7) with explicit `SKIP` lines (never passed, never
+  omitted). Its output format, defaults and exit codes match the TypeScript runner (`-manifest`,
+  repeatable `-suite`; exit 0 only when there are no fatal errors and zero failed cases). See
+  `go/README.md`.
 - Fixed defaults: clock `2026-01-01T00:00:00.000Z`, locale `en`. The clock option must be a full
   ISO-8601 instant (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:?\d{2})$`)
   with valid calendar/clock components and offset in range.
@@ -260,14 +273,19 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
   `PASS profiles: 36/36 cases, 0 failed`, `PASS router: 90/90 cases, 0 failed`,
   `PASS styles: 65/65 cases, 0 failed` and `PASS components: 143/143 cases, 0 failed`. The WP-UJ-04
   implemented suites must print `PASS logic: 37/37 cases, 0 failed`, `PASS actions: 18/18 cases, 0 failed`,
-  `PASS ssr: 21/21 cases, 0 failed` and `PASS data-sources: 11/11 cases, 0 failed`. The remaining
-  suite (`codec`) must print an explicit `SKIP` line until implemented, never be omitted or counted
-  as passed.
+  `PASS ssr: 21/21 cases, 0 failed` and `PASS data-sources: 11/11 cases, 0 failed`. The `codec`
+  suite must print `PASS  codec: 7/7 cases, 0 failed` when codecs are injected; without injected
+  codecs it must print an explicit `SKIP` line, never be omitted or counted as passed. With injected
+  codecs the total line is `total: 864 passed, 0 failed, 0 skipped
+  (2026-01-01T00:00:00.000Z, locale en)`.
 - `conformance/expressions/*.json` is frozen: 13 files, 214 cases; 9 legacy files are byte-identical
   to their original sha256 (pinned by `test/fixtures-legacy.test.mjs`; 4 v1 files pinned by the same
   suite). No WP may modify these fixtures.
 - Suite runners are language-neutral: Go and Dart runners implement the same fixture bytes and
-  expect kinds; Go targets the SSR subset, Dart/Flutter targets RenderPlan parity.
+  expect kinds; the Go conforming core implements the 9 suites listed above (SSR-relevant Layer P/H,
+  validation and RenderPlan subset) and explicitly SKIPs the 4 remaining suites (client runtime
+  suites owned by the TS reference, SSR HTML renderer owned by WP-ENG-17, codec owned by WP-UJ-06).
+  Dart/Flutter targets RenderPlan parity.
 
 ## 6. Fixtures shipped in v1
 
@@ -310,9 +328,10 @@ fixture error. `code` must match `^[A-Z][A-Z0-9_]+$`.
 | `components/manifests.json` | `components` | 111 (executed) |
 | `components/registry.json` | `components` | 19 (executed) |
 | `components/composite-contract.json` | `components` | 9 (executed) |
-| `codec/sample.json` | `codec` | 7 (schema-valid, SKIP) |
+| `codec/sample.json` | `codec` | 7 (executed via injected codecs) |
 
-Totals: 13 suites / 864 cases (857 executed and passing, 7 skipped in 1 suite).
+Totals: 13 suites / 864 cases (864 executed and passing with injected codecs;
+857 executed and passing plus 7 skipped in 1 suite without injected codecs).
 
 ## 7. Versioning
 

@@ -62,17 +62,23 @@ The contract defines thirteen suites (`expressions`, `logic`, `document`, `rende
 the v1 manifest registers all thirteen with published fixtures. Every sample wrapper and its
 embedded documents/routers/manifests are schema-valid against their respective v1 schemas.
 
-## Reference runner (WP-UJ-02 + WP-UJ-02b + WP-UJ-02c + WP-UJ-02d + WP-UJ-03 + WP-UJ-04)
+## Reference runner (WP-UJ-02 + WP-UJ-02b + WP-UJ-02c + WP-UJ-02d + WP-UJ-03 + WP-UJ-04 + WP-UJ-06)
 
 `npm run conformance` runs `scripts/run-conformance.mjs`, which loads this manifest and its
-fixtures, validates wrappers with Ajv, executes the twelve implemented suites (`expressions`,
-`text-expressions`, `logic`, `document`, `render-plan`, `profiles`, `actions`, `ssr`, `router`,
-`styles`, `data-sources`, `components`) through the TypeScript reference core (`src/`), injects the
-fixed clock `2026-01-01T00:00:00.000Z` and locale `en`, reports the one unimplemented suite
-(`codec`) explicitly as skipped (never passed), and exits non-zero on any fatal or failing case. It
-also supports `--suite <name>` and `--manifest <path>`. Current output: 857 passed, 0 failed, 7
-skipped across 13 suites / 864 cases. Runtime execution for the remaining suite is owned by a later
-WP (WP-UJ-06 for codecs); its contract fixtures and expected outcomes are final v1 now.
+fixtures, validates wrappers with Ajv, injects the three codec packages
+(`@bitcode/ui-json-codec-jsonc`, `@bitcode/ui-json-codec-yaml`, `@bitcode/ui-json-codec-xml`),
+and executes all thirteen suites (`expressions`, `text-expressions`, `logic`, `document`,
+`render-plan`, `profiles`, `actions`, `ssr`, `router`, `styles`, `data-sources`, `components`,
+`codec`) through the TypeScript reference core (`src/`) plus the injected codecs, with the fixed
+clock `2026-01-01T00:00:00.000Z` and locale `en`. It exits non-zero on any fatal or failing case
+and supports `--suite <name>` and `--manifest <path>`. Current output: `PASS  codec: 7/7 cases, 0
+failed` and `total: 864 passed, 0 failed, 0 skipped (2026-01-01T00:00:00.000Z, locale en)`. The
+core runner never imports codec packages: without `options.codecs`, the 12 built-in suites (857
+cases) execute and the 7 `codec` cases are reported explicitly as skipped.
+
+## Go conforming core runner (WP-UJ-05)
+
+From `../go`, `go run ./cmd/ui-json-conformance -manifest ../conformance/manifest.json` runs the Go conforming core (`github.com/bitcode-framework/ui-json/go`) against this manifest and its fixtures, validating the manifest and every fixture wrapper against `schema/v1/conformance.schema.json`. It executes the nine implemented suites (`expressions` 214, `text-expressions` 133, `logic` 37, `document` 46, `render-plan` 43, `profiles` 36, `router` 90, `styles` 65, `components` 143) and reports `actions` (18), `data-sources` (11), `ssr` (21) and `codec` (7) as explicit `SKIP` lines (never passed). Current output: 807 passed, 0 failed, 57 skipped (9 PASS suites, 4 explicit SKIP suites) with the same defaults (`2026-01-01T00:00:00.000Z`, locale `en`) and line format as the reference runner. Flags: `-manifest <path>` (default `../conformance/manifest.json`) and repeatable `-suite <name>`; exit code is 0 only when there are no fatal errors and zero failed cases. See [`../go/README.md`](../go/README.md).
 
 ## Wrapper rules (v1)
 

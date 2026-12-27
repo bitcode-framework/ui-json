@@ -13,8 +13,9 @@ pending/cancellation, `onStart`/`onSettled`, effects `focus`/`scrollTo`/`measure
 manager, hydration/SSR errors), six output profiles (`web`, `web-ssr`, `flutter`, `react-native`,
 `email`, `print`), codecs (JSONC, YAML 1.2 + opt-in tags, typed UI-XML v1), version/deprecation
 policy and tooling/package contracts (Q66/Q75/TS dist). Every v1 capability has normative spec +
-schema + examples + fixtures; the one suite without a reference implementation yet (`codec`)
-reports an explicit `SKIP` in the reference conformance runner (see [roadmap](#roadmap)).
+schema + examples + fixtures. The core runner implements twelve suites directly and executes the
+`codec` suite through injected codec packages; without injected codecs it reports `codec` as an
+explicit `SKIP` (see [roadmap](#roadmap)).
 
 ## Normative language
 
@@ -136,21 +137,22 @@ MUST enforce them. Negative semantic examples are verified by a test-only checke
 | WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Done (this WP) |
 | WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Done (this WP) |
 | WP-UJ-04 | Runtime reference v1 (logic Layer P/H, actions/effects, dataSources, forms, overlays, SSR) and logic/actions/data-sources/ssr conformance | Done (this WP) |
-| WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
-| WP-UJ-06 | Playground + manifest generator tooling | Planned |
+| WP-UJ-05 | Go conforming core in `packages/ui-json/go`: expressions, text parser/canonicalizer, logic runtime (Layer P/H), document validation, RenderPlan compiler, Go conformance runner + CLI (9 suites PASS / 807 cases; 4 explicit SKIP / 57 cases) | Done |
+| WP-UJ-06 | Codec packages, CLI `ui-json`, Q66 web/Nuxt codegen, manifest generate/check, static playground | Done |
 
 `src/expressions/` is the expression reference core (pure TypeScript, zero runtime dependencies,
 no host/Node access), `src/validation/`, `src/components/`, `src/style/`, `src/profile/`,
 `src/router/`, `src/form/` and `src/compiler/` are the WP-UJ-03 static compile plane,
 `src/runtime/` is the WP-UJ-04 runtime reference (logic, actions/effects, dataSources, form
 runtime, overlays, SSR renderer), and `src/conformance/` is the pure conformance runner module;
-`scripts/` and `test/` remain non-production checks. The v1 contract (spec, schema, examples,
-conformance cases) is complete for every edition-v1 feature; the reference runner executes 12 of
-13 suites (857 cases) and reports the remaining suite explicitly as `SKIP` (codec, 7 cases) until
-its runtime WP lands (Go module WP-UJ-05, playground/codecs/manifest generator WP-UJ-06).
-Permanent non-goals are recorded per spec (no raw method bag,
-hidden overlay registry, `$fragment`, raw CSS/SCSS, CEL cost model, unbounded loops, Compose/
-SwiftUI targets, AOT document codegen).
+`packages/` and `docs/playground/` are the WP-UJ-06 tooling layer, `go/` is the WP-UJ-05 Go
+conforming core (`github.com/bitcode-framework/ui-json/go`), and `scripts/`/`test/` remain
+non-production checks. The v1 contract (spec, schema, examples, conformance cases) is complete for
+every edition-v1 feature; `scripts/run-conformance.mjs` injects the codecs and executes all 13
+suites (864 cases, 864 passed), while the core runner without injection executes 12 suites (857
+cases) and reports `codec` (7 cases) as explicit `SKIP`. Permanent non-goals are recorded per spec
+(no raw method bag, hidden overlay registry, `$fragment`, raw CSS/SCSS, CEL cost model, unbounded
+loops, Compose/SwiftUI targets, AOT document codegen).
 
 ## License
 

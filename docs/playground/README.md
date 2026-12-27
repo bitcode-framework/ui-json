@@ -71,6 +71,7 @@ Then open the served `index.html` (e.g. `http://localhost:8080/`).
 | Path | Purpose |
 | --- | --- |
 | `index.html` | Static page shell, import map (`yaml` -> local vendor copy), controls and panels. |
+| `favicon.svg` | Local inline icon referenced by `index.html` (avoids a 404 request for `/favicon.ico`). |
 | `styles.css` | Local styles (no external fonts or URLs). |
 | `src/main.ts` | DOM wiring: editing, validation, render viewer, expression/logic panels, permalinks. |
 | `src/playground.ts` | Pure browser-safe logic: decode/validate/format/canonicalize/render/expression/logic/permalink. |

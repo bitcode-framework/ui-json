@@ -23,8 +23,18 @@ profiles/hydration, router, form validation compile, `compileDocument`/`renderPl
 `document`, `render-plan`, `profiles`, `styles`, `router` and `components` conformance suites.
 WP-UJ-04 adds the runtime reference v1 (`src/runtime/`: logic Layer P/H, action/effects executor,
 dataSources, form runtime, overlays, reference SSR renderer and the `DocumentRuntime` facade) and
-implements the `logic`, `actions`, `data-sources` and `ssr` conformance suites; only `codec`
-remains a later WP and reports an explicit `SKIP` in the reference runner.
+implements the `logic`, `actions`, `data-sources` and `ssr` conformance suites. WP-UJ-05 adds the
+Go conforming core under `go/` (module `github.com/bitcode-framework/ui-json/go`): expressions v1,
+text expression parser/canonicalizer, logic runtime (Layer P/H), document/component/style/profile/
+router validation, RenderPlan compiler and a Go conformance runner/CLI. The Go runner executes 9
+suites (807 cases) and reports 4 suites explicitly as `SKIP` (57 cases); see
+[`go/README.md`](go/README.md). WP-UJ-06 adds the tooling and DX layer: the three optional codec
+packages, the reference runner's codec suite via injection, the `@bitcode/ui-json-cli` (`ui-json`)
+CLI, Q66 thin-wrapper codegen for `@bitcode/ui-json-web` and `@bitcode/ui-json-nuxt`, manifest
+generate/check with drift and semver guards, and the static browser playground. All 13 conformance
+suites (864 cases) execute when the codecs are injected by `scripts/run-conformance.mjs`; the
+zero-dependency core still has no codec imports and reports the `codec` suite as explicit `SKIP` when
+no codecs are injected.
 
 - Package: `@bitcode/ui-json`, version `0.1.0`, `private: true`, ESM, Node `>=22.18`, **zero runtime
   dependencies**, MIT.
@@ -47,7 +57,9 @@ remains a later WP and reports an explicit `SKIP` in the reference runner.
 ```
 spec/               normative v1 specification (14 normative documents + index; 15 Markdown files; see spec/README.md)
 schema/v1/          7 JSON Schema draft 2020-12 files (self-contained, local $refs, Ajv-validated)
-conformance/        canonical manifest (13 suites / 864 cases): expressions 214, text-expressions 133, document 46, render-plan 43, profiles 36, router 90, styles 65, components 143, logic 37, actions 18, ssr 21, data-sources 11, plus 7 cases in the 1 skipped suite (codec)
+conformance/        canonical manifest (13 suites / 864 cases): expressions 214, text-expressions 133, document 46, render-plan 43, profiles 36, router 90, styles 65, components 143, logic 37, actions 18, ssr 21, data-sources 11, codec 7
+packages/             tooling workspaces: codec-jsonc, codec-yaml, codec-xml, cli, web, nuxt
+docs/playground/   static browser-only playground (source + committed dist/)
 examples/           86 positive artifacts, 230 schema-negative examples, 32 semantic-negative cases
 src/expressions/    TypeScript reference core: AST, operators, paths, permissions, 77 builtins, expression text parser/canonicalizer, validator, evaluator, serializer, legacy envelope
 src/validation/     Layer 2 semantic validator, document validation, diagnostics helpers, form path/name grammars
@@ -58,11 +70,12 @@ src/router/         RouterDocument/DocumentHead validation, compileRouter, resol
 src/form/           ui/form validation rule compiler (19 rule types, safe regexp subset, path maps)
 src/compiler/       compileDocument -> CompiledDocument and renderPlan -> RenderPlan (control flow, flags, bindings, dependencies)
 src/runtime/        runtime reference v1: LogicRuntime (Layer P/H), action/effects executor, dataSources, form runtime, host services, overlay/keep-alive, reference SSR renderer, DocumentRuntime facade
-src/conformance/    pure conformance manifest/fixture validation + runner (12 implemented suites, 1 explicit SKIP)
-scripts/            non-production checks: schema validation + conformance runner (fs + Ajv live here only)
-test/               Node built-in test runner suites (schema, semantic, render-plan, drift, conformance, conformance-runner, text runner, hygiene, expressions, operators, permissions, legacy fixtures, compiler, style, components, profile, router, form)
+src/conformance/    pure conformance manifest/fixture validation + runner (12 built-in suites; codec via injected codecs)
+go/                   Go conforming core (module github.com/bitcode-framework/ui-json/go; 9 conformance suites PASS / 807 cases, 4 explicit SKIP / 57 cases; see go/README.md)
+scripts/            non-production checks: schema validation, conformance runner, playground build
+test/               Node built-in test runner suites (core suites plus codec, CLI, manifest, web, Nuxt, playground and hygiene tests)
 handoffs/           work-package handoff + Checklist A
-.github/workflows/  CI (Node 24, npm ci, validate:schema, typecheck, npm test, conformance)
+.github/workflows/  CI (Node 24, npm ci, validate:schema, typecheck, npm test, conformance, playground build/test)
 ```
 
 ## Specification map
@@ -170,6 +183,18 @@ separate style/data root schema.
   `expect.kind` values structurally and enforces per-suite kinds, and validates all case shapes.
   The legacy `__IGNORE__` sentinel is accepted only in legacy fixtures.
 
+## Go conforming core (`go/`)
+
+`go/` is the standalone Go module `github.com/bitcode-framework/ui-json/go` (`go 1.24`), mirroring the TypeScript reference core for expressions, text expression parsing/canonicalization, logic runtime (Layer P/H), document validation, component/style/profile/router/form validation, `CompileDocument`/`RenderPlan`, and the conformance runner/CLI. Its direct dependency is the pinned `github.com/santhosh-tekuri/jsonschema/v6 v6.0.3`; all 7 v1 schema bytes are embedded from `go/schema/v1/*.schema.json` (byte-identical to `schema/v1/*.json`, SHA-256 drift-tested) and no core package reads the filesystem, clock, locale, env, network or Node/TS runtime.
+
+```powershell
+cd go
+go test ./... -count=1
+go run ./cmd/ui-json-conformance -manifest ../conformance/manifest.json
+```
+
+The Go conformance runner reports: 9 PASS suites / 807 cases (`expressions` 214, `text-expressions` 133, `logic` 37, `document` 46, `render-plan` 43, `profiles` 36, `router` 90, `styles` 65, `components` 143) and 4 explicit SKIP suites / 57 cases (`actions` 18, `data-sources` 11, `ssr` 21, `codec` 7): `total: 807 passed, 0 failed, 57 skipped (2026-01-01T00:00:00.000Z, locale en)`. See [`go/README.md`](go/README.md) for the package map and public APIs.
+
 ## Conformance
 
 Canonical manifest and fixtures live in [`conformance/README.md`](conformance/README.md):
@@ -179,9 +204,10 @@ byte-identical, 9/9 sha256 parity), the 7 text-expression fixtures (133 cases: `
 `limits.json` 8), the WP-UJ-03 fixtures for `document` (4 files, 46 cases), `render-plan` (3 files,
 43 cases), `profiles` (3 files, 36 cases), `router` (4 files, 90 cases), `styles` (3 files, 65 cases)
 and `components` (4 files, 143 cases), and the WP-UJ-04 runtime fixtures for `logic` (37), `actions`
-(18), `ssr` (21) and `data-sources` (11), plus `codec` (7). The reference runner passes all twelve
-implemented suites (857/857 cases) and reports the 7 cases in the remaining suite explicitly as
-skipped (never passed).
+(18), `ssr` (21) and `data-sources` (11), plus `codec` (7). `scripts/run-conformance.mjs` injects
+the three codec packages, so the reference runner passes all thirteen suites (864/864 cases),
+including `codec` 7/7. Without injected codecs, the core runner defaults to the twelve built-in
+suites (857 cases) and keeps the 7 `codec` cases explicitly skipped (never passed).
 
 Examples: [`examples/README.md`](examples/README.md) - 86 positive artifacts, 230 schema-negative
 examples and 32 semantic-negative cases per `examples/negative/semantic/` (the semantic checker is
@@ -190,16 +216,27 @@ test-only and explicitly not a runtime validator).
 ## Running checks
 
 ```bash
-npm ci                    # install pinned devDependencies (ajv 8.20.0, typescript 7.1.2; exact)
+npm ci                    # install pinned devDependencies and workspace packages (ajv 8.20.0, typescript 7.1.2, @types/node 24.19.5; exact)
 npm run validate:schema   # compile 7 schemas (draft 2020-12), validate 86 positives, reject 230 negatives
-npm run typecheck         # tsc --noEmit (strict, noEmit, src/**/*.ts)
-npm test                  # node --test: schema, semantic, render-plan, drift, conformance, runner, hygiene + expression/compiler/style/components/profile/router/form/runtime suites (426 tests)
-npm run conformance       # reference runner: 857 passed, 0 failed, 7 skipped across 13 suites / 864 cases
+npm run typecheck         # tsc --noEmit for core, packages and playground (strict, noEmit)
+npm test                  # node --test: 569 tests (schema, semantic, compiler, runtime, codecs, CLI, manifest, web, Nuxt, playground, hygiene)
+npm run conformance       # injected codecs: 864 passed, 0 failed, 0 skipped across 13 suites / 864 cases
+npm run playground:build  # deterministic static build into docs/playground/dist/
+npm run playground:test   # playground logic + artifact tests (10 tests)
+
+cd go
+go build ./...
+go vet ./...
+go test ./... -count=1
+go run ./cmd/ui-json-conformance -manifest ../conformance/manifest.json
+# Go runner: 9 PASS suites / 807 cases, 4 explicit SKIP suites / 57 cases
+# total: 807 passed, 0 failed, 57 skipped (2026-01-01T00:00:00.000Z, locale en)
 ```
 
 Node `>=22.18` is required (tests and the reference core are imported as TypeScript via Node's
-native type stripping). There are no runtime dependencies; `ajv` and `typescript` are exact-pinned
-devDependencies used only by tests/scripts/toolchain.
+native type stripping). There are no runtime dependencies in the root package; `yaml@2.9.1` is a
+runtime dependency only of the optional YAML codec package, and `ajv`/`typescript`/`@types/node`
+are exact-pinned devDependencies used only by tests/scripts/toolchain.
 
 ## Roadmap
 
@@ -212,16 +249,16 @@ devDependencies used only by tests/scripts/toolchain.
 | WP-UJ-02c | Expression text parser/canonicalizer (incl. nested lambda depth 2) + additive A5 builtins (`types.*`, `array.append/removeAt/concat`) + `i18n.t`/`object.get` | Done |
 | WP-UJ-03 | Document validation, control flow, RenderPlan compiler, profiles + `CompiledDocument` | Done |
 | WP-UJ-04 | Runtime reference v1 (logic Layer P/H, actions/effects, dataSources, form runtime, overlays, SSR renderer) + logic/actions/data-sources/ssr conformance | Done |
-| WP-UJ-05 | Go module: Layer P evaluator, document validation, SSR RenderPlan subset | Planned |
-| WP-UJ-06 | Playground + `ui-json manifest generate|check` tooling | Planned |
+| WP-UJ-05 | Go conforming core: expressions, text parser/canonicalizer, logic runtime (Layer P/H), document/component/style/profile/router validation, RenderPlan compiler, Go conformance runner + CLI (9 suites PASS / 807 cases; 4 explicit SKIP / 57 cases) | Done |
+| WP-UJ-06 | Codec packages, CLI `ui-json`, Q66 web/Nuxt codegen, manifest generate/check, static playground | Done |
 
 The expression reference core (including `parseExpressionText`), the WP-UJ-03 static compile plane
 (validation, components, style, profile/hydration, router, form rules, compiler/RenderPlan), the
 WP-UJ-04 runtime reference (logic, actions/effects, dataSources, form runtime, overlays, SSR
-renderer) and the conformance runner are exported today; codecs and Go runtimes land in later WPs.
-The component manifest contract is final v1 (WP-UJ-02d, zero deferral);
-manifest `generate`/`check` CLI, npm scripts and the CI drift gate are delivered by WP-UJ-06 /
-WP-UI-18.
+renderer), the WP-UJ-06 codec/CLI/codegen/manifest/playground tooling, the WP-UJ-05 Go conforming
+core (`go/`) and the conformance runner are exported today. The component manifest contract is final
+v1 (WP-UJ-02d, zero deferral); the manifest `generate`/`check` CLI and CI drift gate are delivered
+by WP-UJ-06, while real wiring to `packages/ui` remains WP-UI-18.
 
 ## License
 

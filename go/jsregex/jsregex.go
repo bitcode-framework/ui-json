@@ -10,7 +10,6 @@ package jsregex
 import (
 	"fmt"
 	"strings"
-	"unicode"
 
 	"github.com/bitcode-framework/ui-json/go/internal/wtf8"
 )
@@ -27,16 +26,33 @@ func (r *Regex) String() string {
 	return r.pattern
 }
 
-// isGroupNameStart mirrors ECMAScript RegExpIdentifierStart: ID_Start plus $ and _.
-func isGroupNameStart(r rune) bool {
-	return r == '$' || r == '_' || unicode.IsLetter(r) || unicode.Is(unicode.Nl, r) || unicode.Is(unicode.Other_ID_Start, r)
+func runeInRanges(r rune, ranges []runeRange) bool {
+	lo, hi := 0, len(ranges)-1
+	for lo <= hi {
+		mid := int(uint(lo+hi) >> 1)
+		current := ranges[mid]
+		switch {
+		case r < current.lo:
+			hi = mid - 1
+		case r > current.hi:
+			lo = mid + 1
+		default:
+			return true
+		}
+	}
+	return false
 }
 
-// isGroupNamePart mirrors ECMAScript RegExpIdentifierPart: ID_Continue plus $,
-// ZWNJ and ZWJ.
+// isGroupNameStart mirrors ECMAScript RegExpIdentifierStart: Unicode 17.0
+// ID_Start plus $ and _.
+func isGroupNameStart(r rune) bool {
+	return r == '$' || r == '_' || runeInRanges(r, idStartRanges)
+}
+
+// isGroupNamePart mirrors ECMAScript RegExpIdentifierPart: Unicode 17.0
+// ID_Continue plus $, ZWNJ and ZWJ.
 func isGroupNamePart(r rune) bool {
-	return isGroupNameStart(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) ||
-		unicode.Is(unicode.Pc, r) || unicode.Is(unicode.Other_ID_Continue, r) || r == '\u200c' || r == '\u200d'
+	return r == '$' || r == '_' || r == '\u200c' || r == '\u200d' || runeInRanges(r, idContinueRanges)
 }
 
 func isValidGroupName(name string) bool {
@@ -55,10 +71,14 @@ func isValidGroupName(name string) bool {
 	return true
 }
 
-func decodeRegExpUnicodeEscape(src []uint16) (rune, int, error) {
+// decodeRegExpUnicodeEscape decodes a \uXXXX or \u{...} escape at the start of
+// src. The returned braced flag is true for \u{...}; ECMAScript only allows a
+// surrogate pair formed by two fixed 4-hex \uXXXX escapes (never a \u{...}
+// escape, which always denotes a single code point).
+func decodeRegExpUnicodeEscape(src []uint16) (value rune, consumed int, braced bool, err error) {
 	invalid := fmt.Errorf("invalid regex: Invalid Unicode escape")
 	if len(src) < 2 || src[0] != '\\' || src[1] != 'u' {
-		return 0, 0, invalid
+		return 0, 0, false, invalid
 	}
 	if len(src) >= 3 && src[2] == '{' {
 		end := 3
@@ -66,9 +86,9 @@ func decodeRegExpUnicodeEscape(src []uint16) (rune, int, error) {
 			end++
 		}
 		if end >= len(src) || end == 3 {
-			return 0, 0, invalid
+			return 0, 0, true, invalid
 		}
-		var value uint32
+		var result uint32
 		for _, u := range src[3:end] {
 			var digit uint32
 			switch {
@@ -79,22 +99,22 @@ func decodeRegExpUnicodeEscape(src []uint16) (rune, int, error) {
 			case u >= 'A' && u <= 'F':
 				digit = uint32(u - 'A' + 10)
 			default:
-				return 0, 0, invalid
+				return 0, 0, true, invalid
 			}
-			if value > (0x10FFFF-digit)/16 {
-				return 0, 0, invalid
+			if result > (0x10FFFF-digit)/16 {
+				return 0, 0, true, invalid
 			}
-			value = value*16 + digit
+			result = result*16 + digit
 		}
-		if value > 0x10FFFF {
-			return 0, 0, invalid
+		if result > 0x10FFFF {
+			return 0, 0, true, invalid
 		}
-		return rune(value), end + 1, nil
+		return rune(result), end + 1, true, nil
 	}
 	if len(src) < 6 {
-		return 0, 0, invalid
+		return 0, 0, false, invalid
 	}
-	var value uint32
+	var result uint32
 	for _, u := range src[2:6] {
 		var digit uint32
 		switch {
@@ -105,11 +125,11 @@ func decodeRegExpUnicodeEscape(src []uint16) (rune, int, error) {
 		case u >= 'A' && u <= 'F':
 			digit = uint32(u - 'A' + 10)
 		default:
-			return 0, 0, invalid
+			return 0, 0, false, invalid
 		}
-		value = value*16 + digit
+		result = result*16 + digit
 	}
-	return rune(value), 6, nil
+	return rune(result), 6, false, nil
 }
 
 func decodeGroupName(units []uint16) (string, error) {
@@ -118,25 +138,15 @@ func decodeGroupName(units []uint16) (string, error) {
 	for i := 0; i < len(units); {
 		u := units[i]
 		if u == '\\' {
-			value, consumed, err := decodeRegExpUnicodeEscape(units[i:])
+			value, consumed, braced, err := decodeRegExpUnicodeEscape(units[i:])
 			if err != nil {
 				return "", err
 			}
 			i += consumed
 			if value >= 0xD800 && value <= 0xDBFF {
-				if i < len(units) {
-					var low rune
-					lowConsumed := 0
-					if units[i] == '\\' {
-						if v2, c2, err2 := decodeRegExpUnicodeEscape(units[i:]); err2 == nil && v2 >= 0xDC00 && v2 <= 0xDFFF {
-							low = v2
-							lowConsumed = c2
-						}
-					} else if units[i] >= 0xDC00 && units[i] <= 0xDFFF {
-						low = rune(units[i])
-						lowConsumed = 1
-					}
-					if lowConsumed > 0 {
+				// A surrogate pair is only valid as two fixed 4-hex \uXXXX escapes.
+				if !braced && i < len(units) && units[i] == '\\' {
+					if low, lowConsumed, lowBraced, lowErr := decodeRegExpUnicodeEscape(units[i:]); lowErr == nil && !lowBraced && low >= 0xDC00 && low <= 0xDFFF {
 						runes = append(runes, 0x10000+(value-0xD800)*0x400+(low-0xDC00))
 						i += lowConsumed
 						continue
@@ -151,6 +161,7 @@ func decodeGroupName(units []uint16) (string, error) {
 			continue
 		}
 		if u >= 0xD800 && u <= 0xDBFF {
+			// A raw surrogate pair must be two raw UTF-16 code units.
 			if i+1 < len(units) && units[i+1] >= 0xDC00 && units[i+1] <= 0xDFFF {
 				runes = append(runes, 0x10000+(rune(u)-0xD800)*0x400+(rune(units[i+1])-0xDC00))
 				i += 2
@@ -326,10 +337,11 @@ type lookaheadNode struct {
 	negative bool
 }
 type repeatNode struct {
-	child  node
-	min    int
-	max    int // -1 means unbounded
-	greedy bool
+	child          node
+	min            int
+	max            int // -1 means unbounded
+	greedy         bool
+	captureIndexes []int
 }
 type unitRange struct{ lo, hi uint16 }
 
@@ -555,9 +567,31 @@ func (n *repeatNode) match(ctx *matchCtx, pos int, cont func(int) bool) bool {
 	return false
 }
 
+// matchIteration mirrors ECMAScript RepeatMatcher: before matching the atom for
+// an iteration, captures inside the atom are cleared (set to undefined), and if
+// the atom fails the previous captures are restored so that leaving the
+// repetition observes the captures of the last completed iteration.
+func (n *repeatNode) matchIteration(ctx *matchCtx, pos int, cont func(int) bool) bool {
+	if len(n.captureIndexes) == 0 {
+		return n.child.match(ctx, pos, cont)
+	}
+	saved := make([]captureValue, len(n.captureIndexes))
+	for i, index := range n.captureIndexes {
+		saved[i] = ctx.captures[index]
+		ctx.captures[index] = captureValue{}
+	}
+	if n.child.match(ctx, pos, cont) {
+		return true
+	}
+	for i, index := range n.captureIndexes {
+		ctx.captures[index] = saved[i]
+	}
+	return false
+}
+
 func (n *repeatNode) matchCount(ctx *matchCtx, pos, count int, cont func(int) bool) bool {
 	if count < n.min {
-		return n.child.match(ctx, pos, func(next int) bool {
+		return n.matchIteration(ctx, pos, func(next int) bool {
 			if next == pos && count+1 < n.min {
 				return n.matchCount(ctx, next, n.min, cont)
 			}
@@ -566,7 +600,7 @@ func (n *repeatNode) matchCount(ctx *matchCtx, pos, count int, cont func(int) bo
 	}
 	if n.greedy {
 		if n.max < 0 || count < n.max {
-			if n.child.match(ctx, pos, func(next int) bool {
+			if n.matchIteration(ctx, pos, func(next int) bool {
 				if next == pos {
 					return false
 				}
@@ -581,7 +615,7 @@ func (n *repeatNode) matchCount(ctx *matchCtx, pos, count int, cont func(int) bo
 		return true
 	}
 	if n.max < 0 || count < n.max {
-		return n.child.match(ctx, pos, func(next int) bool {
+		return n.matchIteration(ctx, pos, func(next int) bool {
 			if next == pos {
 				return false
 			}
@@ -589,6 +623,29 @@ func (n *repeatNode) matchCount(ctx *matchCtx, pos, count int, cont func(int) bo
 		})
 	}
 	return false
+}
+
+func collectCaptureIndexes(current node, out []int) []int {
+	switch typed := current.(type) {
+	case *seqNode:
+		for _, item := range typed.items {
+			out = collectCaptureIndexes(item, out)
+		}
+	case *altNode:
+		for _, option := range typed.options {
+			out = collectCaptureIndexes(option, out)
+		}
+	case *groupNode:
+		if typed.index > 0 {
+			out = append(out, typed.index)
+		}
+		out = collectCaptureIndexes(typed.child, out)
+	case *lookaheadNode:
+		out = collectCaptureIndexes(typed.child, out)
+	case *repeatNode:
+		out = collectCaptureIndexes(typed.child, out)
+	}
+	return out
 }
 
 // --- parser ---
@@ -1182,7 +1239,7 @@ func (p *parser) parseQuantifier(atom node) (node, error) {
 	if p.quantifierStart() {
 		return nil, fmt.Errorf("invalid regex: Nothing to repeat")
 	}
-	return &repeatNode{child: atom, min: min, max: max, greedy: greedy}, nil
+	return &repeatNode{child: atom, min: min, max: max, greedy: greedy, captureIndexes: collectCaptureIndexes(atom, nil)}, nil
 }
 
 func atoiUnits(units []uint16) int {

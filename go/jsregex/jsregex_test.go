@@ -1,8 +1,10 @@
 package jsregex_test
 
 import (
+	"strconv"
 	"testing"
 
+	"github.com/bitcode-framework/ui-json/go/internal/wtf8"
 	"github.com/bitcode-framework/ui-json/go/jsregex"
 )
 
@@ -351,5 +353,176 @@ func TestDuplicateNamedGroupsAcrossAlternatives(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("Regex(%q).MatchString(%q) = %v, want %v", tc.pattern, tc.input, got, tc.want)
 		}
+	}
+}
+
+func TestRepeatClearsCaptures(t *testing.T) {
+	cases := []struct {
+		pattern string
+		input   string
+		want    bool
+	}{
+		{`^(?:(a)|(b))+\1$`, "aba", false},
+		{`^(?:(a)|(b))+\1$`, "abb", true},
+		{`^(?:(a)|(b))+\1$`, "abab", true},
+		{`^(?:(a)|(b))+\1$`, "ab", true},
+		{`^(?:(a)|(b))+\1$`, "aab", true},
+		{`^(?:(a)|(b))+\1$`, "baba", false},
+		{`^(?:(a)|(b))+\1$`, "abba", false},
+		{`^(?:(a)|(b))+\2$`, "aba", true},
+		{`^(?:(a)|(b))+\2$`, "abab", false},
+		{`^(?:(a)|(b))+\2$`, "baba", true},
+		{`^(?:(a)|(b))+\2$`, "abba", true},
+		{`^(?:(a)|(b))+\1\2$`, "abb", true},
+		{`^(?:(a)|(b))+\1\2$`, "abab", false},
+		// test262 named-groups/duplicate-names.js: "aabb" matches, "abab" does not.
+		{`^(?:(?:(?<x>a)|(?<x>b))\k<x>){2}$`, "aabb", true},
+		{`^(?:(?:(?<x>a)|(?<x>b))\k<x>){2}$`, "abab", false},
+		{`^(?:(?:(?<x>a)|(?<x>b))\k<x>){2}$`, "aa", false},
+		{`^(?:(?:(?<x>a)|(?<x>b))\k<x>){2}$`, "bb", false},
+		{`^(?:(?:(?<x>a)|(?<x>b))\k<x>){2}$`, "aba", false},
+		{`^(?:(?:(?<x>a)|(?<x>b))\k<x>){2}$`, "abb", false},
+		// Duplicate named groups across a bounded/unbounded/lazy repetition.
+		{`^(?:(?<x>a)|(?<x>b))+\k<x>$`, "aabb", true},
+		{`^(?:(?<x>a)|(?<x>b))+\k<x>$`, "abab", false},
+		{`^(?:(?<x>a)|(?<x>b))+\k<x>$`, "aa", true},
+		{`^(?:(?<x>a)|(?<x>b))+\k<x>$`, "bb", true},
+		{`^(?:(?<x>a)|(?<x>b))+\k<x>$`, "aba", false},
+		{`^(?:(?<x>a)|(?<x>b))+\k<x>$`, "abb", true},
+		{`^(?:(?<x>a)|(?<x>b))+\k<x>$`, "baba", false},
+		{`^(?:(?<x>a)|(?<x>b))+\k<x>$`, "abba", false},
+		{`^(?:(?<x>a)|(?<x>b)){2}\k<x>$`, "aba", false},
+		{`^(?:(?<x>a)|(?<x>b)){2}\k<x>$`, "abb", true},
+		{`^(?:(?<x>a)|(?<x>b)){2}\k<x>$`, "aa", false},
+		{`^(?:(?<x>a)|(?<x>b)){2}\k<x>$`, "bb", false},
+		{`^(?:(?<x>a)|(?<x>b)){2,3}\k<x>$`, "aba", false},
+		{`^(?:(?<x>a)|(?<x>b)){2,3}\k<x>$`, "abb", true},
+		{`^(?:(?<x>a)|(?<x>b)){2,3}\k<x>$`, "baba", false},
+		{`^(?:(?<x>a)|(?<x>b)){2,3}\k<x>$`, "abba", false},
+		{`^(?:(?<x>a)|(?<x>b)){2,3}\k<x>$`, "aabb", true},
+		{`^(?:(?<x>a)|(?<x>b))*\k<x>$`, "aba", false},
+		{`^(?:(?<x>a)|(?<x>b))*\k<x>$`, "abb", true},
+		{`^(?:(?<x>a)|(?<x>b))*\k<x>$`, "baba", false},
+		{`^(?:(?<x>a)|(?<x>b))*\k<x>$`, "abba", false},
+		{`^(?:(?<x>a)|(?<x>b))*\k<x>$`, "aa", true},
+		{`^(?:(?<x>a)|(?<x>b))*\k<x>$`, "bb", true},
+		{`^(?:(?<x>a)|(?<x>b))*\k<x>$`, "", true},
+		{`^(?:(?<x>a)|(?<x>b))+(?:\k<x>)$`, "aba", false},
+		{`^(?:(?<x>a)|(?<x>b))+(?:\k<x>)$`, "abb", true},
+		{`^(?:(?<x>a)|(?<x>b))+(?:\k<x>)$`, "baba", false},
+		{`^(?:(?<x>a)|(?<x>b))+(?:\k<x>)$`, "abba", false},
+		{`^(?:(?<x>a)|(?<x>b)|(?<x>c))+\k<x>$`, "aba", false},
+		{`^(?:(?<x>a)|(?<x>b)|(?<x>c))+\k<x>$`, "abb", true},
+		{`^(?:(?<x>a)|(?<x>b)|(?<x>c))+\k<x>$`, "baba", false},
+		{`^(?:(?<x>a)|(?<x>b)|(?<x>c))+\k<x>$`, "abba", false},
+		{`^(?:(?<x>a)|(?<x>b))+?\k<x>$`, "aa", true},
+		{`^(?:(?<x>a)|(?<x>b))+?\k<x>$`, "abb", true},
+		{`^(?:(?<x>a)|(?<x>b))+?\k<x>$`, "aba", false},
+		{`^(?:(?<x>a)|(?<x>b))+?\k<x>$`, "abba", false},
+		// Nested repeats and optional groups inside a repeat.
+		{`^(?:(?:(a)|(b))\1)+$`, "aa", true},
+		{`^(?:(?:(a)|(b))\1)+$`, "aba", false},
+		{`^(?:(?:(a)|(b))\1)+$`, "abb", false},
+		{`^(?:(?:(a)|(b))\1)+$`, "aaaa", true},
+		{`^(?:(?:(a)|(b))\1)+$`, "aab", true},
+		{`^((a)|b)+\2$`, "aba", false},
+		{`^((a)|b)+\2$`, "abb", true},
+		{`^((a)|b)+\2$`, "ab", true},
+		{`^((a)|b)+\2$`, "bb", true},
+		{`^((a)|b)+\2$`, "abab", true},
+		{`^(?:(a)?b)+\1$`, "abb", true},
+		{`^(?:(a)?b)+\1$`, "ab", false},
+		{`^(?:(a)?b)+\1$`, "babb", true},
+		{`^(?:(a)?b)+\1$`, "abba", false},
+		{`^(?:(a)?b)+\1$`, "ba", false},
+	}
+	for _, tc := range cases {
+		got, err := jsregex.MatchStringCompiled(tc.pattern, tc.input)
+		if err != nil {
+			t.Errorf("Compile(%q): %v", tc.pattern, err)
+			continue
+		}
+		if got != tc.want {
+			t.Errorf("Regex(%q).MatchString(%q) = %v, want %v", tc.pattern, tc.input, got, tc.want)
+		}
+	}
+}
+
+func TestGroupNameSurrogateEscapes(t *testing.T) {
+	accepted := []string{
+		`(?<\uD835\uDC9C>a)`,
+		`(?<\u{1D49C}>a)`,
+		"(?<𝒜>a)",
+		`(?<\uD800\uDC00>a)`,
+		`(?<\uD800\uDC00x>a)`,
+		`(?<\u{1D400}>a)`,
+		`(?<a\uD835\uDC9C>a)`,
+	}
+	for _, pattern := range accepted {
+		if _, err := jsregex.Compile(pattern); err != nil {
+			t.Errorf("Compile(%q) failed: %v", pattern, err)
+		}
+		if !jsregex.IsSupportedPattern(pattern) {
+			t.Errorf("IsSupportedPattern(%q) = false", pattern)
+		}
+	}
+	rawLead := wtf8.FromUnits([]uint16{0xD800})
+	rawTrail := wtf8.FromUnits([]uint16{0xDC00})
+	rawPair := wtf8.FromUnits([]uint16{0xD800, 0xDC00})
+	acceptedRaw := []string{"(?<" + rawPair + ">a)"}
+	for _, pattern := range acceptedRaw {
+		if _, err := jsregex.Compile(pattern); err != nil {
+			t.Errorf("Compile(%q) failed: %v", pattern, err)
+		}
+	}
+	rejected := []string{
+		`(?<\uD800\u{DC00}>a)`,
+		`(?<\u{D800}\uDC00>a)`,
+		`(?<\u{D800}\u{DC00}>a)`,
+		`(?<\uD800>a)`,
+		`(?<\uDC00>a)`,
+		`(?<\u{D800}>a)`,
+		`(?<\u{DC00}>a)`,
+		"(?<" + rawLead + `\uDC00>a)`,
+		`(?<\uD800` + rawTrail + ">a)",
+		"(?<" + rawTrail + `>a)`,
+	}
+	for _, pattern := range rejected {
+		if _, err := jsregex.Compile(pattern); err == nil {
+			t.Errorf("Compile(%q) unexpectedly succeeded", pattern)
+		}
+		if jsregex.IsSupportedPattern(pattern) {
+			t.Errorf("IsSupportedPattern(%q) = true for invalid pattern", pattern)
+		}
+	}
+}
+
+func TestGroupNamesUseUnicode17Identifiers(t *testing.T) {
+	accepted := []rune{0x16100, 0x1E5D0, 0x105C0, 0x11380, 0x10940, 0x1E6C0, 0x11DB0, 0x16D40}
+	for _, cp := range accepted {
+		raw := "(?<" + string(cp) + ">a)"
+		braced := "(?<\\u{" + strconv.FormatInt(int64(cp), 16) + "}>a)"
+		for _, pattern := range []string{raw, braced} {
+			if _, err := jsregex.Compile(pattern); err != nil {
+				t.Errorf("Compile(%q) failed: %v", pattern, err)
+			}
+			if !jsregex.IsSupportedPattern(pattern) {
+				t.Errorf("IsSupportedPattern(%q) = false", pattern)
+			}
+		}
+	}
+	rejected := []rune{0x10D40, 0x10D41}
+	for _, cp := range rejected {
+		for _, pattern := range []string{"(?<" + string(cp) + ">a)", "(?<\\u{" + strconv.FormatInt(int64(cp), 16) + "}>a)"} {
+			if _, err := jsregex.Compile(pattern); err == nil {
+				t.Errorf("Compile(%q) unexpectedly succeeded", pattern)
+			}
+			if jsregex.IsSupportedPattern(pattern) {
+				t.Errorf("IsSupportedPattern(%q) = true for invalid pattern", pattern)
+			}
+		}
+	}
+	if _, err := jsregex.Compile("(?<\u2118>a)"); err != nil {
+		t.Errorf("Compile(Other_ID_Start U+2118) failed: %v", err)
 	}
 }

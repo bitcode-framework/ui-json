@@ -1856,6 +1856,13 @@ test('setError effect paths reject reserved prototype segments in schema', () =>
       },
     });
   for (const badPath of [
+    '__proto__',
+    '__proto__.x',
+    '__proto__[0]',
+    'constructor.x',
+    'constructor[0]',
+    'prototype.x',
+    'prototype[0].x',
     'box[__proto__].polluted',
     'box[constructor].x',
     'box[prototype][x]',

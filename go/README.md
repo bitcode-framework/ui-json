@@ -1,0 +1,271 @@
+# ui-json Go conforming core v1
+
+Go module `github.com/bitcode-framework/ui-json/go`: expressions v1, text expression parser/canonicalizer,
+logic runtime (Layer P/H), document/component/style/profile/router validation, RenderPlan compiler, and
+the Go conformance runner + CLI. It mirrors the TypeScript reference implementation in `../src/**`
+(`spec/**` is normative) and produces identical results for the same fixtures.
+
+The module has **no dependency on Node/TypeScript, the BitCode engine, `go-json`, Stencil, the network or
+the filesystem**. Core code never reads the ambient clock, locale, environment or files; host facts are
+injected through `expressions.EvaluateHost` / options, and JSON Schema bytes are embedded at build time.
+
+## Requirements
+
+- Go `1.24` or newer (`go.mod` declares `go 1.24`; measured with Go 1.26.4)
+- Module path: `github.com/bitcode-framework/ui-json/go`
+- Direct dependency: `github.com/santhosh-tekuri/jsonschema/v6 v6.0.3` (JSON Schema draft 2020-12),
+  with its transitive `golang.org/x/text v0.14.0`. Both are pinned in `go.mod`/`go.sum`.
+
+## Quick start
+
+```powershell
+cd packages/ui-json/go
+go build ./...
+go vet ./...
+go test ./... -count=1
+go run ./cmd/ui-json-conformance -manifest ../conformance/manifest.json
+```
+
+Expected conformance summary (exit code `0`):
+
+```text
+PASS  expressions: 214/214 cases, 0 failed
+PASS  logic: 37/37 cases, 0 failed
+PASS  document: 46/46 cases, 0 failed
+PASS  render-plan: 43/43 cases, 0 failed
+PASS  profiles: 36/36 cases, 0 failed
+SKIP  actions (18 cases skipped: 18)
+SKIP  ssr (21 cases skipped: 21)
+PASS  text-expressions: 133/133 cases, 0 failed
+PASS  router: 90/90 cases, 0 failed
+PASS  styles: 65/65 cases, 0 failed
+SKIP  data-sources (11 cases skipped: 11)
+PASS  components: 143/143 cases, 0 failed
+SKIP  codec (7 cases skipped: 7)
+
+total: 807 passed, 0 failed, 57 skipped (2026-01-01T00:00:00.000Z, locale en)
+```
+
+## Package map
+
+| Package | Purpose | Main API |
+|---|---|---|
+| `expressions` | Expression AST (5 kinds), 27 operators, path grammar + permissions, 77 builtins, text parser/canonicalizer, validation, evaluation, serialization, diagnostics, UTF-16/JS helpers | `ParseExpressionText`, `ParseExpression`, `ValidateExpression`, `EvaluateExpression`, `SerializeExpression`, `ExpressionError`, `ExpressionScope`, `EvaluateHost`, `PermissionSnapshot`, `Diagnostic`, `ParsePath`, `CanonicalJSON` |
+| `logic` | Layer P `computed` + Layer H `handlers`, inline and `uses` modules with `version`/`sha256` pins, bounded steps/loops, `callAction` injection | `NewLogicRuntime`, `(*LogicRuntime).EvaluateComputed`, `(*LogicRuntime).ExecuteHandler`, `(*LogicRuntime).HostWithFunctions`, `LogicSource`, `LogicModule`, `RuntimeError`, `Undefined` |
+| `schema` | Embeds byte-identical `schema/v1/*.json` copies and validates JSON values against them | `V1`, `All`, `Names`, `V1Names`, `Validate` |
+| `validation` | Layer 2 semantic document validation (components, styles, profiles, routers, raw HTML, form rules, logic/state) | `ValidateDocument`, `ValidateDocumentOptions` |
+| `components` | Component manifests (builtin + custom), normalization, validation, registry/semver resolution, dependency resolution, composite contracts, raw HTML sanitizer/allowlist | `BuiltinManifests`, `BuiltinNormalized`, `ValidateManifest`, `BuildRegistry`, `RegisterBuiltins`, `ResolveManifestDependencies`, `CheckCompositeContract`, `SanitizeRawHtml`, `ValidateRawHtmlSource`, `MatchesDeclaredType` |
+| `style` | Style catalog, `className` parser, validation, profile gates, style resolution | `ResolveStyle`, `ParseClassName`, `ValidateStyleNode`, `GateFor`, `ResolveTokenSet`, `DefaultTokens`, `StyleProperties` |
+| `profile` | Baseline 6 profile manifests (`web`, `web-ssr`, `flutter`, `react-native`, `email`, `print`) and capability checks | `BaselineProfileManifests`, `BaselineProfiles`, `ValidateProfile`, `ResolveProfileManifest`, `NormalizeCapabilities`, `ProfileSupports*`, `ProfileSupportsAction`, `ProfileComponentListed` |
+| `router` | Router document validation, compilation and route resolution (nested routes, params/query, guards, redirects, head/meta/outlets/requirements, SSR status) | `ValidateRouter`, `CompileRouter`, `ResolveRoute`, `CompileRouter`, `RouteResolution`, `ResolveRouteOptions` |
+| `form` | Form path/loop helpers and validation rule compilation (safe regexp subset) | `ParseFormPathSegments`, `ResolveLoopFieldPath`, `CompileValidationRule`, `CompileValidationRuleList`, `IsSafeValidationPattern` |
+| `compiler` | `CompileDocument` + `RenderPlan` (5 node kinds: `element`, `fragment`, `slot`, `repeat`, `error`) for all 6 profiles including inert `web-ssr` descriptors | `CompileDocument`, `RenderPlan`, `CompiledDocument`, `RenderPlanOptions`, `RenderPlanResult`, `RenderNode`, `CompiledNode` |
+| `conformance` | Manifest/fixture validation against `schema/v1/conformance.schema.json` and runner over the shared manifest | `RunConformance`, `FormatReport`, `Input`, `Options`, `Report`, `SuiteReport`, `Failure`, `DefaultImplementedSuites`, `ValidateManifest`, `ValidateFixtureWrapper`, `ValidateManifestSchema`, `ValidateFixtureSchema` |
+| `value` | Value wrapper compilation (`$expr`/`$bind`/`$literal`) and expression canonicalization | `CompileValue`, `CanonicalizeExpression`, `CompiledValue`, `CanonicalizeOptions` |
+| `jsregex` | Backtracking JavaScript-compatible regex subset used by schemas and path patterns (no host regex engine, supports negative lookahead) | `Compile`, `(*Regex).MatchString`, `MatchStringCompiled`, `IsSupportedPattern`, `NormalizeForError` |
+| `cmd/ui-json-conformance` | CLI runner | `-manifest <path>`, `-suite <name>` (repeatable) |
+
+## Usage examples
+
+### Expressions
+
+```go
+ast, err := expressions.ParseExpressionText("values.count + 1", nil)
+if err != nil {
+    panic(err)
+}
+value, err := expressions.EvaluateExpression(ast, &expressions.ExpressionScope{
+    Values: map[string]any{"count": float64(2)},
+}, nil)
+// value == float64(3), err == nil
+```
+
+Host clock/locale/i18n catalog/diagnostic sink are injected through
+`expressions.EvaluateHost`; `nil` host means no injected facts (deterministic, no ambient reads):
+
+```go
+host := &expressions.EvaluateHost{
+    Now:    func() any { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+    Locale: "en",
+    I18nCatalog: map[string]map[string]string{
+        "en": {"greeting": "Hello {name}"},
+    },
+}
+```
+
+Expression failures are `*expressions.ExpressionError` carrying the spec code
+(`EXPR_*`/`LOGIC_*`):
+
+```go
+if exprErr, ok := expressions.IsExpressionError(err); ok {
+    fmt.Println(exprErr.Code, exprErr.Message, exprErr.Path)
+}
+```
+
+### Logic runtime (Layer P/H)
+
+```go
+runtime, err := logic.NewLogicRuntime(logic.LogicSource{
+    Computed: map[string]any{
+        "double": map[string]any{
+            "params": []any{"x"},
+            "expr":   "args.x * 2",
+        },
+    },
+}, nil)
+if err != nil {
+    panic(err)
+}
+result, err := runtime.EvaluateComputed("double", []any{21}, expressions.ExpressionScope{})
+// result == float64(42)
+```
+
+Handlers receive `callAction` through `logic.LogicRuntimeOptions.CallAction` and return the
+normalized `{ok, data}` action result map. `Uses`/`Modules` pins (`version`, `sha256`) are verified
+against canonical JSON (UTF-16 key sort).
+
+### Document validation
+
+```go
+doc := map[string]any{
+    "name": "hello",
+    "root": map[string]any{
+        "type":  "ui/text",
+        "props": map[string]any{"text": map[string]any{"$expr": "values.name"}},
+    },
+}
+diagnostics := validation.ValidateDocument(doc, &validation.ValidateDocumentOptions{
+    Profile: "web",
+})
+```
+
+`ValidateDocument` returns `[]expressions.Diagnostic` (empty slice means valid). Inputs that are not
+objects do not panic; they yield diagnostics (or an empty slice where no semantic check applies).
+Options mirror the TS API: `Manifest`, `Profile`, `ProfileManifest`, `Modules`, `LogicModules`,
+`Manifests`, `Documents`, `Tokens`, `RawHtmlAllowlist`, `LogicModule`.
+
+### Compile + render plan
+
+```go
+doc := map[string]any{
+    "name": "hello",
+    "root": map[string]any{
+        "type":  "ui/text",
+        "props": map[string]any{"text": map[string]any{"$expr": "values.name"}},
+    },
+}
+compiled := compiler.CompileDocument(doc, &compiler.CompileDocumentOptions{Profile: "web"})
+result := compiler.RenderPlan(compiled, &compiler.RenderPlanOptions{
+    Profile: "web",
+    Scope:   &expressions.ExpressionScope{Values: map[string]any{"name": "World"}},
+})
+plan := result.Root.ToMap()
+// plan["kind"] == "element", plan["type"] == "ui/text", plan["props"]["text"] == "World"
+```
+
+`RenderPlan` returns `*compiler.RenderErrorNode` diagnostics when the document cannot compile or
+evaluate; `web-ssr` keeps descriptors inert and emits no Layer H execution.
+
+### Router and profiles
+
+```go
+routerDoc := map[string]any{
+    "name": "app-router",
+    "routes": []any{
+        map[string]any{"path": "/orders/:id", "name": "order", "to": "sales/order"},
+    },
+}
+diagnostics := router.ValidateRouter(routerDoc, nil)
+resolved := router.ResolveRoute(routerDoc, "/orders/42?tab=lines", &router.ResolveRouteOptions{
+    Profile: "web",
+    GuardResolver: func(req router.GuardResolverRequest) (any, error) { return true, nil },
+})
+// resolved.Params["id"] == "42", resolved.Query["tab"] == "lines", resolved.Status == 200
+```
+
+### JSON Schema validation
+
+The Go core embeds the 7 v1 schemas from `schema/v1/` (`ui-json`, `logic`, `component-manifest`,
+`router`, `render-plan`, `profile`, `conformance`):
+
+```go
+errors := schema.Validate("ui-json", doc)
+// errors == nil when doc conforms; otherwise one string per violation
+```
+
+- `schema.V1("ui-json")` returns the raw bytes of `v1/ui-json.schema.json` (no `.schema.json`
+  suffix in the name argument).
+- `schema.Validate` compiles the embedded schema with `jsregex` as the regex engine (so ECMAScript
+  lookahead patterns in the schemas validate with the same semantics) and returns `nil` or error
+  strings. Unknown schema names return an error string.
+- **Schema sync:** `go/schema/v1/*.schema.json` are byte-identical copies of `../schema/v1/*.json`.
+  `go/schema/schema_test.go` asserts the SHA-256 of every embedded file equals the file on disk and
+  validates all 86 positive + 230 negative examples against the matching schema.
+- `conformance.ValidateManifestSchema` / `ValidateFixtureSchema` validate the manifest and every
+  fixture wrapper against the embedded `conformance` schema during every runner invocation.
+
+## Conformance runner + CLI
+
+The Go runner loads `conformance/manifest.json`, validates the manifest and every fixture wrapper
+against `schema/v1/conformance.schema.json`, and executes the cases for implemented suites. Fatal
+validation errors exit non-zero before any case runs. The only file reads happen in the CLI/test loader;
+`RunConformance` receives already-loaded JSON values.
+
+```powershell
+go run ./cmd/ui-json-conformance -manifest ../conformance/manifest.json
+go run ./cmd/ui-json-conformance -manifest ../conformance/manifest.json -suite logic -suite profiles
+```
+
+- `-manifest <path>` (default `../conformance/manifest.json`)
+- `-suite <name>` repeatable; selects only those suites (selection still validates all manifest fixtures)
+- Exit code `0` iff no fatal errors and zero failed cases; `1` on fatal manifest/fixture/usage errors or
+  unexpected positional args.
+
+### Coverage matrix (v1)
+
+| Suite | Cases | Go runner | Expect kinds |
+|---|---:|---|---|
+| `expressions` | 214 | PASS | `value`, `error`, `denied` |
+| `text-expressions` | 133 | PASS | `canonical`, `error` |
+| `logic` | 37 | PASS | `value`, `error`, `denied` |
+| `document` | 46 | PASS | `valid`, `diagnostic` |
+| `render-plan` | 43 | PASS | `plan`, `diagnostic` |
+| `profiles` | 36 | PASS | `valid`, `diagnostic` |
+| `router` | 90 | PASS | `route`, `ssr`, `diagnostic` |
+| `styles` | 65 | PASS | `style`, `diagnostic` |
+| `components` | 143 | PASS | `valid`, `resolved`, `diagnostic` |
+| `actions` | 18 | SKIP (explicit) | interactive client runtime -> TS reference (WP-UJ-04); not SSR Layer P |
+| `data-sources` | 11 | SKIP (explicit) | client data fetching runtime -> TS reference (WP-UJ-04); not SSR Layer P |
+| `ssr` | 21 | SKIP (explicit) | HTML renderer -> WP-ENG-17 after WP-UJ-05 |
+| `codec` | 7 | SKIP (explicit) | YAML/JSONC/XML codecs -> WP-UJ-06 |
+
+Total: **807 passed, 0 failed, 57 skipped** (9 PASS suites, 4 explicit SKIP suites).
+Defaults: clock `2026-01-01T00:00:00.000Z`, locale `en`. `__IGNORE__` is accepted only for legacy
+fixtures without `specVersion` (per spec); v1 fixtures reject it.
+
+## Cross-language parity notes
+
+- Numbers use IEEE-754 `float64` semantics like JavaScript; canonical JSON formatting matches JS
+  `JSON.stringify` (via `expressions.FormatJSNumber` / `JSONStringify`).
+- String length/slice/pad/sort and canonical JSON key sorting use **UTF-16 code units**
+  (`expressions.UTF16Len`, `UTF16Slice`, `CompareUTF16`, `CanonicalJSON`), not UTF-8 bytes.
+- `null` values and missing keys are distinct (`expressions.HasOwn`, path resolution).
+- Regular expressions are evaluated by `go/jsregex` (ECMAScript subset incl. negative lookahead),
+  never by the Go `regexp` engine.
+- No ambient clock, locale, environment or filesystem access in core packages; host facts are
+  injected, so output is deterministic.
+
+## Testing
+
+```powershell
+cd packages/ui-json/go
+go test ./... -count=1
+go test ./schema -run TestEmbeddedSchemasAreByteIdenticalToDisk -count=1
+go test ./conformance -run TestConformanceFullManifest -count=1
+go test ./cmd/ui-json-conformance -count=1
+```
+
+Unit tests exist for every package: `expressions`, `logic`, `schema`, `validation`, `components`,
+`style`, `profile`, `router`, `form`, `compiler`, `value`, `jsregex`, `conformance`, and
+`cmd/ui-json-conformance`. The `conformance` test asserts the full manifest totals
+(807 passed / 0 failed / 57 skipped) and per-suite counts, plus negative manifest/wrapper cases.
